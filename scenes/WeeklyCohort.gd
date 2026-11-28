@@ -1,10 +1,20 @@
 extends Control
-## Haftalık Lig / Kohort Ekranı: Kısa başlıklar, net ikonlar ve büyük sayılar.
-## TODO: Lig sıralaması şu an yerel simülasyon rakipleri kullanır — ileride sunucuya taşınacak.
+## Haftalık, Aylık ve Top Lig Ekranı: Kısa başlıklar, net ikonlar ve büyük sayılar.
+## TODO: Lig sıralamaları şu an yerel simülasyon rakipleri kullanır — ileride sunucuya taşınacak.
 
+enum LeagueScope {
+	WEEKLY = 0,
+	MONTHLY = 1,
+	TOP_ALL = 2
+}
+
+var _scope: int = LeagueScope.WEEKLY
 var _viewing_tier: int = 0
 var _bg_rect: ColorRect
+var _scope_buttons: Array[Button] = []
+var _tier_tabs_row: HBoxContainer
 var _tier_buttons: Array[Button] = []
+var _timer_lbl: Label
 var _rank_lbl: Label
 var _pts_lbl: Label
 var _rows_vbox: VBoxContainer
@@ -49,21 +59,45 @@ func _build_ui() -> void:
 	var tp_hb := HBoxContainer.new()
 	tp_hb.add_theme_constant_override("separation", 6)
 	tp_hb.add_child(ThemeManager.make_icon("clock", 20, "gold_light"))
-	tp_hb.add_child(ThemeManager.make_label(GameState.get_week_remaining_label(), 18, "gold_light", true))
+	_timer_lbl = ThemeManager.make_label(GameState.get_week_remaining_label(), 18, "gold_light", true)
+	tp_hb.add_child(_timer_lbl)
 	timer_pill.add_child(tp_hb)
 	top_bar.add_child(timer_pill)
 	main_vbox.add_child(top_bar)
 
-	# 5 Lig Sekmesi
-	var tabs_row := HBoxContainer.new()
-	tabs_row.add_theme_constant_override("separation", 8)
+	# Dönem Sekmeleri: HAFTALIK / AYLIK / TOP LİG
+	var scope_row := HBoxContainer.new()
+	scope_row.add_theme_constant_override("separation", 8)
+	_scope_buttons.clear()
+	var scope_defs: Array = [
+		[LeagueScope.WEEKLY, "HAFTALIK"],
+		[LeagueScope.MONTHLY, "AYLIK"],
+		[LeagueScope.TOP_ALL, "TOP LİG"]
+	]
+	for sd in scope_defs:
+		var sid: int = int(sd[0])
+		var sb_btn := ThemeManager.make_button(str(sd[1]), 17, "amber_solid" if sid == _scope else "stone", 12)
+		sb_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sb_btn.custom_minimum_size = Vector2(0, 50)
+		sb_btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			_scope = sid
+			_refresh_standings()
+		)
+		_scope_buttons.append(sb_btn)
+		scope_row.add_child(sb_btn)
+	main_vbox.add_child(scope_row)
+
+	# 5 Lig Sekmesi (Sadece Haftalık görünümde)
+	_tier_tabs_row = HBoxContainer.new()
+	_tier_tabs_row.add_theme_constant_override("separation", 8)
 	_tier_buttons.clear()
 	for i in range(GameState.LEAGUE_TIERS.size()):
 		var t_cfg: Dictionary = GameState.LEAGUE_TIERS[i]
 		var tab_txt: String = str(t_cfg["name"]).to_upper()
 		var tb := ThemeManager.make_button(tab_txt, 14, "gold" if i == GameState.cohort_tier_index else "stone", 10)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.custom_minimum_size = Vector2(0, 48)
+		tb.custom_minimum_size = Vector2(0, 46)
 		var cap_i: int = i
 		tb.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
@@ -71,8 +105,8 @@ func _build_ui() -> void:
 			_refresh_standings()
 		)
 		_tier_buttons.append(tb)
-		tabs_row.add_child(tb)
-	main_vbox.add_child(tabs_row)
+		_tier_tabs_row.add_child(tb)
+	main_vbox.add_child(_tier_tabs_row)
 
 	# Özet Kartı (Sıra ve LP)
 	var sum_card := ThemeManager.make_card_panel(true, 18, 12)
@@ -109,33 +143,58 @@ func _build_ui() -> void:
 
 
 func _refresh_standings() -> void:
-	var tier_cfg: Dictionary = GameState.LEAGUE_TIERS[_viewing_tier]
-	var accent: Color = tier_cfg["accent"]
-	var standings: Array[Dictionary] = GameState.get_cohort_standings(_viewing_tier)
+	for si in range(_scope_buttons.size()):
+		_scope_buttons[si].modulate = Color(1, 1, 1, 1.0 if si == _scope else 0.62)
 
-	for i in range(_tier_buttons.size()):
-		_tier_buttons[i].modulate = Color(1, 1, 1, 1.0 if i == _viewing_tier else 0.65)
+	_tier_tabs_row.visible = (_scope == LeagueScope.WEEKLY)
 
-	if _viewing_tier == GameState.cohort_tier_index:
-		var my_rank: int = 1
-		for e in standings:
-			if bool(e["is_player"]):
-				my_rank = int(e["rank"])
-				break
-		_rank_lbl.text = "%s  ·  #%d" % [str(tier_cfg["name"]).to_upper(), my_rank]
-		_pts_lbl.text = "%d LP" % GameState.weekly_points
+	var accent: Color = Color("#F59E0B")
+	var standings: Array[Dictionary] = []
+
+	if _scope == LeagueScope.WEEKLY:
+		var tier_cfg: Dictionary = GameState.LEAGUE_TIERS[_viewing_tier]
+		accent = tier_cfg["accent"]
+		standings = GameState.get_cohort_standings(_viewing_tier)
+		_timer_lbl.text = GameState.get_week_remaining_label()
+		for i in range(_tier_buttons.size()):
+			_tier_buttons[i].modulate = Color(1, 1, 1, 1.0 if i == _viewing_tier else 0.65)
+		if _viewing_tier == GameState.cohort_tier_index:
+			var my_rank: int = _find_player_rank(standings)
+			_rank_lbl.text = "%s  ·  #%d" % [str(tier_cfg["name"]).to_upper(), my_rank]
+			_pts_lbl.text = "%d LP" % GameState.weekly_points
+		else:
+			_rank_lbl.text = str(tier_cfg["name"]).to_upper()
+			_pts_lbl.text = "%d+ LP" % int(tier_cfg["min_pts"])
+	elif _scope == LeagueScope.MONTHLY:
+		accent = Color("#34D399")
+		standings = GameState.get_monthly_standings()
+		_timer_lbl.text = GameState.get_month_remaining_label()
+		_rank_lbl.text = "AYLIK  ·  #%d" % _find_player_rank(standings)
+		_pts_lbl.text = "%d LP" % GameState.monthly_points
 	else:
-		_rank_lbl.text = str(tier_cfg["name"]).to_upper()
-		_pts_lbl.text = "%d+ LP" % int(tier_cfg["min_pts"])
+		accent = Color("#C084FC")
+		standings = GameState.get_top_league_standings()
+		_timer_lbl.text = "GENEL"
+		_rank_lbl.text = "TOP LİG  ·  #%d" % _find_player_rank(standings)
+		_pts_lbl.text = "%d LP" % GameState.all_time_points
 
 	for ch in _rows_vbox.get_children():
 		ch.queue_free()
 
+	var cutoff: int = 5 if _scope != LeagueScope.TOP_ALL else 3
 	for entry in standings:
 		var rnk: int = int(entry["rank"])
 		_rows_vbox.add_child(_create_row(entry, accent))
-		if rnk == 5:
-			_rows_vbox.add_child(ThemeManager.make_label("▲ İLK 5 ▲", 13, Color("#34D399"), true))
+		if rnk == cutoff:
+			var cut_txt: String = "▲ İLK 5 ▲" if cutoff == 5 else "▲ TOP 3 EFSANELER ▲"
+			_rows_vbox.add_child(ThemeManager.make_label(cut_txt, 13, Color("#34D399"), true))
+
+
+func _find_player_rank(standings: Array[Dictionary]) -> int:
+	for e in standings:
+		if bool(e["is_player"]):
+			return int(e["rank"])
+	return standings.size()
 
 
 func _create_row(entry: Dictionary, tier_accent: Color) -> PanelContainer:

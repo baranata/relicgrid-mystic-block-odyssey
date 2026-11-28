@@ -72,9 +72,12 @@ var last_daily_completed_key: String = "" # "YYYY-MM-DD"
 var mosaic_week_id: String = ""
 var mosaic_week_days: Array[bool] = [false, false, false, false, false, false, false] # Pzt..Paz (0..6)
 
-# Haftalık Kohort verileri
+# Haftalık, Aylık ve Top Lig verileri
 var weekly_key: String = ""
 var weekly_points: int = 0
+var monthly_key: String = ""
+var monthly_points: int = 0
+var all_time_points: int = 0
 var cohort_tier_index: int = 0 # 0: Bronz .. 4: Mistik
 var player_callsign: String = "Mistik Mimar"
 
@@ -131,6 +134,11 @@ func get_current_week_id() -> String:
 	return "W-%d" % week_index
 
 
+func get_current_month_id() -> String:
+	var d: Dictionary = get_today_dict()
+	return "%04d-%02d" % [int(d.get("year", 2026)), int(d.get("month", 1))]
+
+
 func get_today_weekday_index() -> int:
 	var d: Dictionary = get_today_dict()
 	var wd: int = int(d.get("weekday", 1))
@@ -152,6 +160,16 @@ func _sync_calendar_states() -> void:
 				cohort_tier_index -= 1
 		weekly_key = cur_week
 		weekly_points = 0
+		changed = true
+
+	var cur_month: String = get_current_month_id()
+	if monthly_key != cur_month:
+		monthly_key = cur_month
+		monthly_points = 0
+		changed = true
+
+	if all_time_points < maxi(weekly_points, monthly_points):
+		all_time_points = maxi(weekly_points, monthly_points)
 		changed = true
 
 	if mosaic_week_id != cur_week:
@@ -410,6 +428,8 @@ func add_weekly_points(amount: int, should_save: bool = true) -> void:
 	if amount <= 0:
 		return
 	weekly_points += amount
+	monthly_points += amount
+	all_time_points += amount
 	var auto_tier: int = _tier_for_points(weekly_points)
 	if auto_tier > cohort_tier_index:
 		cohort_tier_index = auto_tier
@@ -512,6 +532,93 @@ func get_week_remaining_label() -> String:
 	return "%dS" % maxi(1, hours_left)
 
 
+func get_month_remaining_label() -> String:
+	var d: Dictionary = get_today_dict()
+	var day_num: int = clampi(int(d.get("day", 1)), 1, 31)
+	var days_left: int = maxi(1, 31 - day_num)
+	return "%dG" % days_left
+
+
+## TODO: Aylık lig sıralaması şu an yerel simülasyondur — ileride sunucuya taşınacak.
+func get_monthly_standings() -> Array[Dictionary]:
+	_sync_calendar_states()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(abs(monthly_key.hash())) + 44123
+	var d: Dictionary = get_today_dict()
+	var month_progress: float = clampf(float(int(d.get("day", 1))) / 30.0, 0.12, 1.0)
+	var pool: Array = RIVAL_NAMES.duplicate()
+	var entries: Array[Dictionary] = []
+	for i in range(14):
+		var pick_idx: int = rng.randi_range(0, pool.size() - 1)
+		var r_name: String = str(pool[pick_idx])
+		pool.remove_at(pick_idx)
+		var factor: float = pow(float(i + 1) / 14.0, 1.4)
+		var pts: int = maxi(120, int(round((1200.0 + 18500.0 * factor) * month_progress)) + rng.randi_range(-180, 240))
+		entries.append({
+			"member_id": "month_sim_%d" % i,
+			"name": r_name,
+			"points": pts,
+			"is_player": false,
+			"is_simulated": true,
+			"badge_seed": rng.randi_range(1, 999)
+		})
+	entries.append({
+		"member_id": "local_player",
+		"name": player_callsign + " (Sen)",
+		"points": monthly_points,
+		"is_player": true,
+		"badge_seed": 777
+	})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["points"]) == int(b["points"]):
+			return bool(a["is_player"]) and not bool(b["is_player"])
+		return int(a["points"]) > int(b["points"])
+	)
+	for i in range(entries.size()):
+		entries[i]["rank"] = i + 1
+		entries[i]["zone"] = "promote" if (i + 1) <= 5 else "safe"
+	return entries
+
+
+## TODO: Top Lig (Tüm Zamanlar) şu an yerel simülasyondur — ileride sunucuya taşınacak.
+func get_top_league_standings() -> Array[Dictionary]:
+	_sync_calendar_states()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261128
+	var pool: Array = RIVAL_NAMES.duplicate()
+	var entries: Array[Dictionary] = []
+	for i in range(mini(19, pool.size())):
+		var pick_idx: int = rng.randi_range(0, pool.size() - 1)
+		var r_name: String = str(pool[pick_idx])
+		pool.remove_at(pick_idx)
+		var factor: float = pow(float(i + 1) / 19.0, 1.55)
+		var pts: int = int(round(3500.0 + 92000.0 * factor)) + rng.randi_range(-400, 500)
+		entries.append({
+			"member_id": "top_sim_%d" % i,
+			"name": r_name,
+			"points": maxi(500, pts),
+			"is_player": false,
+			"is_simulated": true,
+			"badge_seed": rng.randi_range(1, 999)
+		})
+	entries.append({
+		"member_id": "local_player",
+		"name": player_callsign + " (Sen)",
+		"points": all_time_points,
+		"is_player": true,
+		"badge_seed": 777
+	})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["points"]) == int(b["points"]):
+			return bool(a["is_player"]) and not bool(b["is_player"])
+		return int(a["points"]) > int(b["points"])
+	)
+	for i in range(entries.size()):
+		entries[i]["rank"] = i + 1
+		entries[i]["zone"] = "promote" if (i + 1) <= 3 else "safe"
+	return entries
+
+
 func save_game() -> void:
 	var payload: Dictionary = {
 		"version": 2,
@@ -534,6 +641,9 @@ func save_game() -> void:
 		"mosaic_week_days": mosaic_week_days,
 		"weekly_key": weekly_key,
 		"weekly_points": weekly_points,
+		"monthly_key": monthly_key,
+		"monthly_points": monthly_points,
+		"all_time_points": all_time_points,
 		"cohort_tier_index": cohort_tier_index,
 		"player_callsign": player_callsign
 	}
@@ -593,6 +703,9 @@ func load_save() -> void:
 	mosaic_week_id = str(data.get("mosaic_week_id", ""))
 	weekly_key = str(data.get("weekly_key", ""))
 	weekly_points = maxi(0, int(data.get("weekly_points", 0)))
+	monthly_key = str(data.get("monthly_key", ""))
+	monthly_points = maxi(0, int(data.get("monthly_points", 0)))
+	all_time_points = maxi(maxi(weekly_points, monthly_points), int(data.get("all_time_points", 0)))
 	cohort_tier_index = clampi(int(data.get("cohort_tier_index", 0)), 0, LEAGUE_TIERS.size() - 1)
 	player_callsign = str(data.get("player_callsign", "Mistik Mimar"))
 
