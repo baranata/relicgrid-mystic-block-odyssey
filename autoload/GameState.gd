@@ -267,14 +267,6 @@ func grant_lowest_booster(cap: int = 9) -> String:
 	return best_id
 
 
-func restore_booster_counts(hammer_cnt: int, rotate_cnt: int, refresh_cnt: int) -> void:
-	boosters["hammer"] = maxi(0, hammer_cnt)
-	boosters["rotate"] = maxi(0, rotate_cnt)
-	boosters["refresh"] = maxi(0, refresh_cnt)
-	save_game()
-	state_updated.emit()
-
-
 func is_theme_unlocked(theme_id: String) -> bool:
 	return unlocked_themes.has(theme_id)
 

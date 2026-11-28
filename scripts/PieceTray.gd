@@ -1,19 +1,16 @@
 class_name PieceTray
 extends Control
-## 3 parçalı alt tepsi: Dinamik Zorluk Eğrisi (300 -> 6000), Joker (+) & Acil Kurtarma (DDA),
+## 3 parçalı alt tepsi: Dinamik Zorluk Eğrisi (300 -> 6000),
 ## dokunmatiğe özel lift ofseti, en yakın yuva seçimi, %40 sığmayan parça opaklığı,
 ## Döndür güçlendiricisi simetri koruması ve Kayıt/Yükleme.
 
 signal piece_placed_from_tray(summary: Dictionary)
 signal no_moves_remaining
-signal rescue_triggered
 signal piece_rotated
 signal symmetric_rotate_rejected
 
 const SLOT_COUNT: int = 3
 const TOUCH_LIFT_OFFSET := Vector2(0.0, -96.0)
-const MAX_JOKERS: int = 3
-const MAX_RESCUES: int = 3
 
 @export var lift_only_on_touch: bool = true
 
@@ -21,8 +18,6 @@ var grid_board: GridBoard = null
 var slots: Array = [{}, {}, {}]
 var special_mode: bool = false
 var current_score_hint: int = 0
-var jokers_used: int = 0
-var rescues_used: int = 0
 var rotate_mode_active: bool = false
 ## Rekor Bölgesi: oyuncuya ekranda duyurulur; büyük parçalar açılır ve sığma yardımı kalkar.
 var record_zone: bool = false
@@ -79,8 +74,6 @@ func setup_tray(board: GridBoard, seed_val: int, max_tier: int, is_special: bool
 	_max_shape_tier = clampi(max_tier, 0, 2)
 	special_mode = is_special
 	current_score_hint = 0
-	jokers_used = 0
-	rescues_used = 0
 	rotate_mode_active = false
 	record_zone = false
 	_dragging_slot = -1
@@ -88,11 +81,6 @@ func setup_tray(board: GridBoard, seed_val: int, max_tier: int, is_special: bool
 	_interaction_locked = false
 	slots = [{}, {}, {}]
 	refill_tray()
-
-
-func restore_counters(saved_jokers: int, saved_rescues: int) -> void:
-	jokers_used = clampi(saved_jokers, 0, MAX_JOKERS)
-	rescues_used = clampi(saved_rescues, 0, MAX_RESCUES)
 
 
 func set_rotate_targeting(active: bool) -> void:
@@ -130,29 +118,7 @@ func use_refresh_booster() -> void:
 	refill_tray()
 
 
-## Döndür güçlendiricisinin herhangi bir mevcut parçayı tahtaya sığdırıp sığdıramayacağını kontrol eder.
-func can_any_rotation_fit() -> bool:
-	if grid_board == null:
-		return false
-	for s in slots:
-		if typeof(s) != TYPE_DICTIONARY or s.is_empty():
-			continue
-		var cells: Array[Vector2i] = []
-		for p in s["cells"]:
-			cells.append(p as Vector2i)
-		if PieceLibrary.is_rotationally_symmetric(cells):
-			continue
-		var cur: Array[Vector2i] = cells
-		for _step in range(3):
-			cur = PieceLibrary.rotate_cells_90(cur)
-			var b: Vector2i = PieceLibrary.compute_bounds(cur)
-			var test_piece: Dictionary = {"cells": cur, "width": b.x, "height": b.y, "is_joker": false}
-			if grid_board.can_piece_fit_anywhere(test_piece):
-				return true
-	return false
-
-
-## DDA (300 -> 6000) + Akıllı Parça Üreteci (%50 küçük, %70 1x1, %85 Joker maks. 3)
+## DDA (300 -> 6000) + Adil Parça Üreteci
 ## guarantee_fit: true ise (ör. Revive sonrası) tahta ne kadar dolu olursa olsun
 ## en az bir parçanın sığması garanti edilir.
 func refill_tray(guarantee_fit: bool = false) -> void:
@@ -241,36 +207,6 @@ func _pick_weighted_shape(pool: Array[Dictionary], occupancy: float, dda_t: floa
 	return pool[0]
 
 
-## Hamle kalmadığında maks. 3 kez acil kurtarma parçası (1x1 veya Joker) verir.
-func try_emergency_rescue() -> bool:
-	if grid_board == null or rescues_used >= MAX_RESCUES:
-		return false
-
-	var target_slot: int = -1
-	for i in range(SLOT_COUNT):
-		if typeof(slots[i]) == TYPE_DICTIONARY and not slots[i].is_empty():
-			target_slot = i
-			break
-	if target_slot < 0:
-		return false
-
-	var mono: Dictionary = PieceLibrary.create_piece_instance(PieceLibrary.get_shape_by_id("mono_1"), _rng)
-	if grid_board.can_piece_fit_anywhere(mono):
-		slots[target_slot] = mono
-	elif jokers_used < MAX_JOKERS:
-		slots[target_slot] = PieceLibrary.create_joker_piece()
-		jokers_used += 1
-	else:
-		return false
-
-	rescues_used += 1
-	_slot_spawn_scales[target_slot] = 0.15
-	AudioManager.play_rescue()
-	queue_redraw()
-	rescue_triggered.emit()
-	return true
-
-
 # --- KAYIT / YÜKLEME ---
 
 func export_tray_slots() -> Array:
@@ -289,7 +225,6 @@ func export_tray_slots() -> Array:
 			"cells": cell_pairs,
 			"color": str(s.get("palette_id", "jade")),
 			"rune_id": int(s.get("rune_id", 0)),
-			"is_joker": bool(s.get("is_joker", false)),
 			"special_rune": bool(s.get("special_rune", false)),
 			"specs": s.get("specs", {})
 		})
@@ -323,7 +258,6 @@ func import_tray_slots(saved_slots: Array) -> void:
 			"height": b.y,
 			"palette_id": str(item.get("color", "jade")),
 			"rune_id": int(item.get("rune_id", 0)),
-			"is_joker": bool(item.get("is_joker", false)),
 			"special_rune": bool(item.get("special_rune", false)),
 			"specs": item.get("specs", {}) if typeof(item.get("specs", {})) == TYPE_DICTIONARY else {}
 		}
@@ -570,7 +504,6 @@ func _draw_piece_centered(
 	var pal_id: String = str(piece.get("palette_id", "jade"))
 	var rune_id: int = int(piece.get("rune_id", 0))
 	var is_spec: bool = bool(piece.get("special_rune", false))
-	var is_joker: bool = bool(piece.get("is_joker", false))
 
 	var idx: int = 0
 	for offset in piece["cells"]:
@@ -578,8 +511,6 @@ func _draw_piece_centered(
 		var r := Rect2(top_left + Vector2(float(vp.x) * step, float(vp.y) * step), Vector2(tile_sz, tile_sz))
 		if shadow_only:
 			draw_rect(r, Color(0, 0, 0, alpha), true)
-		elif is_joker:
-			PieceLibrary.draw_joker_tile(self, r, alpha, pulse)
 		else:
 			PieceLibrary.draw_relic_tile(self, r, pal_id, rune_id, alpha, 0.15, is_spec and idx == 0)
 		idx += 1

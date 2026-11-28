@@ -30,7 +30,6 @@ var _new_best_announced: bool = false
 var _record_zone_active: bool = false
 var _record_banner: PanelContainer
 var _record_banner_lbl: Label
-var _stuck_offer_active: bool = false
 
 var grid_board: GridBoard
 var piece_tray: PieceTray
@@ -61,7 +60,6 @@ var _btn_hammer: Button
 var _btn_rotate: Button
 var _btn_refresh: Button
 var _btn_bomb: Button
-var _btn_give_up: Button
 var _ad_banner_btn: Button
 
 # Modal Katmanı
@@ -294,12 +292,6 @@ func _build_layout() -> void:
 	_btn_bomb.pressed.connect(func() -> void: _on_booster_pressed("bomb"))
 	booster_row.add_child(_btn_bomb)
 
-	_btn_give_up = ThemeManager.make_button("BİTİR", 15, "danger")
-	_btn_give_up.custom_minimum_size = Vector2(78, 50)
-	_btn_give_up.visible = false
-	_btn_give_up.pressed.connect(_trigger_game_over)
-	booster_row.add_child(_btn_give_up)
-
 	root_vbox.add_child(booster_row)
 
 	# 6) 3 PARÇALI ALT TEPSİ
@@ -309,7 +301,6 @@ func _build_layout() -> void:
 	piece_tray.z_index = 15
 	piece_tray.piece_placed_from_tray.connect(_on_piece_placed)
 	piece_tray.no_moves_remaining.connect(_on_no_moves_remaining)
-	piece_tray.rescue_triggered.connect(_on_rescue_triggered)
 	piece_tray.piece_rotated.connect(_on_piece_rotated)
 	piece_tray.symmetric_rotate_rejected.connect(_on_symmetric_rotate_rejected)
 	root_vbox.add_child(piece_tray)
@@ -364,8 +355,6 @@ func _start_configured_level(clear_save: bool = true) -> void:
 	_revive_used = false
 	_quest_game_counted = false
 	_rewarded_score = 0
-	_stuck_offer_active = false
-	_btn_give_up.visible = false
 	_next_booster_score = 1500
 	_new_best_announced = false
 	_record_zone_active = false
@@ -423,8 +412,6 @@ func save_current_progress() -> void:
 		"broken_obstacles": broken_obstacles,
 		"combo_streak": grid_board.streak_count,
 		"moves_since_clear": grid_board.moves_since_clear,
-		"jokers_used": piece_tray.jokers_used,
-		"rescues_used": piece_tray.rescues_used,
 		"hammer": GameState.get_booster_count("hammer"),
 		"rotate": GameState.get_booster_count("rotate"),
 		"refresh": GameState.get_booster_count("refresh"),
@@ -471,7 +458,6 @@ func _try_resume_saved_run() -> bool:
 	grid_board.restore_combo_state(int(data.get("combo_streak", 0)), int(data.get("moves_since_clear", 0)))
 
 	piece_tray.current_score_hint = current_score
-	piece_tray.restore_counters(int(data.get("jokers_used", 0)), int(data.get("rescues_used", 0)))
 	var saved_tray: Variant = data.get("tray_slots", [])
 	if typeof(saved_tray) == TYPE_ARRAY and not (saved_tray as Array).is_empty():
 		piece_tray.import_tray_slots(saved_tray)
@@ -620,8 +606,6 @@ func _on_booster_pressed(booster_id: String) -> void:
 	if booster_id == "refresh":
 		if GameState.consume_booster("refresh"):
 			grid_board.set_booster_targeting("")
-			_stuck_offer_active = false
-			_btn_give_up.visible = false
 			piece_tray.use_refresh_booster()
 			_sync_economy_ui()
 			save_current_progress()
@@ -633,8 +617,6 @@ func _on_booster_pressed(booster_id: String) -> void:
 
 func _on_piece_rotated() -> void:
 	GameState.consume_booster("rotate")
-	_stuck_offer_active = false
-	_btn_give_up.visible = false
 	_sync_economy_ui()
 	save_current_progress()
 	piece_tray.check_moves_still_possible()
@@ -644,15 +626,8 @@ func _on_symmetric_rotate_rejected() -> void:
 	show_status("Bu şekil zaten simetrik!", Color("#FDE68A"))
 
 
-func _on_rescue_triggered() -> void:
-	show_status("KURTARMA!", Color("#34D399"))
-	save_current_progress()
-
-
 func _on_board_booster_executed(booster_id: String, summary: Dictionary) -> void:
 	GameState.consume_booster(booster_id)
-	_stuck_offer_active = false
-	_btn_give_up.visible = false
 	_add_score(int(summary.get("score_gained", 0)))
 	broken_obstacles += int(summary.get("obstacles_broken", 0))
 	_sync_economy_ui()
@@ -660,18 +635,6 @@ func _on_board_booster_executed(booster_id: String, summary: Dictionary) -> void
 	_check_victory_or_moves()
 	if not session_ended:
 		save_current_progress()
-
-
-func _can_any_booster_help() -> bool:
-	if GameState.get_booster_count("hammer") > 0 and grid_board.get_occupied_count() > 0:
-		return true
-	if GameState.get_booster_count("bomb") > 0 and grid_board.get_occupied_count() > 0:
-		return true
-	if GameState.get_booster_count("refresh") > 0:
-		return true
-	if GameState.get_booster_count("rotate") > 0 and piece_tray.can_any_rotation_fit():
-		return true
-	return false
 
 
 func _open_shop_overlay() -> void:
@@ -810,8 +773,6 @@ func _on_piece_placed(summary: Dictionary) -> void:
 	if session_ended:
 		return
 
-	_stuck_offer_active = false
-	_btn_give_up.visible = false
 	_add_score(int(summary.get("score_gained", 0)))
 	broken_obstacles += int(summary.get("obstacles_broken", 0))
 
@@ -1068,8 +1029,6 @@ func _trigger_game_over() -> void:
 	session_ended = true
 	_offer_shown = false
 	_offer_taken = false
-	_stuck_offer_active = false
-	_btn_give_up.visible = false
 	BoardSaveManager.clear_saved_run(int(GameState.active_mode), GameState.selected_stage)
 	grid_board.set_booster_targeting("")
 	piece_tray.set_rotate_targeting(false)
@@ -1151,8 +1110,6 @@ func revive_game() -> void:
 		return
 	_revive_used = true
 	session_ended = false
-	_stuck_offer_active = false
-	_btn_give_up.visible = false
 	_hide_modal()
 	grid_board.clear_center_area(1)
 	piece_tray.set_interaction_locked(false)

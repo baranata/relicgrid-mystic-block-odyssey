@@ -519,9 +519,6 @@ func import_occupied_cells(saved_cells: Array) -> void:
 func can_place_piece(piece_data: Dictionary, anchor: Vector2i) -> bool:
 	if piece_data.is_empty() or not piece_data.has("cells"):
 		return false
-	# Joker (+) dolu hücrenin üstüne bile bırakılabilir!
-	if bool(piece_data.get("is_joker", false)):
-		return _in_bounds(anchor.y, anchor.x) and bool(cells[anchor.y][anchor.x]["active"])
 
 	for offset in piece_data["cells"]:
 		var vp: Vector2i = offset
@@ -628,15 +625,11 @@ func update_hover_preview(piece_data: Dictionary, global_visual_center: Vector2)
 	ghost_clear_cols.clear()
 
 	if valid:
-		if bool(piece_data.get("is_joker", false)):
-			ghost_clear_rows.append(best_anchor.y)
-			ghost_clear_cols.append(best_anchor.x)
-		else:
-			var sim: Dictionary = _simulate_completed_lines(piece_data, best_anchor)
-			for rr in sim["rows"]:
-				ghost_clear_rows.append(int(rr))
-			for cc in sim["cols"]:
-				ghost_clear_cols.append(int(cc))
+		var sim: Dictionary = _simulate_completed_lines(piece_data, best_anchor)
+		for rr in sim["rows"]:
+			ghost_clear_rows.append(int(rr))
+		for cc in sim["cols"]:
+			ghost_clear_cols.append(int(cc))
 
 	queue_redraw()
 	return {"valid": valid, "anchor": best_anchor}
@@ -697,91 +690,83 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		return {"placed": false}
 
 	_turn_counter += 1
-	var is_joker: bool = bool(piece_data.get("is_joker", false))
 	var pal_id: String = str(piece_data.get("palette_id", "jade"))
 	var rune_id: int = int(piece_data.get("rune_id", 0))
 	var piece_is_special: bool = bool(piece_data.get("special_rune", false))
 	var specs: Dictionary = piece_data.get("specs", {})
 	var placed_coords: Array[Vector2i] = []
 
-	if is_joker:
-		placed_coords.append(anchor)
-	else:
-		var idx_in_piece: int = 0
-		for offset in piece_data["cells"]:
-			var vp: Vector2i = offset
-			var c: int = anchor.x + vp.x
-			var r: int = anchor.y + vp.y
-			var cell_special: bool = (piece_is_special and idx_in_piece == 0)
-			var obs_t: int = LevelGenerator.ObstacleType.NONE
-			var ice_val: int = 0
-			var bomb_val: int = 0
-			var skip_tick: bool = false
+	var idx_in_piece: int = 0
+	for offset in piece_data["cells"]:
+		var vp: Vector2i = offset
+		var c: int = anchor.x + vp.x
+		var r: int = anchor.y + vp.y
+		var cell_special: bool = (piece_is_special and idx_in_piece == 0)
+		var obs_t: int = LevelGenerator.ObstacleType.NONE
+		var ice_val: int = 0
+		var bomb_val: int = 0
+		var skip_tick: bool = false
 
-			# DDA özel parça özellikleri (ilk hücrede buz veya bomba gelebilir)
-			if idx_in_piece == 0 and not specs.is_empty():
-				var spec_type: String = str(specs.get("type", ""))
-				if spec_type == "ice":
-					obs_t = LevelGenerator.ObstacleType.FROZEN_RELIC
-					ice_val = maxi(1, int(specs.get("value", 2)))
-				elif spec_type == "bomb":
-					obs_t = LevelGenerator.ObstacleType.CURSED_SEAL
-					bomb_val = maxi(4, int(specs.get("value", 8)))
-					skip_tick = true # Bomba ilk tur koruması!
+		# DDA özel parça özellikleri (ilk hücrede buz veya bomba gelebilir)
+		if idx_in_piece == 0 and not specs.is_empty():
+			var spec_type: String = str(specs.get("type", ""))
+			if spec_type == "ice":
+				obs_t = LevelGenerator.ObstacleType.FROZEN_RELIC
+				ice_val = maxi(1, int(specs.get("value", 2)))
+			elif spec_type == "bomb":
+				obs_t = LevelGenerator.ObstacleType.CURSED_SEAL
+				bomb_val = maxi(4, int(specs.get("value", 8)))
+				skip_tick = true # Bomba ilk tur koruması!
 
-			cells[r][c] = {
-				"active": true,
-				"occupied": true,
-				"obstacle": obs_t,
-				"hp": 1,
-				"max_hp": 1,
-				"ice_layers": ice_val,
-				"curse_timer": bomb_val,
-				"curse_max": maxi(5, bomb_val),
-				"skip_next_tick": skip_tick,
-				"palette_id": pal_id,
-				"rune_id": rune_id,
-				"special_rune": cell_special,
-				"pop_t": 0.0,
-				"flash_t": 0.25
-			}
-			placed_coords.append(Vector2i(c, r))
-			idx_in_piece += 1
+		cells[r][c] = {
+			"active": true,
+			"occupied": true,
+			"obstacle": obs_t,
+			"hp": 1,
+			"max_hp": 1,
+			"ice_layers": ice_val,
+			"curse_timer": bomb_val,
+			"curse_max": maxi(5, bomb_val),
+			"skip_next_tick": skip_tick,
+			"palette_id": pal_id,
+			"rune_id": rune_id,
+			"special_rune": cell_special,
+			"pop_t": 0.0,
+			"flash_t": 0.25
+		}
+		placed_coords.append(Vector2i(c, r))
+		idx_in_piece += 1
 
 	AudioManager.play_place()
 
-	# Tamamlanan satır ve sütunları tespit et (Joker kendi satır + sütununu anında temizler)
+	# Tamamlanan satır ve sütunları tespit et
 	var full_rows: Array[int] = []
 	var full_cols: Array[int] = []
-	if is_joker:
-		full_rows.append(anchor.y)
-		full_cols.append(anchor.x)
-	else:
-		for r in range(rows):
-			var active_cnt: int = 0
-			var all_occ: bool = true
-			for c in range(cols):
-				if not bool(cells[r][c]["active"]):
-					continue
-				active_cnt += 1
-				if not bool(cells[r][c]["occupied"]):
-					all_occ = false
-					break
-			if active_cnt > 0 and all_occ:
-				full_rows.append(r)
-
+	for r in range(rows):
+		var active_cnt: int = 0
+		var all_occ: bool = true
 		for c in range(cols):
-			var active_cnt: int = 0
-			var all_occ: bool = true
-			for r in range(rows):
-				if not bool(cells[r][c]["active"]):
-					continue
-				active_cnt += 1
-				if not bool(cells[r][c]["occupied"]):
-					all_occ = false
-					break
-			if active_cnt > 0 and all_occ:
-				full_cols.append(c)
+			if not bool(cells[r][c]["active"]):
+				continue
+			active_cnt += 1
+			if not bool(cells[r][c]["occupied"]):
+				all_occ = false
+				break
+		if active_cnt > 0 and all_occ:
+			full_rows.append(r)
+
+	for c in range(cols):
+		var active_cnt: int = 0
+		var all_occ: bool = true
+		for r in range(rows):
+			if not bool(cells[r][c]["active"]):
+				continue
+			active_cnt += 1
+			if not bool(cells[r][c]["occupied"]):
+				all_occ = false
+				break
+		if active_cnt > 0 and all_occ:
+			full_cols.append(c)
 
 	var lines_count: int = full_rows.size() + full_cols.size()
 	var obstacles_broken: int = 0
@@ -812,11 +797,11 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		var line_cells_map: Dictionary = {}
 		for r in full_rows:
 			for c in range(cols):
-				if bool(cells[r][c]["active"]) and (bool(cells[r][c]["occupied"]) or is_joker):
+				if bool(cells[r][c]["active"]) and bool(cells[r][c]["occupied"]):
 					line_cells_map[Vector2i(c, r)] = true
 		for c in full_cols:
 			for r in range(rows):
-				if bool(cells[r][c]["active"]) and (bool(cells[r][c]["occupied"]) or is_joker):
+				if bool(cells[r][c]["active"]) and bool(cells[r][c]["occupied"]):
 					line_cells_map[Vector2i(c, r)] = true
 
 		var cleared_normal_positions: Array[Vector2i] = []
@@ -944,8 +929,8 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		AudioManager.play_line_clear(maxi(lines_count, streak_count))
 		if ice_cracked_any:
 			AudioManager.play_ice_crack()
-		if lines_count >= 2 or is_joker or streak_count >= 3:
-			var shake_amt: float = 5.5 + float(lines_count) * 2.5 + (3.0 if is_joker else 0.0)
+		if lines_count >= 2 or streak_count >= 3:
+			var shake_amt: float = 5.5 + float(lines_count) * 2.5
 			JuicyEffectsManager.shake(shake_amt, 0.24)
 		_spawn_floating_text("+%d" % total_gained, anchor_center, COLOR_GOLD_GLOW, 28)
 		if special_runes_cleared > 0:
@@ -962,7 +947,6 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 
 	var summary: Dictionary = {
 		"placed": true,
-		"is_joker": is_joker,
 		"score_gained": total_gained,
 		"coins_gained": coins_gained,
 		"lines_cleared": lines_count,
@@ -1179,7 +1163,6 @@ func _draw() -> void:
 
 	# Hayalet Önizleme
 	if ghost_active and ghost_valid and not ghost_piece.is_empty():
-		var g_is_joker: bool = bool(ghost_piece.get("is_joker", false))
 		var g_pal: String = str(ghost_piece.get("palette_id", "jade"))
 		var g_rune: int = int(ghost_piece.get("rune_id", 0))
 		var g_spec: bool = bool(ghost_piece.get("special_rune", false))
@@ -1191,10 +1174,7 @@ func _draw() -> void:
 			var gc: int = ghost_anchor.x + vp.x
 			if _in_bounds(gr, gc):
 				var grect: Rect2 = get_cell_rect(gr, gc)
-				if g_is_joker:
-					PieceLibrary.draw_joker_tile(self, grect, 0.72, gold_wave)
-				else:
-					PieceLibrary.draw_relic_tile(self, grect, g_pal, g_rune, 0.48, 0.85 if will_clear else 0.15, g_spec and g_idx == 0)
+				PieceLibrary.draw_relic_tile(self, grect, g_pal, g_rune, 0.48, 0.85 if will_clear else 0.15, g_spec and g_idx == 0)
 			g_idx += 1
 
 	for rr in ghost_clear_rows:

@@ -82,7 +82,7 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
 
 ## 3. Temizlik
 
-- [ ] **Kullanılmayan eski kod.** Rescue ve joker sistemlerinden kalan,
+- [x] **Kullanılmayan eski kod.** Rescue ve joker sistemlerinden kalan,
   hiçbir yerden çağrılmayan kodlar silinecek. Silmeden önce gerçekten
   kullanılmadığını ara (grep).
 - [ ] **`godot_project/` klasörü.** Eski kopya. Godot çift `project.godot`

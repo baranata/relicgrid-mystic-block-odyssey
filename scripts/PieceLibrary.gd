@@ -232,24 +232,7 @@ static func create_piece_instance(
 		"palette_id": pal_id,
 		"rune_id": rune_id,
 		"special_rune": special_rune,
-		"is_joker": false,
 		"specs": specs.duplicate(true)
-	}
-
-
-static func create_joker_piece() -> Dictionary:
-	var single: Array[Vector2i] = [Vector2i(0, 0)]
-	return {
-		"id": "joker_plus",
-		"tier": 0,
-		"cells": single,
-		"width": 1,
-		"height": 1,
-		"palette_id": "amber",
-		"rune_id": 3,
-		"special_rune": true,
-		"is_joker": true,
-		"specs": {}
 	}
 
 
@@ -275,27 +258,6 @@ static func get_palette(palette_id: String) -> Dictionary:
 			"rune": Color("#F0F9FF")
 		}
 	return base
-
-
-static func draw_joker_tile(canvas: CanvasItem, rect: Rect2, alpha: float = 1.0, pulse: float = 0.0) -> void:
-	var bg := Color("#2B1C06")
-	var mid := Color("#F59E0B").lerp(Color("#FEF08A"), 0.35 + 0.35 * pulse)
-	var hi := Color("#FFFFFF")
-	bg.a *= alpha
-	mid.a *= alpha
-	hi.a *= alpha
-
-	canvas.draw_rect(rect, bg, true)
-	canvas.draw_rect(rect.grow(-2.0), mid, true)
-	canvas.draw_rect(rect.grow(-1.0), hi, false, 2.4)
-
-	var c: Vector2 = rect.get_center()
-	var arm: float = rect.size.x * 0.28
-	var w: float = maxf(3.0, rect.size.x * 0.11)
-	canvas.draw_line(c + Vector2(-arm, 0), c + Vector2(arm, 0), Color(0.12, 0.07, 0.02, alpha), w + 2.0, true)
-	canvas.draw_line(c + Vector2(0, -arm), c + Vector2(0, arm), Color(0.12, 0.07, 0.02, alpha), w + 2.0, true)
-	canvas.draw_line(c + Vector2(-arm, 0), c + Vector2(arm, 0), hi, w, true)
-	canvas.draw_line(c + Vector2(0, -arm), c + Vector2(0, arm), hi, w, true)
 
 
 static func draw_relic_tile(
