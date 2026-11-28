@@ -207,7 +207,7 @@ func _build_browse_or_create_view() -> void:
 			ic.custom_minimum_size = Vector2(32, 32)
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ic.draw.connect(func() -> void:
-				PieceLibrary.draw_relic_tile(ic, Rect2(Vector2(-16, -16), Vector2(32, 32)), cap_p, _selected_rune, 1.0, 0.3)
+				PieceLibrary.draw_relic_tile(ic, Rect2(Vector2.ZERO, Vector2(32, 32)), cap_p, _selected_rune, 1.0, 0.3)
 			)
 			pb.add_child(ic)
 			pb.pressed.connect(func() -> void:

@@ -77,7 +77,7 @@ func _process(delta: float) -> void:
 			var cell: Dictionary = row_arr[c]
 			var anim_t: float = float(cell.get("pop_t", 1.0))
 			if anim_t < 1.0:
-				cell["pop_t"] = minf(1.0, anim_t + delta * 5.5)
+				cell["pop_t"] = minf(1.0, anim_t + delta / 0.12)
 				needs_redraw = true
 			var flash_t: float = float(cell.get("flash_t", 0.0))
 			if flash_t > 0.0:
@@ -168,13 +168,13 @@ func _make_empty_cell(is_active: bool) -> Dictionary:
 func _recalculate_metrics() -> void:
 	if size.x <= 10.0 or size.y <= 10.0:
 		return
-	var pad: float = 22.0
+	var pad: float = 4.0
 	var avail_w: float = maxf(64.0, size.x - pad * 2.0)
 	var avail_h: float = maxf(64.0, size.y - pad * 2.0)
-	cell_gap = 5.0 if maxi(rows, cols) <= 8 else 4.5
+	cell_gap = 2.0 if maxi(rows, cols) <= 8 else 1.5
 	var max_cw: float = (avail_w - cell_gap * float(cols - 1)) / float(cols)
 	var max_ch: float = (avail_h - cell_gap * float(rows - 1)) / float(rows)
-	cell_size = floorf(clampf(minf(max_cw, max_ch), 28.0, 74.0))
+	cell_size = floorf(clampf(minf(max_cw, max_ch), 28.0, 104.0))
 	board_pixel_size = Vector2(
 		cell_size * float(cols) + cell_gap * float(cols - 1),
 		cell_size * float(rows) + cell_gap * float(rows - 1)
@@ -1126,15 +1126,15 @@ func _draw() -> void:
 	var c_stroke: Color = td["cell_stroke"]
 	var c_void: Color = td["void_hole"]
 
-	var outer_pad: float = 14.0
+	var outer_pad: float = 4.0
 	var frame_rect := Rect2(
 		board_origin - Vector2(outer_pad, outer_pad),
 		board_pixel_size + Vector2(outer_pad * 2.0, outer_pad * 2.0)
 	)
-	draw_rect(Rect2(frame_rect.position + Vector2(0, 7), frame_rect.size), Color(0, 0, 0, 0.48), true)
 	draw_rect(frame_rect, c_frame_bg, true)
-	draw_rect(frame_rect, c_frame_border, false, 3.0)
-	_draw_corner_ornaments(frame_rect)
+	# Hafif iç gölge + ince 3px kenarlık (kalın çerçeve ve köşe süsleri kaldırıldı)
+	draw_rect(Rect2(frame_rect.position + Vector2(2.0, 2.0), Vector2(frame_rect.size.x - 4.0, 5.0)), Color(0, 0, 0, 0.28), true)
+	draw_rect(frame_rect, td["border_stone"].lerp(c_frame_border, 0.30), false, 3.0)
 
 	var gold_wave: float = 0.5 + 0.5 * sin(_pulse_time * 7.5)
 
@@ -1144,18 +1144,24 @@ func _draw() -> void:
 			var cell: Dictionary = cells[r][c]
 
 			if not bool(cell["active"]):
-				draw_rect(rect.grow(-2.0), c_void, true)
+				draw_rect(rect.grow(-1.0), c_void, true)
 				continue
 
 			var base_col: Color = c_empty_a if ((r + c) % 2 == 0) else c_empty_b
 			draw_rect(rect, base_col, true)
-			draw_rect(rect, c_stroke, false, 1.2)
+			draw_rect(rect, Color(c_stroke.r, c_stroke.g, c_stroke.b, 0.45), false, 1.0)
 
 			if bool(cell["occupied"]):
 				var pop_t: float = float(cell.get("pop_t", 1.0))
 				var scale_f: float = 1.0
 				if pop_t < 1.0:
-					scale_f = 0.65 + 0.35 * sin(pop_t * PI * 0.5) + 0.10 * sin(pop_t * PI)
+					# 0.12sn esneme (squash & stretch): 1.0 -> 1.10 -> 0.97 -> 1.0
+					if pop_t < 0.45:
+						scale_f = lerpf(1.0, 1.10, pop_t / 0.45)
+					elif pop_t < 0.78:
+						scale_f = lerpf(1.10, 0.97, (pop_t - 0.45) / 0.33)
+					else:
+						scale_f = lerpf(0.97, 1.0, (pop_t - 0.78) / 0.22)
 				var tile_rect: Rect2 = _scaled_rect(rect, scale_f)
 				var in_clear_preview: bool = ghost_clear_rows.has(r) or ghost_clear_cols.has(c)
 				var glow_amt: float = (0.55 + 0.45 * gold_wave) if in_clear_preview else float(cell.get("flash_t", 0.0))

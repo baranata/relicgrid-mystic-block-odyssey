@@ -158,7 +158,12 @@ func _build_ui() -> void:
 
 func _refresh_standings() -> void:
 	for si in range(_scope_buttons.size()):
-		_scope_buttons[si].modulate = Color(1, 1, 1, 1.0 if si == _scope else 0.62)
+		var is_sel: bool = (si == _scope)
+		_scope_buttons[si].modulate = Color(1, 1, 1, 1.0 if is_sel else 0.72)
+		var v_col: Color = Color("#F59E0B") if is_sel else ThemeManager.get_color("card_bg")
+		var b_col: Color = Color("#FDE68A") if is_sel else ThemeManager.get_color("border_stone")
+		_scope_buttons[si].add_theme_stylebox_override("normal", ThemeManager.make_card_style(v_col, b_col, 12, 10, 8))
+		_scope_buttons[si].add_theme_color_override("font_color", Color("#140E04") if is_sel else ThemeManager.get_color("text_main"))
 
 	_tier_tabs_row.visible = (_scope == LeagueScope.WEEKLY)
 

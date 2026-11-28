@@ -43,10 +43,9 @@ var _title_lbl: Label
 var _coin_lbl: Label
 var _sound_btn: Button
 var _score_val_lbl: Label
-var _mid_cap_lbl: Label
-var _mid_val_lbl: Label
-var _right_cap_lbl: Label
-var _right_val_lbl: Label
+var _goal_pill: HBoxContainer
+var _best_val_lbl: Label
+var _goal_info_lbl: Label
 var _progress_bar_canvas: Control
 
 # Canlı Combo Grace HUD + Ayrı Popup Alanları (Ezilme Bug Fix)
@@ -74,6 +73,8 @@ var _modal_mosaic_strip: Control = null
 
 func _ready() -> void:
 	_ensure_camera2d()
+	_apply_safe_area_margins()
+	get_viewport().size_changed.connect(_apply_safe_area_margins)
 	_build_layout()
 	GameState.state_updated.connect(_sync_economy_ui)
 	DailyQuests.quest_completed.connect(_on_quest_completed)
@@ -81,6 +82,26 @@ func _ready() -> void:
 
 	if not _try_resume_saved_run():
 		_start_configured_level(true)
+
+
+func _apply_safe_area_margins() -> void:
+	var margin: MarginContainer = get_node_or_null("SafeMargin")
+	if margin == null:
+		return
+	var top_pad: int = 16
+	var bot_pad: int = 12
+	var win_sz: Vector2i = DisplayServer.window_get_size()
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	var vp_sz: Vector2 = get_viewport_rect().size
+	if win_sz.y > 0 and vp_sz.y > 0.0 and safe.size.y > 0:
+		var scale_y: float = vp_sz.y / float(win_sz.y)
+		top_pad = maxi(16, int(ceil(float(safe.position.y) * scale_y)) + 6)
+		var bot_inset: int = maxi(0, win_sz.y - (safe.position.y + safe.size.y))
+		bot_pad = maxi(12, int(ceil(float(bot_inset) * scale_y)) + 6)
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_top", top_pad)
+	margin.add_theme_constant_override("margin_bottom", bot_pad)
 
 
 func _ensure_camera2d() -> void:
@@ -131,86 +152,64 @@ func _build_layout() -> void:
 	move_child(_bg_rect, 0)
 
 	var root_vbox: VBoxContainer = $SafeMargin/RootVBox
-	root_vbox.add_theme_constant_override("separation", 8)
+	root_vbox.add_theme_constant_override("separation", 6)
 
-	# 0) REKLAM ÇUBUĞU (En üstte — tepsiden parça sürüklerken parmağın altına denk gelmez)
-	_ad_banner_btn = ThemeManager.make_button("REKLAM  ·  NO ADS", 16, "stone", 10, "noads")
-	_ad_banner_btn.custom_minimum_size = Vector2(0, 34)
-	_ad_banner_btn.visible = not GameState.no_ads
-	_ad_banner_btn.pressed.connect(_open_shop_overlay)
-	root_vbox.add_child(_ad_banner_btn)
+	# =========================================================================
+	# 1) ÜST HUD (%15–18 yükseklik) — Block Blast sadeliği:
+	#    Sol üst: Taç/Kupa + En Yüksek Skor | Sağ üst: Tek Ayarlar (⚙) | Orta: Büyük Skor
+	# =========================================================================
+	var hud_zone := VBoxContainer.new()
+	hud_zone.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hud_zone.size_flags_stretch_ratio = 0.16
+	hud_zone.alignment = BoxContainer.ALIGNMENT_CENTER
+	hud_zone.add_theme_constant_override("separation", 4)
 
-	# 1) ÜST BAR
 	var top_bar := HBoxContainer.new()
 	top_bar.add_theme_constant_override("separation", 8)
 
-	var pause_btn := ThemeManager.make_button("", 20, "stone", 14, "pause")
-	pause_btn.custom_minimum_size = Vector2(64, 60)
-	pause_btn.pressed.connect(toggle_pause)
-	top_bar.add_child(pause_btn)
+	# Sol üst: En Yüksek Skor (taç/kupa ikonu + skor)
+	var best_pill := HBoxContainer.new()
+	best_pill.add_theme_constant_override("separation", 6)
+	best_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	best_pill.add_child(ThemeManager.make_icon("trophy", 28, "gold_light"))
+	_best_val_lbl = ThemeManager.make_label("0", 26, "gold_light")
+	best_pill.add_child(_best_val_lbl)
+	top_bar.add_child(best_pill)
 
-	_title_lbl = ThemeManager.make_title("BÖLÜM 1", 32, "gold_light", false)
-	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_bar.add_child(_title_lbl)
+	# Orta üst: Macera/Günlük modlarda sade başlık + hedef/engel özeti (Sonsuz'da boş/temiz)
+	_goal_pill = HBoxContainer.new()
+	_goal_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_goal_pill.alignment = BoxContainer.ALIGNMENT_CENTER
+	_goal_pill.add_theme_constant_override("separation", 8)
+	_title_lbl = ThemeManager.make_label("", 17, "text_dim", true)
+	_goal_pill.add_child(_title_lbl)
+	_goal_info_lbl = ThemeManager.make_label("", 17, Color("#34D399"), true)
+	_goal_pill.add_child(_goal_info_lbl)
+	top_bar.add_child(_goal_pill)
 
-	var coin_info: Dictionary = ThemeManager.make_coin_pill(GameState.coins, 24)
-	_coin_lbl = coin_info["label"]
-	top_bar.add_child(coin_info["panel"])
+	# Sağ üst: Tek Ayarlar (Dişli) butonu (Duraklat, Ses, Titreşim, Renk Körü, Pazar hepsi içinde)
+	var settings_btn := ThemeManager.make_button("⚙", 28, "stone", 14)
+	settings_btn.custom_minimum_size = Vector2(54, 52)
+	settings_btn.pressed.connect(toggle_pause)
+	top_bar.add_child(settings_btn)
+	hud_zone.add_child(top_bar)
 
-	var shop_btn := ThemeManager.make_button("", 20, "amber_solid", 14, "shop")
-	shop_btn.custom_minimum_size = Vector2(64, 60)
-	shop_btn.pressed.connect(_open_shop_overlay)
-	top_bar.add_child(shop_btn)
+	# Orta: Büyük ve net anlık skor
+	_score_val_lbl = ThemeManager.make_title("0", 64, "gold_light", true)
+	hud_zone.add_child(_score_val_lbl)
 
-	_sound_btn = ThemeManager.make_button("", 20, "stone", 14, "mute" if AudioManager.sound_muted else "sound")
-	_sound_btn.custom_minimum_size = Vector2(64, 60)
-	_sound_btn.pressed.connect(toggle_sound)
-	top_bar.add_child(_sound_btn)
-	root_vbox.add_child(top_bar)
-
-	# 2) TOK HUD PANELİ + CANLI COMBO GRACE HUD
-	var hud_panel := ThemeManager.make_card_panel(false, 14, 9)
-	var hud_vb := VBoxContainer.new()
-	hud_vb.add_theme_constant_override("separation", 6)
-
-	var metrics_row := HBoxContainer.new()
-	metrics_row.add_theme_constant_override("separation", 10)
-
-	var col1 := VBoxContainer.new()
-	col1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col1.add_child(ThemeManager.make_label("SKOR", 16, "text_dim", true))
-	_score_val_lbl = ThemeManager.make_label("0", 46, "gold_light", true)
-	col1.add_child(_score_val_lbl)
-	metrics_row.add_child(col1)
-
-	var col2 := VBoxContainer.new()
-	col2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mid_cap_lbl = ThemeManager.make_label("HEDEF", 16, "text_dim", true)
-	col2.add_child(_mid_cap_lbl)
-	_mid_val_lbl = ThemeManager.make_label("0", 32, "text_main", true)
-	col2.add_child(_mid_val_lbl)
-	metrics_row.add_child(col2)
-
-	var col3 := VBoxContainer.new()
-	col3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_right_cap_lbl = ThemeManager.make_label("ENGEL", 16, "text_dim", true)
-	col3.add_child(_right_cap_lbl)
-	_right_val_lbl = ThemeManager.make_label("0", 32, Color("#34D399"), true)
-	col3.add_child(_right_val_lbl)
-	metrics_row.add_child(col3)
-	hud_vb.add_child(metrics_row)
-
+	# İnce 6px hedef ilerleme çubuğu (sadece Macera/Günlük modlarda görünür)
 	_progress_bar_canvas = Control.new()
-	_progress_bar_canvas.custom_minimum_size = Vector2(0, 10)
+	_progress_bar_canvas.custom_minimum_size = Vector2(0, 6)
 	_progress_bar_canvas.draw.connect(_draw_goal_progress_bar)
-	hud_vb.add_child(_progress_bar_canvas)
+	hud_zone.add_child(_progress_bar_canvas)
 
-	# Canlı Combo Grace Satırı ("COMBO x3 (2 hamle)" + ProgressBar)
+	# Canlı Combo Grace Satırı (sadece kombo aktifken görünür)
 	_combo_grace_row = HBoxContainer.new()
-	_combo_grace_row.add_theme_constant_override("separation", 10)
+	_combo_grace_row.add_theme_constant_override("separation", 8)
 	_combo_grace_row.visible = false
 
-	_combo_hud_label = ThemeManager.make_label("COMBO x1 (2 hamle)", 14, "gold_light")
+	_combo_hud_label = ThemeManager.make_label("COMBO x1 (2 hamle)", 13, "gold_light")
 	_combo_grace_row.add_child(_combo_hud_label)
 
 	_combo_grace_bar = ProgressBar.new()
@@ -220,70 +219,68 @@ func _build_layout() -> void:
 	_combo_grace_bar.show_percentage = false
 	_combo_grace_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_combo_grace_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_combo_grace_bar.custom_minimum_size = Vector2(0, 10)
+	_combo_grace_bar.custom_minimum_size = Vector2(0, 8)
 	var bg_sb := StyleBoxFlat.new()
 	bg_sb.bg_color = Color("#08130F")
-	bg_sb.set_corner_radius_all(5)
+	bg_sb.set_corner_radius_all(4)
 	var fill_sb := StyleBoxFlat.new()
 	fill_sb.bg_color = Color("#F59E0B")
-	fill_sb.set_corner_radius_all(5)
+	fill_sb.set_corner_radius_all(4)
 	_combo_grace_bar.add_theme_stylebox_override("background", bg_sb)
 	_combo_grace_bar.add_theme_stylebox_override("fill", fill_sb)
 	_combo_grace_row.add_child(_combo_grace_bar)
-	hud_vb.add_child(_combo_grace_row)
+	hud_zone.add_child(_combo_grace_row)
 
-	hud_panel.add_child(hud_vb)
-	root_vbox.add_child(hud_panel)
+	root_vbox.add_child(hud_zone)
 
-	# 3) AYRI SİSTEM DURUM BİLDİRİM ALANI (status_label — combo_label'ı asla ezmez)
+	# Opsiyonel şeritler (sadece gerektiğinde görünür, yer kaplamaz)
 	_record_banner = PanelContainer.new()
 	var rb_sb := StyleBoxFlat.new()
 	rb_sb.bg_color = Color("#362508")
 	rb_sb.border_color = Color("#F59E0B")
-	rb_sb.set_border_width_all(3)
-	rb_sb.set_corner_radius_all(16)
-	rb_sb.content_margin_left = 16
-	rb_sb.content_margin_right = 16
-	rb_sb.content_margin_top = 8
-	rb_sb.content_margin_bottom = 8
+	rb_sb.set_border_width_all(2)
+	rb_sb.set_corner_radius_all(12)
+	rb_sb.content_margin_left = 12
+	rb_sb.content_margin_right = 12
+	rb_sb.content_margin_top = 4
+	rb_sb.content_margin_bottom = 4
 	_record_banner.add_theme_stylebox_override("panel", rb_sb)
 	var rb_hb := HBoxContainer.new()
-	rb_hb.add_theme_constant_override("separation", 10)
-	rb_hb.add_child(ThemeManager.make_icon("flame", 26, Color("#FCD34D")))
-	var rb_title := ThemeManager.make_label("REKOR BÖLGESİ", 22, Color("#FEF08A"))
+	rb_hb.add_theme_constant_override("separation", 8)
+	rb_hb.add_child(ThemeManager.make_icon("flame", 20, Color("#FCD34D")))
+	var rb_title := ThemeManager.make_label("REKOR BÖLGESİ", 17, Color("#FEF08A"))
 	rb_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rb_hb.add_child(rb_title)
-	_record_banner_lbl = ThemeManager.make_label("", 20, Color("#FCD34D"))
+	_record_banner_lbl = ThemeManager.make_label("", 16, Color("#FCD34D"))
 	rb_hb.add_child(_record_banner_lbl)
 	_record_banner.add_child(rb_hb)
 	_record_banner.visible = false
 	root_vbox.add_child(_record_banner)
 
-	# 3B) ÖĞRETİCİ İPUCU ŞERİDİ (İlk 6 Macera bölümünde blok/mekanik rehberi, kapatılabilir)
 	_tutorial_banner = PanelContainer.new()
 	var tb_sb := StyleBoxFlat.new()
 	tb_sb.bg_color = Color("#0F2A22")
 	tb_sb.border_color = Color("#34D399")
 	tb_sb.set_border_width_all(2)
-	tb_sb.set_corner_radius_all(14)
-	tb_sb.content_margin_left = 14
-	tb_sb.content_margin_right = 10
-	tb_sb.content_margin_top = 8
-	tb_sb.content_margin_bottom = 8
+	tb_sb.set_corner_radius_all(12)
+	tb_sb.content_margin_left = 12
+	tb_sb.content_margin_right = 8
+	tb_sb.content_margin_top = 6
+	tb_sb.content_margin_bottom = 6
 	_tutorial_banner.add_theme_stylebox_override("panel", tb_sb)
 	var tb_hb := HBoxContainer.new()
-	tb_hb.add_theme_constant_override("separation", 10)
+	tb_hb.add_theme_constant_override("separation", 8)
 	var tb_vb := VBoxContainer.new()
 	tb_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tb_vb.add_theme_constant_override("separation", 2)
-	_tutorial_title_lbl = ThemeManager.make_label("", 15, Color("#6EE7B7"))
+	tb_vb.add_theme_constant_override("separation", 1)
+	_tutorial_title_lbl = ThemeManager.make_label("", 13, Color("#6EE7B7"))
 	tb_vb.add_child(_tutorial_title_lbl)
-	_tutorial_tip_lbl = ThemeManager.make_label("", 16, "text_main")
+	_tutorial_tip_lbl = ThemeManager.make_label("", 14, "text_main")
 	_tutorial_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tb_vb.add_child(_tutorial_tip_lbl)
 	tb_hb.add_child(tb_vb)
-	var tb_close := ThemeManager.make_button("", 14, "stone", 10, "close")
-	tb_close.custom_minimum_size = Vector2(40, 40)
+	var tb_close := ThemeManager.make_button("", 13, "stone", 8, "close")
+	tb_close.custom_minimum_size = Vector2(36, 36)
 	tb_close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tb_close.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -294,63 +291,98 @@ func _build_layout() -> void:
 	_tutorial_banner.visible = false
 	root_vbox.add_child(_tutorial_banner)
 
-	_status_label = ThemeManager.make_label("", 16, Color("#34D399"), true)
-	_status_label.custom_minimum_size = Vector2(0, 24)
-	_status_label.modulate.a = 0.0
-	root_vbox.add_child(_status_label)
-
-	# 4) ANA IZGARA TAHTASI (GridBoard)
+	# =========================================================================
+	# 2) 8x8 OYUN TAHTASI (%50–55 yükseklik, %92–94 genişlik, 1:1 kare)
+	# =========================================================================
 	grid_board = GridBoard.new()
 	grid_board.name = "GridBoard"
 	grid_board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	grid_board.custom_minimum_size = Vector2(0, 480)
+	grid_board.size_flags_stretch_ratio = 0.54
+	grid_board.custom_minimum_size = Vector2(0, 360)
 	grid_board.booster_executed.connect(_on_board_booster_executed)
 	grid_board.combo_changed.connect(_on_combo_changed)
 	root_vbox.add_child(grid_board)
 
-	# 5) 4'LÜ GÜÇLENDİRİCİ BAR (Çekiç, Döndür, Yenile, Bomba + Opsiyonel Bitir)
+	# =========================================================================
+	# 3) PARÇA TEPSİSİ (%20–22 yükseklik) + Kompakt Güçlendirici Çubuğu
+	# =========================================================================
+	var tray_zone := VBoxContainer.new()
+	tray_zone.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tray_zone.size_flags_stretch_ratio = 0.21
+	tray_zone.add_theme_constant_override("separation", 6)
+
 	var booster_row := HBoxContainer.new()
 	booster_row.add_theme_constant_override("separation", 8)
 
-	_btn_hammer = ThemeManager.make_button("x0", 24, "stone", 16, "hammer")
+	_btn_hammer = ThemeManager.make_button("x0", 18, "stone", 12, "hammer")
 	_btn_hammer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_hammer.custom_minimum_size = Vector2(0, 50)
+	_btn_hammer.custom_minimum_size = Vector2(0, 38)
 	_btn_hammer.pressed.connect(func() -> void: _on_booster_pressed("hammer"))
 	booster_row.add_child(_btn_hammer)
 
-	_btn_rotate = ThemeManager.make_button("x0", 24, "stone", 16, "rotate")
+	_btn_rotate = ThemeManager.make_button("x0", 18, "stone", 12, "rotate")
 	_btn_rotate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_rotate.custom_minimum_size = Vector2(0, 50)
+	_btn_rotate.custom_minimum_size = Vector2(0, 38)
 	_btn_rotate.pressed.connect(func() -> void: _on_booster_pressed("rotate"))
 	booster_row.add_child(_btn_rotate)
 
-	_btn_refresh = ThemeManager.make_button("x0", 24, "stone", 16, "refresh")
+	_btn_refresh = ThemeManager.make_button("x0", 18, "stone", 12, "refresh")
 	_btn_refresh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_refresh.custom_minimum_size = Vector2(0, 50)
+	_btn_refresh.custom_minimum_size = Vector2(0, 38)
 	_btn_refresh.pressed.connect(func() -> void: _on_booster_pressed("refresh"))
 	booster_row.add_child(_btn_refresh)
 
-	_btn_bomb = ThemeManager.make_button("x0", 24, "stone", 16, "bomb")
+	_btn_bomb = ThemeManager.make_button("x0", 18, "stone", 12, "bomb")
 	_btn_bomb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_bomb.custom_minimum_size = Vector2(0, 50)
+	_btn_bomb.custom_minimum_size = Vector2(0, 38)
 	_btn_bomb.pressed.connect(func() -> void: _on_booster_pressed("bomb"))
 	booster_row.add_child(_btn_bomb)
+	tray_zone.add_child(booster_row)
 
-	root_vbox.add_child(booster_row)
-
-	# 6) 3 PARÇALI ALT TEPSİ
 	piece_tray = PieceTray.new()
 	piece_tray.name = "PieceTray"
-	piece_tray.custom_minimum_size = Vector2(0, 172)
+	piece_tray.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	piece_tray.custom_minimum_size = Vector2(0, 140)
 	piece_tray.z_index = 15
 	piece_tray.piece_placed_from_tray.connect(_on_piece_placed)
 	piece_tray.no_moves_remaining.connect(_on_no_moves_remaining)
 	piece_tray.piece_rotated.connect(_on_piece_rotated)
 	piece_tray.symmetric_rotate_rejected.connect(_on_symmetric_rotate_rejected)
-	root_vbox.add_child(piece_tray)
+	tray_zone.add_child(piece_tray)
 
-	# 7) ÜST KOMBO / HYPE POPUP ETİKETİ (combo_label — status_label'dan bağımsız!)
+	root_vbox.add_child(tray_zone)
+
+	# =========================================================================
+	# 4) BANNER REKLAM ALANI (%8–10 yükseklik — en alt güvenli alanda)
+	# =========================================================================
+	var ad_zone := CenterContainer.new()
+	ad_zone.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ad_zone.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ad_zone.size_flags_stretch_ratio = 0.09
+	ad_zone.custom_minimum_size = Vector2(0, 56)
+
+	_ad_banner_btn = ThemeManager.make_button("REKLAM  ·  NO ADS", 16, "stone", 10, "noads")
+	_ad_banner_btn.custom_minimum_size = Vector2(320, 48)
+	_ad_banner_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ad_banner_btn.visible = not GameState.no_ads
+	_ad_banner_btn.pressed.connect(_open_shop_overlay)
+	ad_zone.add_child(_ad_banner_btn)
+	root_vbox.add_child(ad_zone)
+
+	# Yüzen durum bildirimi (yer kaplamayan üst katman — tahtayı itmez)
+	_status_label = ThemeManager.make_label("", 17, Color("#34D399"), true)
+	_status_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_status_label.offset_left = -260
+	_status_label.offset_right = 260
+	_status_label.offset_top = 152
+	_status_label.offset_bottom = 182
+	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_label.z_index = 31
+	_status_label.modulate.a = 0.0
+	add_child(_status_label)
+
+	# ÜST KOMBO / HYPE POPUP ETİKETİ (combo_label — status_label'dan bağımsız!)
 	_combo_label = ThemeManager.make_title("", 56, "gold_light", true)
 	_combo_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_combo_label.offset_left = -280
@@ -923,26 +955,26 @@ func _on_no_moves_remaining() -> void:
 	_trigger_game_over()
 
 
-func _refresh_hud(last_combo: float = 1.0, last_streak_mult: float = 1.0) -> void:
+func _refresh_hud(_last_combo: float = 1.0, _last_streak_mult: float = 1.0) -> void:
 	match GameState.active_mode:
 		GameState.PlayMode.MODE_NORMAL_ENDLESS:
-			_mid_cap_lbl.text = "BEST"
-			_mid_val_lbl.text = str(maxi(GameState.best_normal_endless, current_score))
-			_right_cap_lbl.text = "KOMBO"
-			_right_val_lbl.text = "×%.1f" % last_combo if last_combo > 1.0 else "×1"
+			_best_val_lbl.text = str(maxi(GameState.best_normal_endless, current_score))
+			_title_lbl.text = ""
+			_goal_info_lbl.text = ""
+			_progress_bar_canvas.visible = false
 		GameState.PlayMode.MODE_SPECIAL_ENDLESS:
-			_mid_cap_lbl.text = "BEST"
-			_mid_val_lbl.text = str(maxi(GameState.best_special_endless, current_score))
-			_right_cap_lbl.text = "SERİ"
-			_right_val_lbl.text = "×%.2f" % last_streak_mult if last_streak_mult > 1.0 else ("x%d" % grid_board.streak_count)
+			_best_val_lbl.text = str(maxi(GameState.best_special_endless, current_score))
+			_title_lbl.text = "ÖZEL ∞"
+			_goal_info_lbl.text = ""
+			_progress_bar_canvas.visible = false
 		_:
-			_mid_cap_lbl.text = "HEDEF"
-			_mid_val_lbl.text = str(target_score)
-			_right_cap_lbl.text = "ENGEL"
+			_best_val_lbl.text = str(maxi(_run_initial_best, current_score))
+			_title_lbl.text = str(level_config.get("title", "MACERA"))
 			if target_obstacles > 0:
-				_right_val_lbl.text = "%d/%d" % [mini(broken_obstacles, target_obstacles), target_obstacles]
+				_goal_info_lbl.text = "· %d  |  %d/%d" % [target_score, mini(broken_obstacles, target_obstacles), target_obstacles]
 			else:
-				_right_val_lbl.text = "—"
+				_goal_info_lbl.text = "· %d" % target_score
+			_progress_bar_canvas.visible = true
 
 	_progress_bar_canvas.queue_redraw()
 
@@ -1172,12 +1204,20 @@ func _open_pause_modal() -> void:
 	_clear_modal_children()
 	_modal_backdrop.visible = true
 
-	_modal_box.add_child(ThemeManager.make_label("DURAKLAT", 30, "gold_light", true))
+	_modal_box.add_child(ThemeManager.make_title("AYARLAR", 32, "gold_light"))
 
 	var resume_btn := ThemeManager.make_button("DEVAM", 26, "gold", 16, "play")
 	resume_btn.custom_minimum_size = Vector2(0, 58)
 	resume_btn.pressed.connect(toggle_pause)
 	_modal_box.add_child(resume_btn)
+
+	var shop_btn := ThemeManager.make_button("PAZAR  ·  %d ALTIN" % GameState.coins, 20, "amber_solid", 14, "shop")
+	shop_btn.custom_minimum_size = Vector2(0, 52)
+	shop_btn.pressed.connect(func() -> void:
+		toggle_pause()
+		_open_shop_overlay()
+	)
+	_modal_box.add_child(shop_btn)
 
 	var toggles_hb := HBoxContainer.new()
 	toggles_hb.add_theme_constant_override("separation", 12)

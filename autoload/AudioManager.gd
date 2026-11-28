@@ -123,8 +123,7 @@ func play_invalid() -> void:
 
 
 func play_line_clear(combo: int = 1) -> void:
-	var t: float = clampf(float(maxi(1, combo) - 1) / 6.0, 0.0, 1.0)
-	var pitch: float = lerpf(1.00, 1.50, t)
+	var pitch: float = clampf(1.0 + float(maxi(1, combo) - 1) * 0.09, 1.0, 1.72)
 	_play_stream(clear, pitch, 1.5)
 	trigger_haptic(HapticStrength.MEDIUM if combo < 3 else HapticStrength.HEAVY)
 

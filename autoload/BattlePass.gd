@@ -7,6 +7,7 @@ signal pass_updated
 
 const SAVE_PATH: String = "user://battle_pass.json"
 const SEASON_LENGTH_DAYS: int = 28
+const SEASON_EPOCH_DAY: int = 20780 # 2026-11-23 -> Sezon 1 başlangıcı
 const TIER_COUNT: int = 30
 const XP_PER_TIER: int = 300
 
@@ -48,7 +49,8 @@ func _ready() -> void:
 
 func get_current_season_id() -> int:
 	var unix_now: int = int(Time.get_unix_time_from_system())
-	return int(unix_now / 86400) / SEASON_LENGTH_DAYS
+	var day_index: int = int(unix_now / 86400)
+	return maxi(1, int((day_index - SEASON_EPOCH_DAY) / SEASON_LENGTH_DAYS) + 1)
 
 
 func get_days_left() -> int:

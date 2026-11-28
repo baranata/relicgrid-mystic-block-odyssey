@@ -30,6 +30,8 @@ var _dragging_slot: int = -1
 var _is_touch_drag: bool = false
 var _drag_pointer_global: Vector2 = Vector2.ZERO
 var _drag_scale: float = 1.0
+var _drag_lift_t: float = 0.0
+var _drag_tween: Tween = null
 var _slot_spawn_scales: Array[float] = [1.0, 1.0, 1.0]
 var _return_anim_slot: int = -1
 var _return_anim_pos: Vector2 = Vector2.ZERO
@@ -292,9 +294,12 @@ func _find_closest_hit_slot(local_pos: Vector2) -> int:
 
 
 func _get_active_lift_offset() -> Vector2:
-	if lift_only_on_touch:
-		return TOUCH_LIFT_OFFSET if _is_touch_drag else Vector2.ZERO
-	return TOUCH_LIFT_OFFSET
+	var cell_sz: float = grid_board.cell_size if (grid_board != null and grid_board.cell_size > 10.0) else 64.0
+	# Parmağın parçayı kapatmaması için ~1.75 hücre yukarısında konumlandır
+	var full_lift := Vector2(0.0, -(cell_sz * 1.75))
+	if lift_only_on_touch and not _is_touch_drag:
+		return Vector2.ZERO
+	return full_lift * _drag_lift_t
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -384,7 +389,14 @@ func _try_begin_drag(local_pos: Vector2, global_pos: Vector2, is_touch: bool) ->
 	_is_touch_drag = is_touch
 	_return_anim_slot = -1
 	_drag_pointer_global = global_pos
-	_drag_scale = 0.65
+	_drag_scale = 0.0
+	_drag_lift_t = 0.0
+	if _drag_tween != null and _drag_tween.is_valid():
+		_drag_tween.kill()
+	_drag_tween = create_tween()
+	_drag_tween.set_parallel(true)
+	_drag_tween.tween_property(self, "_drag_scale", 1.0, 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_drag_tween.tween_property(self, "_drag_lift_t", 1.0, 0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	AudioManager.play_pickup()
 	_update_drag(global_pos)
 	queue_redraw()
@@ -452,9 +464,8 @@ func _draw() -> void:
 
 	for i in range(SLOT_COUNT):
 		var srect: Rect2 = _get_slot_rect(i)
-		draw_rect(Rect2(srect.position + Vector2(0, 4), srect.size), Color(0, 0, 0, 0.38), true)
-		draw_rect(srect, slot_bg, true)
-		draw_rect(srect, slot_border, false, 2.6 if rotate_mode_active else 2.0)
+		draw_rect(srect, Color(slot_bg.r, slot_bg.g, slot_bg.b, 0.55), true)
+		draw_rect(srect, Color(slot_border.r, slot_border.g, slot_border.b, 0.75 if rotate_mode_active else 0.35), false, 2.4 if rotate_mode_active else 1.4)
 
 		var piece: Dictionary = slots[i]
 		if piece.is_empty() or i == _dragging_slot:
@@ -463,25 +474,28 @@ func _draw() -> void:
 		var fits: bool = true if grid_board == null else grid_board.can_piece_fit_anywhere(piece)
 		var piece_alpha: float = 1.0 if fits else 0.40
 
+		var board_cell: float = grid_board.cell_size if (grid_board != null and grid_board.cell_size > 10.0) else 64.0
+		var tray_target_cell: float = board_cell * 0.52
 		var max_dim: int = maxi(int(piece["width"]), int(piece["height"]))
-		var fit_cell: float = minf(
-			(srect.size.x - 24.0) / float(maxi(1, max_dim)),
-			(srect.size.y - 24.0) / float(maxi(1, max_dim))
+		var slot_fit_cell: float = minf(
+			(srect.size.x - 16.0) / float(maxi(1, max_dim)),
+			(srect.size.y - 16.0) / float(maxi(1, max_dim))
 		)
-		fit_cell = clampf(fit_cell, 18.0, 46.0) * _slot_spawn_scales[i]
+		var fit_cell: float = clampf(minf(tray_target_cell, slot_fit_cell), 18.0, tray_target_cell) * _slot_spawn_scales[i]
 
 		var draw_center: Vector2 = srect.get_center()
 		if i == _return_anim_slot and _return_anim_t < 1.0:
 			var ease_t: float = 1.0 - pow(1.0 - _return_anim_t, 3.0)
 			draw_center = _return_anim_pos.lerp(srect.get_center(), ease_t)
 
-		_draw_piece_centered(piece, draw_center, fit_cell, 3.0, piece_alpha, false, pulse)
+		_draw_piece_centered(piece, draw_center, fit_cell, 1.5, piece_alpha, false, pulse)
 
 	if _dragging_slot >= 0 and not slots[_dragging_slot].is_empty():
 		var dpiece: Dictionary = slots[_dragging_slot]
-		var target_cell: float = grid_board.cell_size if grid_board != null else 56.0
-		var target_gap: float = grid_board.cell_gap if grid_board != null else 5.0
-		var cur_cell: float = lerpf(32.0, target_cell, _drag_scale)
+		var target_cell: float = grid_board.cell_size if (grid_board != null and grid_board.cell_size > 10.0) else 64.0
+		var target_gap: float = grid_board.cell_gap if grid_board != null else 2.0
+		var start_cell: float = target_cell * 0.52
+		var cur_cell: float = lerpf(start_cell, target_cell, _drag_scale)
 		var local_visual_center: Vector2 = get_global_transform().affine_inverse() * (_drag_pointer_global + _get_active_lift_offset())
 
 		_draw_piece_centered(dpiece, local_visual_center + Vector2(0, 10), cur_cell, target_gap, 0.25, true, pulse)
