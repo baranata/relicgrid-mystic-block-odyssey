@@ -59,6 +59,7 @@ func _load_settings() -> void:
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
 	cfg.set_value("audio", "sound_muted", sound_muted)
 	cfg.set_value("audio", "haptics_muted", haptics_muted)
 	cfg.save(SETTINGS_PATH)

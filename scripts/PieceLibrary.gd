@@ -311,8 +311,54 @@ static func draw_relic_tile(
 	if is_special_rune and rect.size.x >= 18.0:
 		canvas.draw_rect(rect.grow(-3.0), Color(0.99, 0.94, 0.54, 0.55 * alpha), false, 1.4)
 
-	if rect.size.x >= 20.0:
+	if rect.size.x >= 16.0 and ThemeManager.colorblind_mode:
+		draw_colorblind_symbol(canvas, rect.get_center() - Vector2(0.0, bevel * 0.22), rect.size.x * 0.24, palette_id, alpha)
+	elif rect.size.x >= 20.0:
 		draw_rune_glyph(canvas, rect.get_center() - Vector2(0.0, bevel * 0.22), rect.size.x * 0.23, rune_id, c_rune)
+
+
+## Renk körü modu açıkken her renk paleti için belirgin geometrik sembol çizer:
+## jade=daire, amber=üçgen, amethyst=baklava, ruby=kare, sapphire=artı/yıldız.
+static func draw_colorblind_symbol(canvas: CanvasItem, center: Vector2, radius: float, palette_id: String, alpha: float = 1.0) -> void:
+	var r: float = maxf(3.5, radius)
+	var fill_col := Color(1.0, 1.0, 1.0, 0.92 * alpha)
+	var edge_col := Color(0.05, 0.08, 0.07, 0.88 * alpha)
+	var edge_w: float = clampf(r * 0.24, 1.4, 2.6)
+
+	match palette_id:
+		"jade":
+			canvas.draw_circle(center, r * 0.78, edge_col)
+			canvas.draw_circle(center, r * 0.62, fill_col)
+		"amber":
+			var tri := PackedVector2Array([
+				center + Vector2(0.0, -r * 0.88),
+				center + Vector2(r * 0.84, r * 0.68),
+				center + Vector2(-r * 0.84, r * 0.68)
+			])
+			canvas.draw_colored_polygon(tri, fill_col)
+			var tri_edge := PackedVector2Array([tri[0], tri[1], tri[2], tri[0]])
+			canvas.draw_polyline(tri_edge, edge_col, edge_w, true)
+		"amethyst":
+			var dia := PackedVector2Array([
+				center + Vector2(0.0, -r * 0.92),
+				center + Vector2(r * 0.82, 0.0),
+				center + Vector2(0.0, r * 0.92),
+				center + Vector2(-r * 0.82, 0.0)
+			])
+			canvas.draw_colored_polygon(dia, fill_col)
+			var dia_edge := PackedVector2Array([dia[0], dia[1], dia[2], dia[3], dia[0]])
+			canvas.draw_polyline(dia_edge, edge_col, edge_w, true)
+		"ruby":
+			var sq := Rect2(center - Vector2(r * 0.66, r * 0.66), Vector2(r * 1.32, r * 1.32))
+			canvas.draw_rect(sq, fill_col, true)
+			canvas.draw_rect(sq, edge_col, false, edge_w)
+		_:
+			var arm: float = r * 0.82
+			var w: float = maxf(2.4, r * 0.44)
+			canvas.draw_line(center + Vector2(-arm, 0.0), center + Vector2(arm, 0.0), edge_col, w + 2.0, true)
+			canvas.draw_line(center + Vector2(0.0, -arm), center + Vector2(0.0, arm), edge_col, w + 2.0, true)
+			canvas.draw_line(center + Vector2(-arm, 0.0), center + Vector2(arm, 0.0), fill_col, w, true)
+			canvas.draw_line(center + Vector2(0.0, -arm), center + Vector2(0.0, arm), fill_col, w, true)
 
 
 static func draw_rune_glyph(canvas: CanvasItem, center: Vector2, radius: float, rune_id: int, col: Color) -> void:

@@ -1156,6 +1156,15 @@ func _open_pause_modal() -> void:
 	toggles_hb.add_child(hap_btn)
 	_modal_box.add_child(toggles_hb)
 
+	var cb_btn := ThemeManager.make_button("RENK KÖRÜ: " + ("AÇIK" if ThemeManager.colorblind_mode else "KAPALI"), 16, "stone")
+	cb_btn.custom_minimum_size = Vector2(0, 50)
+	cb_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		var cb_on: bool = ThemeManager.toggle_colorblind_mode()
+		cb_btn.text = "RENK KÖRÜ: " + ("AÇIK" if cb_on else "KAPALI")
+	)
+	_modal_box.add_child(cb_btn)
+
 	var restart_btn := ThemeManager.make_button("YENİDEN", 22, "stone", 16, "refresh")
 	restart_btn.custom_minimum_size = Vector2(0, 52)
 	restart_btn.pressed.connect(func() -> void:

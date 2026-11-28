@@ -64,19 +64,38 @@ const THEMES: Dictionary = {
 const THEME_ORDER: Array = ["emerald_temple", "obsidian_gold", "glacier_rune"]
 
 
+const SETTINGS_PATH: String = "user://settings.cfg"
 const ICON_DIR: String = "res://assets/icons/"
 ## Yazı tipleri (OFL): dosyalar yoksa Godot'un varsayılan yazı tipi kullanılır.
 const FONT_BODY_PATH: String = "res://assets/fonts/Rubik-Variable.ttf"
 const FONT_DISPLAY_PATH: String = "res://assets/fonts/Cinzel-Variable.ttf"
 
+var colorblind_mode: bool = false
 var font_body: Font = null
 var font_display: Font = null
 var _icon_cache: Dictionary = {}
 
 
 func _ready() -> void:
+	_load_accessibility_settings()
 	RenderingServer.set_default_clear_color(get_color("bg_deep"))
 	_setup_fonts()
+
+
+func _load_accessibility_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		colorblind_mode = bool(cfg.get_value("accessibility", "colorblind_mode", false))
+
+
+func toggle_colorblind_mode() -> bool:
+	colorblind_mode = not colorblind_mode
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("accessibility", "colorblind_mode", colorblind_mode)
+	cfg.save(SETTINGS_PATH)
+	theme_changed.emit(GameState.active_theme)
+	return colorblind_mode
 
 
 func _setup_fonts() -> void:

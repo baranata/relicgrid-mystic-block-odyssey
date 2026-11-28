@@ -94,7 +94,7 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
 
 ## 4. Küçük eklemeler
 
-- [ ] **Renk körü modu.** Ayarlarda aç/kapa. Açıkken bloklar sadece renkle değil,
+- [x] **Renk körü modu.** Ayarlarda aç/kapa. Açıkken bloklar sadece renkle değil,
   üstlerindeki küçük şekille de ayırt edilsin (daire, üçgen, kare, yıldız vb.).
   Ayar `settings.cfg`'ye kaydedilsin.
 - [ ] **Sonsuz modları birleştir.** Birbirine çok benzeyen sonsuz modlar tek
