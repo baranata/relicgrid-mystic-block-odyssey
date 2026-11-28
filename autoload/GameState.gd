@@ -6,7 +6,7 @@ extends Node
 signal state_updated
 
 const SAVE_PATH: String = "user://relicgrid_save.json"
-const MAX_CAMPAIGN_STAGE: int = 500
+const MAX_CAMPAIGN_STAGE: int = 100
 
 enum PlayMode {
 	CAMPAIGN = 0,

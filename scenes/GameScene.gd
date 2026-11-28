@@ -30,6 +30,9 @@ var _new_best_announced: bool = false
 var _record_zone_active: bool = false
 var _record_banner: PanelContainer
 var _record_banner_lbl: Label
+var _tutorial_banner: PanelContainer
+var _tutorial_title_lbl: Label
+var _tutorial_tip_lbl: Label
 
 var grid_board: GridBoard
 var piece_tray: PieceTray
@@ -256,6 +259,41 @@ func _build_layout() -> void:
 	_record_banner.visible = false
 	root_vbox.add_child(_record_banner)
 
+	# 3B) ÖĞRETİCİ İPUCU ŞERİDİ (İlk 6 Macera bölümünde blok/mekanik rehberi, kapatılabilir)
+	_tutorial_banner = PanelContainer.new()
+	var tb_sb := StyleBoxFlat.new()
+	tb_sb.bg_color = Color("#0F2A22")
+	tb_sb.border_color = Color("#34D399")
+	tb_sb.set_border_width_all(2)
+	tb_sb.set_corner_radius_all(14)
+	tb_sb.content_margin_left = 14
+	tb_sb.content_margin_right = 10
+	tb_sb.content_margin_top = 8
+	tb_sb.content_margin_bottom = 8
+	_tutorial_banner.add_theme_stylebox_override("panel", tb_sb)
+	var tb_hb := HBoxContainer.new()
+	tb_hb.add_theme_constant_override("separation", 10)
+	var tb_vb := VBoxContainer.new()
+	tb_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tb_vb.add_theme_constant_override("separation", 2)
+	_tutorial_title_lbl = ThemeManager.make_label("", 15, Color("#6EE7B7"))
+	tb_vb.add_child(_tutorial_title_lbl)
+	_tutorial_tip_lbl = ThemeManager.make_label("", 16, "text_main")
+	_tutorial_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tb_vb.add_child(_tutorial_tip_lbl)
+	tb_hb.add_child(tb_vb)
+	var tb_close := ThemeManager.make_button("", 14, "stone", 10, "close")
+	tb_close.custom_minimum_size = Vector2(40, 40)
+	tb_close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tb_close.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_tutorial_banner.visible = false
+	)
+	tb_hb.add_child(tb_close)
+	_tutorial_banner.add_child(tb_hb)
+	_tutorial_banner.visible = false
+	root_vbox.add_child(_tutorial_banner)
+
 	_status_label = ThemeManager.make_label("", 16, Color("#34D399"), true)
 	_status_label.custom_minimum_size = Vector2(0, 24)
 	_status_label.modulate.a = 0.0
@@ -383,6 +421,13 @@ func _start_configured_level(clear_save: bool = true) -> void:
 
 	_title_lbl.text = str(level_config.get("title", "RELICGRID"))
 	_score_val_lbl.text = "0"
+
+	if _tutorial_banner != null:
+		var tut_tip: String = str(level_config.get("tutorial_tip", ""))
+		_tutorial_banner.visible = (tut_tip != "")
+		if _tutorial_banner.visible:
+			_tutorial_title_lbl.text = str(level_config.get("tutorial_title", "ÖĞRETİCİ"))
+			_tutorial_tip_lbl.text = tut_tip
 
 	grid_board.setup_from_level(level_config)
 	var is_special_mode: bool = (GameState.active_mode == GameState.PlayMode.MODE_SPECIAL_ENDLESS)
@@ -994,9 +1039,9 @@ func _trigger_stage_clear() -> void:
 		_modal_box.add_child(_modal_mosaic_strip)
 		_modal_box.add_child(_make_share_button(stars))
 
-	if GameState.active_mode == GameState.PlayMode.CAMPAIGN and int(level_config["stage"]) < 500:
+	if GameState.active_mode == GameState.PlayMode.CAMPAIGN and int(level_config["stage"]) < GameState.MAX_CAMPAIGN_STAGE:
 		var next_stage: int = int(level_config["stage"]) + 1
-		var next_btn := ThemeManager.make_button("BÖLÜM %d" % next_stage, 28, "gold", 16, "play")
+		var next_btn := ThemeManager.make_button("MACERA %d" % next_stage, 28, "gold", 16, "play")
 		next_btn.custom_minimum_size = Vector2(0, 84)
 		next_btn.pressed.connect(func() -> void:
 			AudioManager.play_pickup()

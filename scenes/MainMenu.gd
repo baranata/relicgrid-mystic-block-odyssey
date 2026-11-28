@@ -150,7 +150,7 @@ func _rebuild_menu() -> void:
 		)
 		btn_box.add_child(btn_resume)
 
-	var btn_camp := ThemeManager.make_button("KAMPANYA  ·  %d" % GameState.unlocked_stage, 32, "gold", 20, "sword")
+	var btn_camp := ThemeManager.make_button("MACERA  ·  %d/100" % GameState.unlocked_stage, 32, "gold", 20, "sword")
 	btn_camp.custom_minimum_size = Vector2(0, 100 if has_resume else 112)
 	btn_camp.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")

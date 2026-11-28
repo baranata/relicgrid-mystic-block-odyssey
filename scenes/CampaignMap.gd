@@ -1,8 +1,8 @@
 extends Control
-## 500 Bölümlük Kampanya Haritası: Sade, tok kartlar ve büyük sayılar.
+## 100 Bölümlük Macera Haritası (İlk 6 bölüm interaktif öğretici): Sade, tok kartlar ve büyük sayılar.
 
 const STAGES_PER_PAGE: int = 20
-const TOTAL_PAGES: int = 25
+const TOTAL_PAGES: int = 5
 
 var _page_index: int = 0
 var _bg_rect: ColorRect
@@ -44,7 +44,7 @@ func _build_ui() -> void:
 	)
 	top_bar.add_child(back_btn)
 
-	var title_lbl := ThemeManager.make_title("KAMPANYA", 32, "gold_light", true)
+	var title_lbl := ThemeManager.make_title("MACERA", 32, "gold_light", true)
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.add_child(title_lbl)
 
@@ -64,7 +64,7 @@ func _build_ui() -> void:
 	_biome_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h_hb.add_child(_biome_lbl)
 	h_hb.add_child(ThemeManager.make_icon("star", 24, "gold_light"))
-	h_hb.add_child(ThemeManager.make_label("%d / 1500" % GameState.get_total_stars(), 22, "text_main"))
+	h_hb.add_child(ThemeManager.make_label("%d / 300" % GameState.get_total_stars(), 22, "text_main"))
 	header_card.add_child(h_hb)
 	main_vbox.add_child(header_card)
 
@@ -123,7 +123,7 @@ func _set_page(new_idx: int) -> void:
 
 func _refresh_page() -> void:
 	var start_stage: int = _page_index * STAGES_PER_PAGE + 1
-	var end_stage: int = mini(500, start_stage + STAGES_PER_PAGE - 1)
+	var end_stage: int = mini(GameState.MAX_CAMPAIGN_STAGE, start_stage + STAGES_PER_PAGE - 1)
 	var biome: String = LevelGenerator.get_biome_name_for_stage(start_stage).to_upper()
 
 	_biome_lbl.text = "%s  (%d-%d)" % [biome, start_stage, end_stage]
@@ -158,6 +158,8 @@ func _create_stage_card(stage_num: int) -> Control:
 	var num_txt: String = str(stage_num)
 	var num_col: Color = ThemeManager.get_color("gold_light") if is_current else (ThemeManager.get_color("text_main") if is_unlocked else Color(0.45, 0.52, 0.49))
 	vb.add_child(ThemeManager.make_label(num_txt, 26 if is_unlocked else 18, num_col, true))
+	if stage_num <= 6 and is_unlocked:
+		vb.add_child(ThemeManager.make_label("ÖĞRETİCİ", 11, Color("#34D399"), true))
 
 	if is_unlocked:
 		var star_hb := HBoxContainer.new()
@@ -182,6 +184,6 @@ func _create_stage_card(stage_num: int) -> Control:
 
 func _launch_stage(stage_num: int) -> void:
 	GameState.active_mode = GameState.PlayMode.CAMPAIGN
-	GameState.selected_stage = clampi(stage_num, 1, 500)
+	GameState.selected_stage = clampi(stage_num, 1, GameState.MAX_CAMPAIGN_STAGE)
 	GameState.campaign_page = int((GameState.selected_stage - 1) / STAGES_PER_PAGE)
 	get_tree().change_scene_to_file("res://scenes/GameScene.tscn")

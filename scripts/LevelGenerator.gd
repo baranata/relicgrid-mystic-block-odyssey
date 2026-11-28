@@ -1,8 +1,9 @@
 class_name LevelGenerator
 extends RefCounted
-## 500 bölümlük deterministik kampanya, Günlük Mozaik ve iki ayrı Sonsuz Mod
-## (MODE_NORMAL_ENDLESS & MODE_SPECIAL_ENDLESS) seviye üreteci.
+## 100 bölümlük deterministik Macera (ilk 6 bölüm interaktif öğretici),
+## Günlük Mozaik ve iki ayrı Sonsuz Mod seviye üreteci.
 
+const MAX_STAGE: int = 100
 const MODE_CAMPAIGN: String = "campaign"
 const MODE_DAILY: String = "daily"
 const MODE_NORMAL_ENDLESS: String = "normal_endless"
@@ -40,7 +41,7 @@ const BIOME_NAMES: Array = [
 
 
 static func get_biome_name_for_stage(stage: int) -> String:
-	var idx: int = clampi(int((stage - 1) / 50), 0, BIOME_NAMES.size() - 1)
+	var idx: int = clampi(int((stage - 1) / 10), 0, BIOME_NAMES.size() - 1)
 	return str(BIOME_NAMES[idx])
 
 
@@ -103,38 +104,155 @@ static func build_architecture_mask(arch: int) -> Dictionary:
 	}
 
 
+static func _make_cell(col: int, row: int, obs: int, pal: String, rune: int, hp: int = 1, ice: int = 0, curse: int = 0) -> Dictionary:
+	return {
+		"col": col,
+		"row": row,
+		"obstacle": obs,
+		"hp": hp,
+		"ice_layers": ice,
+		"curse_timer": curse,
+		"curse_max": maxi(5, curse),
+		"palette_id": pal,
+		"rune_id": rune,
+		"special_rune": false
+	}
+
+
+## İlk 6 bölüm: Oyuncu blok türlerini ve mekanikleri bizzat oynayarak öğrenir.
+static func _generate_tutorial_stage(stage: int) -> Dictionary:
+	var arch_data: Dictionary = build_architecture_mask(ArchType.CLASSIC_8X8)
+	var rows: int = int(arch_data["rows"])
+	var cols: int = int(arch_data["cols"])
+	var mask: Array = arch_data["mask"]
+	var initial_cells: Array[Dictionary] = []
+	var target_score: int = 200
+	var max_shape_tier: int = 0
+	var tut_title: String = ""
+	var tut_tip: String = ""
+
+	match stage:
+		1:
+			# Bölüm 1: Temel sürükle-bırak ve satır temizleme
+			tut_title = "ÖĞRETİCİ 1 · SATIR TEMİZLE"
+			tut_tip = "Parçayı sürükle ve 3. satırı doldurarak ilk temizlemeni yap!"
+			for c in [0, 1, 2, 5, 6, 7]:
+				initial_cells.append(_make_cell(c, 3, ObstacleType.NONE, "jade", c % 6))
+			target_score = 150
+			max_shape_tier = 0
+		2:
+			# Bölüm 2: Kombo ve çoklu satır temizleme
+			tut_title = "ÖĞRETİCİ 2 · KOMBO"
+			tut_tip = "Üst üste veya aynı anda 2 satır temizleyerek KOMBO çarpanını büyüt!"
+			for c in [0, 1, 2, 6, 7]:
+				initial_cells.append(_make_cell(c, 3, ObstacleType.NONE, "amber", c % 6))
+				initial_cells.append(_make_cell(c, 4, ObstacleType.NONE, "sapphire", (c + 2) % 6))
+			target_score = 260
+			max_shape_tier = 0
+		3:
+			# Bölüm 3: Çatlak Taşlar (bitişik temizlemeyle kırılır)
+			tut_title = "ÖĞRETİCİ 3 · ÇATLAK TAŞ"
+			tut_tip = "Çatlak taşlar, yanındaki satır veya sütun temizlenince kırılır!"
+			initial_cells.append(_make_cell(3, 3, ObstacleType.CRACKED_STONE, "relic_stone", 0, 1))
+			initial_cells.append(_make_cell(4, 4, ObstacleType.CRACKED_STONE, "relic_stone", 1, 1))
+			for c in [0, 1, 6, 7]:
+				initial_cells.append(_make_cell(c, 2, ObstacleType.NONE, "jade", c % 6))
+			target_score = 280
+			max_shape_tier = 0
+		4:
+			# Bölüm 4: Buzlu Kalıntılar (2 katman: önce çözülür, sonra kırılır)
+			tut_title = "ÖĞRETİCİ 4 · BUZLU BLOK"
+			tut_tip = "Buzlu bloklar ilk temizlemede çözülür, ikinci temizlemede kırılır!"
+			initial_cells.append(_make_cell(2, 3, ObstacleType.FROZEN_RELIC, "sapphire", 2, 1, 1))
+			initial_cells.append(_make_cell(5, 4, ObstacleType.FROZEN_RELIC, "amethyst", 3, 1, 1))
+			for c in [0, 1, 6, 7]:
+				initial_cells.append(_make_cell(c, 3, ObstacleType.NONE, "jade", c % 6))
+			target_score = 320
+			max_shape_tier = 1
+		5:
+			# Bölüm 5: Bomba / Lanetli Mühür (sayaç 0 olmadan temizle)
+			tut_title = "ÖĞRETİCİ 5 · BOMBA MÜHÜR"
+			tut_tip = "Sayaç 0 olmadan bombalı satır veya sütunu temizle!"
+			initial_cells.append(_make_cell(4, 3, ObstacleType.CURSED_SEAL, "ruby", 4, 1, 0, 7))
+			initial_cells.append(_make_cell(2, 5, ObstacleType.CRACKED_STONE, "relic_stone", 1, 1))
+			for c in [0, 1, 6, 7]:
+				initial_cells.append(_make_cell(c, 3, ObstacleType.NONE, "amber", c % 6))
+			target_score = 360
+			max_shape_tier = 1
+		_:
+			# Bölüm 6: Güçlendiriciler (Çekiç, Döndür, Yenile, 3x3 Bomba)
+			tut_title = "ÖĞRETİCİ 6 · GÜÇLENDİRİCİLER"
+			tut_tip = "Sıkışırsan alttaki Çekiç, Döndür, Yenile veya Bomba'yı kullan!"
+			initial_cells.append(_make_cell(3, 3, ObstacleType.CRACKED_STONE, "relic_stone", 0, 2))
+			initial_cells.append(_make_cell(4, 4, ObstacleType.FROZEN_RELIC, "sapphire", 2, 1, 1))
+			initial_cells.append(_make_cell(2, 2, ObstacleType.CRACKED_STONE, "relic_stone", 1, 1))
+			target_score = 400
+			max_shape_tier = 1
+
+	var target_obs: int = 0
+	for ic in initial_cells:
+		if int(ic.get("obstacle", ObstacleType.NONE)) != ObstacleType.NONE:
+			target_obs += 1
+
+	var star_1: int = target_score
+	var star_2: int = int(round(float(target_score) * 1.35 / 25.0)) * 25
+	var star_3: int = int(round(float(target_score) * 1.75 / 25.0)) * 25
+	return {
+		"mode": MODE_CAMPAIGN,
+		"scoring_mode": "standard",
+		"spawn_dynamic": false,
+		"stage": stage,
+		"title": "MACERA %d" % stage,
+		"tutorial_title": tut_title,
+		"tutorial_tip": tut_tip,
+		"arch": ArchType.CLASSIC_8X8,
+		"arch_name": get_architecture_name(ArchType.CLASSIC_8X8),
+		"biome_name": get_biome_name_for_stage(stage),
+		"rows": rows,
+		"cols": cols,
+		"active_mask": mask,
+		"initial_cells": initial_cells,
+		"target_score": target_score,
+		"target_obstacles": target_obs,
+		"star_thresholds": [star_1, star_2, star_3],
+		"piece_seed": int(stage) * 747796405 + 98765,
+		"max_shape_tier": max_shape_tier
+	}
+
+
 static func generate_campaign_level(stage_num: int) -> Dictionary:
-	var stage: int = clampi(stage_num, 1, 500)
+	var stage: int = clampi(stage_num, 1, MAX_STAGE)
+	if stage <= 6:
+		return _generate_tutorial_stage(stage)
+
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(stage) * 1103515245 + 12345
 
-	var progress: float = float(stage - 1) / 499.0
+	var progress: float = float(stage - 7) / float(MAX_STAGE - 7)
 	var allowed_archs: Array[int] = [ArchType.CLASSIC_8X8]
-	if stage >= 5:
+	if stage >= 11:
 		allowed_archs.append(ArchType.OCTAGON_SANCTUM)
-	if stage >= 12:
+	if stage >= 21:
 		allowed_archs.append(ArchType.COURTYARD_RING)
-	if stage >= 22:
+	if stage >= 31:
 		allowed_archs.append(ArchType.GRAND_9X9)
-	if stage >= 38:
+	if stage >= 45:
 		allowed_archs.append(ArchType.SACRED_CROSS)
-	if stage >= 55:
+	if stage >= 60:
 		allowed_archs.append(ArchType.TWIN_CORRIDORS)
 	if stage >= 75:
 		allowed_archs.append(ArchType.STEPPED_SHRINE)
 
 	var arch: int = ArchType.CLASSIC_8X8
-	if stage == 1:
-		arch = ArchType.CLASSIC_8X8
-	elif stage == 5:
+	if stage == 11:
 		arch = ArchType.OCTAGON_SANCTUM
-	elif stage == 12:
+	elif stage == 21:
 		arch = ArchType.COURTYARD_RING
-	elif stage == 22:
+	elif stage == 31:
 		arch = ArchType.GRAND_9X9
-	elif stage == 38:
+	elif stage == 45:
 		arch = ArchType.SACRED_CROSS
-	elif stage == 55:
+	elif stage == 60:
 		arch = ArchType.TWIN_CORRIDORS
 	elif stage == 75:
 		arch = ArchType.STEPPED_SHRINE
@@ -147,30 +265,24 @@ static func generate_campaign_level(stage_num: int) -> Dictionary:
 	var mask: Array = arch_data["mask"]
 	var active_count: int = int(arch_data["active_count"])
 
-	var base_obs: int = 2 + int(floor(progress * 11.0)) + (1 if stage % 10 == 0 else 0)
-	var max_safe_obs: int = maxi(3, int(floor(float(active_count) * 0.24)))
-	var obstacle_count: int = clampi(base_obs, 2, max_safe_obs)
-	if stage == 1:
-		obstacle_count = 2
-	elif stage == 2:
-		obstacle_count = 3
+	var base_obs: int = 3 + int(floor(progress * 9.0)) + (1 if stage % 10 == 0 else 0)
+	var max_safe_obs: int = maxi(4, int(floor(float(active_count) * 0.22)))
+	var obstacle_count: int = clampi(base_obs, 3, max_safe_obs)
 
 	var allow_cracked_2hp: bool = (stage >= 10)
-	var allow_frozen: bool = (stage >= 16)
-	var allow_cursed: bool = (stage >= 32)
+	var allow_frozen: bool = (stage >= 12)
+	var allow_cursed: bool = (stage >= 20)
 
 	var initial_cells: Array[Dictionary] = _place_deterministic_obstacles(
 		rng, rows, cols, mask, obstacle_count, allow_cracked_2hp, allow_frozen, allow_cursed, stage
 	)
 
 	var target_obstacles: int = initial_cells.size()
-	var raw_score: int = 320 + stage * 14 + int(pow(float(stage), 1.32) * 1.8)
+	var raw_score: int = 360 + stage * 22 + int(pow(float(stage), 1.38) * 1.4)
 	var target_score: int = int(round(float(raw_score) / 25.0)) * 25
 
-	var max_shape_tier: int = 0
-	if stage >= 4:
-		max_shape_tier = 1
-	if stage >= 18:
+	var max_shape_tier: int = 1
+	if stage >= 15:
 		max_shape_tier = 2
 
 	var star_1: int = target_score
@@ -182,7 +294,9 @@ static func generate_campaign_level(stage_num: int) -> Dictionary:
 		"scoring_mode": "standard",
 		"spawn_dynamic": false,
 		"stage": stage,
-		"title": "BÖLÜM %d" % stage,
+		"title": "MACERA %d" % stage,
+		"tutorial_title": "",
+		"tutorial_tip": "",
 		"arch": arch,
 		"arch_name": get_architecture_name(arch),
 		"biome_name": get_biome_name_for_stage(stage),
