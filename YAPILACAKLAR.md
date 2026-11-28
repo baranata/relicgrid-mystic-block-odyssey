@@ -114,16 +114,16 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
   şey yok. Oynadıkça kalıntı parçaları düşsün, menüde bir koleksiyon ekranında
   görünsün, set tamamlanınca küçük kalıcı bonus versin (ör. +%5 altın).
   Para ile satılmasın, sadece oynayarak gelsin.
-- [ ] **Öğretici (tutorial).** İlk açılışta 3-4 adımlık kısa anlatım:
+- [x] **Öğretici (tutorial).** İlk açılışta 3-4 adımlık kısa anlatım:
   parçayı sürükle, satır temizle, kombo, güçlendirici. Atlanabilir olsun,
-  bir kez görülünce bir daha çıkmasın.
+  bir kez görülünce bir daha çıkmasın. *(İlk 6 Macera bölümüne oynayarak öğreten interaktif rehber + kapatılabilir ipucu şeridi olarak eklendi.)*
 - [ ] **Bildirimler.** Günlük oyun ve görevler yenilenince yerel bildirim
   ("Bugünün görevleri hazır"). Günde en fazla bir tane, ayarlardan kapatılabilir.
 - [ ] **Bulut kayıt.** Google Play Games / Game Center ile kayıt yedekleme,
   telefon değişince ilerleme kaybolmasın.
-- [ ] **Kampanyayı 100 bölüme indir.** Bölüm sayısı çok fazla ve sonlara doğru
+- [x] **Kampanyayı 100 bölüme indir.** Bölüm sayısı çok fazla ve sonlara doğru
   birbirine benziyor. En iyi 100 bölüm kalsın, zorluk düzgün artsın.
-  Oyuncunun mevcut ilerlemesi bozulmasın.
+  Oyuncunun mevcut ilerlemesi bozulmasın. *(100 bölümlük "MACERA" olarak güncellendi.)*
 
 ## 6. Ayar ve deneme
 

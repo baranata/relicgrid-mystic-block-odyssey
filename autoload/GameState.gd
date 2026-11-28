@@ -39,6 +39,22 @@ const RIVAL_NAMES: Array = [
 	"Güneş Mührü", "Ay Tapınağı", "Rün Muhafızı", "Taş Nöbetçi"
 ]
 
+## TODO: Klan verileri şu an yerel simülasyondur — ileride sunucuya taşınacak.
+const PRESET_CLANS: Array = [
+	{"id": "emerald_order", "name": "Zümrüt Muhafızlar", "palette": "jade", "rune": 0, "base_pts": 6400},
+	{"id": "golden_sphinx", "name": "Altın Sfenksler", "palette": "amber", "rune": 1, "base_pts": 9200},
+	{"id": "glacier_runes", "name": "Buzul Rünleri", "palette": "sapphire", "rune": 2, "base_pts": 5100},
+	{"id": "obsidian_oath", "name": "Obsidyen Kardeşliği", "palette": "amethyst", "rune": 3, "base_pts": 11800},
+	{"id": "ruby_masons", "name": "Yakut Mimarlar", "palette": "ruby", "rune": 4, "base_pts": 7800},
+	{"id": "temple_council", "name": "Tapınak Konseyi", "palette": "jade", "rune": 5, "base_pts": 4300}
+]
+
+const CLAN_CHEST_GOALS: Array = [
+	{"pts": 3000, "coins": 60, "booster": "", "label": "3K"},
+	{"pts": 8000, "coins": 120, "booster": "hammer", "label": "8K"},
+	{"pts": 15000, "coins": 220, "booster": "bomb", "label": "15K"}
+]
+
 # Çalışma zamanı oturum seçimi
 var active_mode: PlayMode = PlayMode.CAMPAIGN
 var selected_stage: int = 1
@@ -80,6 +96,15 @@ var monthly_points: int = 0
 var all_time_points: int = 0
 var cohort_tier_index: int = 0 # 0: Bronz .. 4: Mistik
 var player_callsign: String = "Mistik Mimar"
+
+# Klan Sistemi verileri
+var clan_id: String = ""
+var clan_name: String = ""
+var clan_palette: String = "jade"
+var clan_rune: int = 0
+var clan_weekly_key: String = ""
+var clan_weekly_contribution: int = 0
+var clan_claimed_chests: Array = []
 
 
 func _ready() -> void:
@@ -170,6 +195,12 @@ func _sync_calendar_states() -> void:
 
 	if all_time_points < maxi(weekly_points, monthly_points):
 		all_time_points = maxi(weekly_points, monthly_points)
+		changed = true
+
+	if clan_weekly_key != cur_week:
+		clan_weekly_key = cur_week
+		clan_weekly_contribution = 0
+		clan_claimed_chests = []
 		changed = true
 
 	if mosaic_week_id != cur_week:
@@ -430,6 +461,8 @@ func add_weekly_points(amount: int, should_save: bool = true) -> void:
 	weekly_points += amount
 	monthly_points += amount
 	all_time_points += amount
+	if is_in_clan():
+		clan_weekly_contribution += amount
 	var auto_tier: int = _tier_for_points(weekly_points)
 	if auto_tier > cohort_tier_index:
 		cohort_tier_index = auto_tier
@@ -619,6 +652,163 @@ func get_top_league_standings() -> Array[Dictionary]:
 	return entries
 
 
+# --- KLAN SİSTEMİ API ---
+## TODO: Klan verileri ve üye puanları şu an yerel simülasyondur — ileride sunucuya taşınacak.
+
+func is_in_clan() -> bool:
+	return clan_id != "" and clan_name != ""
+
+
+func create_clan(new_name: String, pal: String = "jade", rune: int = 0) -> bool:
+	var clean: String = new_name.strip_edges()
+	if clean.length() < 2:
+		return false
+	if clean.length() > 22:
+		clean = clean.substr(0, 22)
+	_sync_calendar_states()
+	clan_id = "custom"
+	clan_name = clean
+	clan_palette = pal
+	clan_rune = posmod(rune, 6)
+	clan_weekly_key = get_current_week_id()
+	clan_weekly_contribution = maxi(clan_weekly_contribution, weekly_points)
+	save_game()
+	state_updated.emit()
+	return true
+
+
+func join_preset_clan(cid: String) -> bool:
+	for c in PRESET_CLANS:
+		if str(c["id"]) == cid:
+			_sync_calendar_states()
+			clan_id = cid
+			clan_name = str(c["name"])
+			clan_palette = str(c["palette"])
+			clan_rune = int(c["rune"])
+			clan_weekly_key = get_current_week_id()
+			clan_weekly_contribution = maxi(clan_weekly_contribution, weekly_points)
+			save_game()
+			state_updated.emit()
+			return true
+	return false
+
+
+func leave_clan() -> void:
+	clan_id = ""
+	clan_name = ""
+	clan_weekly_contribution = 0
+	save_game()
+	state_updated.emit()
+
+
+func get_clan_members() -> Array[Dictionary]:
+	if not is_in_clan():
+		return []
+	_sync_calendar_states()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(abs((clan_id + "_" + weekly_key).hash())) + 8821
+	var day_progress: float = clampf((float(get_today_weekday_index()) + 0.7) / 7.0, 0.18, 1.0)
+	var base_scale: float = 1.0
+	for c in PRESET_CLANS:
+		if str(c["id"]) == clan_id:
+			base_scale = float(c["base_pts"]) / 7000.0
+			break
+	var pool: Array = RIVAL_NAMES.duplicate()
+	var members: Array[Dictionary] = []
+	var bot_count: int = 9 if clan_id != "custom" else 5
+	for i in range(bot_count):
+		var pick: int = rng.randi_range(0, pool.size() - 1)
+		var m_name: String = str(pool[pick])
+		pool.remove_at(pick)
+		var pts: int = maxi(80, int(round(float(rng.randi_range(280, 1450)) * base_scale * day_progress)))
+		members.append({
+			"name": m_name,
+			"points": pts,
+			"is_player": false,
+			"is_simulated": true,
+			"badge_seed": rng.randi_range(1, 999)
+		})
+	members.append({
+		"name": player_callsign + " (Sen)",
+		"points": clan_weekly_contribution,
+		"is_player": true,
+		"badge_seed": 777
+	})
+	members.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["points"]) == int(b["points"]):
+			return bool(a["is_player"]) and not bool(b["is_player"])
+		return int(a["points"]) > int(b["points"])
+	)
+	for i in range(members.size()):
+		members[i]["rank"] = i + 1
+	return members
+
+
+func get_clan_total_weekly_points() -> int:
+	var total: int = 0
+	for m in get_clan_members():
+		total += int(m["points"])
+	return total
+
+
+func is_clan_chest_claimed(tier_idx: int) -> bool:
+	return clan_claimed_chests.has(tier_idx)
+
+
+func claim_clan_chest(tier_idx: int) -> Dictionary:
+	if not is_in_clan() or tier_idx < 0 or tier_idx >= CLAN_CHEST_GOALS.size():
+		return {}
+	if is_clan_chest_claimed(tier_idx):
+		return {}
+	var goal: Dictionary = CLAN_CHEST_GOALS[tier_idx]
+	if get_clan_total_weekly_points() < int(goal["pts"]):
+		return {}
+	clan_claimed_chests.append(tier_idx)
+	var coin_amt: int = int(goal["coins"])
+	coins += coin_amt
+	var b_id: String = str(goal.get("booster", ""))
+	if b_id != "":
+		boosters[b_id] = get_booster_count(b_id) + 1
+	save_game()
+	state_updated.emit()
+	return {"coins": coin_amt, "booster": b_id}
+
+
+func get_top_clans_leaderboard() -> Array[Dictionary]:
+	_sync_calendar_states()
+	var day_progress: float = clampf((float(get_today_weekday_index()) + 0.7) / 7.0, 0.20, 1.0)
+	var list: Array[Dictionary] = []
+	for c in PRESET_CLANS:
+		var cid: String = str(c["id"])
+		var is_mine: bool = (cid == clan_id)
+		var pts: int = get_clan_total_weekly_points() if is_mine else int(round(float(c["base_pts"]) * day_progress))
+		list.append({
+			"id": cid,
+			"name": str(c["name"]),
+			"palette": str(c["palette"]),
+			"rune": int(c["rune"]),
+			"points": pts,
+			"members": 10 if is_mine else 9,
+			"is_mine": is_mine
+		})
+	if clan_id == "custom":
+		list.append({
+			"id": "custom",
+			"name": clan_name,
+			"palette": clan_palette,
+			"rune": clan_rune,
+			"points": get_clan_total_weekly_points(),
+			"members": 6,
+			"is_mine": true
+		})
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["points"]) > int(b["points"])
+	)
+	for i in range(list.size()):
+		list[i]["rank"] = i + 1
+	return list
+
+
 func save_game() -> void:
 	var payload: Dictionary = {
 		"version": 2,
@@ -645,7 +835,14 @@ func save_game() -> void:
 		"monthly_points": monthly_points,
 		"all_time_points": all_time_points,
 		"cohort_tier_index": cohort_tier_index,
-		"player_callsign": player_callsign
+		"player_callsign": player_callsign,
+		"clan_id": clan_id,
+		"clan_name": clan_name,
+		"clan_palette": clan_palette,
+		"clan_rune": clan_rune,
+		"clan_weekly_key": clan_weekly_key,
+		"clan_weekly_contribution": clan_weekly_contribution,
+		"clan_claimed_chests": clan_claimed_chests
 	}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file != null:
@@ -708,6 +905,17 @@ func load_save() -> void:
 	all_time_points = maxi(maxi(weekly_points, monthly_points), int(data.get("all_time_points", 0)))
 	cohort_tier_index = clampi(int(data.get("cohort_tier_index", 0)), 0, LEAGUE_TIERS.size() - 1)
 	player_callsign = str(data.get("player_callsign", "Mistik Mimar"))
+	clan_id = str(data.get("clan_id", ""))
+	clan_name = str(data.get("clan_name", ""))
+	clan_palette = str(data.get("clan_palette", "jade"))
+	clan_rune = posmod(int(data.get("clan_rune", 0)), 6)
+	clan_weekly_key = str(data.get("clan_weekly_key", ""))
+	clan_weekly_contribution = maxi(0, int(data.get("clan_weekly_contribution", 0)))
+	clan_claimed_chests.clear()
+	var raw_chests: Variant = data.get("clan_claimed_chests", [])
+	if typeof(raw_chests) == TYPE_ARRAY:
+		for ci in raw_chests:
+			clan_claimed_chests.append(int(ci))
 
 	stage_stars.clear()
 	var raw_stars: Variant = data.get("stage_stars", {})

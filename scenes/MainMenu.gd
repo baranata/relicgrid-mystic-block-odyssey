@@ -183,6 +183,15 @@ func _rebuild_menu() -> void:
 		pass_btn.add_child(_make_badge(claimable))
 	grid.add_child(pass_btn)
 	btn_box.add_child(grid)
+
+	var clan_txt: String = ("KLAN  ·  %s" % GameState.clan_name) if GameState.is_in_clan() else "KLAN  ·  KATIL / KUR"
+	var btn_clan := ThemeManager.make_button(clan_txt, 24, "stone", 18, "trophy")
+	btn_clan.custom_minimum_size = Vector2(0, 72)
+	btn_clan.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		get_tree().change_scene_to_file("res://scenes/ClanScene.tscn")
+	)
+	btn_box.add_child(btn_clan)
 	main_vbox.add_child(btn_box)
 
 	# 6) REKLAM YER TUTUCU (NO ADS alındığında kalıcı olarak gizlenir)

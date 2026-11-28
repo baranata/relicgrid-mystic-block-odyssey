@@ -130,8 +130,21 @@ func _build_ui() -> void:
 	scroll.add_child(_rows_vbox)
 	main_vbox.add_child(scroll)
 
-	# Oyna Butonu
+	# Alt Butonlar (Klan + Oyna)
+	var bot_row := HBoxContainer.new()
+	bot_row.add_theme_constant_override("separation", 12)
+
+	var clan_btn := ThemeManager.make_button("KLAN", 20, "purple", 14, "trophy")
+	clan_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	clan_btn.custom_minimum_size = Vector2(0, 62)
+	clan_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		get_tree().change_scene_to_file("res://scenes/ClanScene.tscn")
+	)
+	bot_row.add_child(clan_btn)
+
 	var play_btn := ThemeManager.make_button("OYNA", 22, "gold", 14, "play")
+	play_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	play_btn.custom_minimum_size = Vector2(0, 62)
 	play_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -139,7 +152,8 @@ func _build_ui() -> void:
 		GameState.selected_stage = GameState.unlocked_stage
 		get_tree().change_scene_to_file("res://scenes/GameScene.tscn")
 	)
-	main_vbox.add_child(play_btn)
+	bot_row.add_child(play_btn)
+	main_vbox.add_child(bot_row)
 
 
 func _refresh_standings() -> void:
