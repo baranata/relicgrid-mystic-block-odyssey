@@ -85,7 +85,7 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
 - [x] **Kullanılmayan eski kod.** Rescue ve joker sistemlerinden kalan,
   hiçbir yerden çağrılmayan kodlar silinecek. Silmeden önce gerçekten
   kullanılmadığını ara (grep).
-- [ ] **`godot_project/` klasörü.** Eski kopya. Godot çift `project.godot`
+- [x] **`godot_project/` klasörü.** Eski kopya. Godot çift `project.godot`
   uyarısı veriyor. Silinecek.
 - [ ] **Lig rakipleri sahte.** Haftalık ligdeki rakipler simülasyon. Şimdilik
   kalsın, ama koda "ileride sunucuya taşınacak" notu düş ve rakip isimleri
