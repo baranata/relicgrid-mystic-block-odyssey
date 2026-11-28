@@ -100,8 +100,10 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
 - [ ] **Sonsuz modları birleştir.** Birbirine çok benzeyen sonsuz modlar tek
   modda toplanabilir (menü sadeleşsin). Rekorlar kaybolmasın: eski rekorların
   en yükseği yeni moda taşınsın.
+  *(Not: Tasarım kararı gerekli — birleştirilen tek Sonsuz mod saf 8x8 klasik kurallarla mı, yoksa Özel moddaki buz/bomba/rün kurallarıyla mı devam etsin?)*
 - [ ] **Rün şeridinin yeri.** Oyun ekranındaki rün şeridi tahtaya ve tepsiye
   yakın, dikkat dağıtıyor. Üst bilgi alanına taşı ya da küçült.
+  *(Not: Tasarım kararı gerekli — oyun ekranında tahta ile tepsi arasında 4'lü güçlendirici barı (Çekiç/Döndür/Yenile/Bomba) var; 7 günlük mozaik rün şeridi ise Ana Menü'de. Hangisinin küçültüleceği/taşınacağı netleştirilmeli.)*
 - [x] **Reklam çubuğunun yeri.** Oyun içindeki reklam/ödül çubuğu parçaları
   sürüklerken parmağın altına denk gelmesin. Ekranın en üstüne ya da
   oyun bitti ekranına taşı.
