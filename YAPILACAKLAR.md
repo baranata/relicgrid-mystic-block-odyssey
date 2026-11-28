@@ -56,7 +56,7 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
   ödülü alındı" gibi yazmalı. İlgili yer: `scenes/GameScene.gd` içinde
   `_trigger_stage_clear` ve `GameState`'teki günlük oyun kayıtları.
   Günlük görev ("Günlük oyunu tamamla") zaten günde bir kez sayılıyor.
-- [ ] **Kampanya kayıt çakışması.** Bir kampanya bölümü yarıdayken başka bir
+- [x] **Kampanya kayıt çakışması.** Bir kampanya bölümü yarıdayken başka bir
   bölüme girilirse önceki bölümün yarım kaydı siliniyor, çünkü kampanyanın
   tek kayıt yeri var (`autoload/BoardSaveManager.gd`). Çözüm: başka bölüme
   girerken "Yarım kalan bölüm X silinecek, emin misin?" diye sor, ya da kaydı

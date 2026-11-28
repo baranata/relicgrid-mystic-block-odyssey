@@ -357,7 +357,7 @@ func _build_layout() -> void:
 
 func _start_configured_level(clear_save: bool = true) -> void:
 	if clear_save:
-		BoardSaveManager.clear_saved_run(int(GameState.active_mode))
+		BoardSaveManager.clear_saved_run(int(GameState.active_mode), GameState.selected_stage)
 
 	session_ended = false
 	is_paused = false
@@ -437,9 +437,9 @@ func save_current_progress() -> void:
 
 
 func _try_resume_saved_run() -> bool:
-	if not BoardSaveManager.has_saved_run(int(GameState.active_mode)):
+	if not BoardSaveManager.has_saved_run(int(GameState.active_mode), GameState.selected_stage):
 		return false
-	var data: Dictionary = BoardSaveManager.load_run(int(GameState.active_mode))
+	var data: Dictionary = BoardSaveManager.load_run(int(GameState.active_mode), GameState.selected_stage)
 	if data.is_empty():
 		return false
 	var saved_mode: int = int(data.get("mode", -1))
@@ -980,7 +980,7 @@ func _trigger_stage_clear() -> void:
 	session_ended = true
 	_offer_shown = false
 	_offer_taken = false
-	BoardSaveManager.clear_saved_run(int(GameState.active_mode))
+	BoardSaveManager.clear_saved_run(int(GameState.active_mode), GameState.selected_stage)
 	grid_board.set_booster_targeting("")
 	piece_tray.set_rotate_targeting(false)
 	piece_tray.set_interaction_locked(true)
@@ -1070,7 +1070,7 @@ func _trigger_game_over() -> void:
 	_offer_taken = false
 	_stuck_offer_active = false
 	_btn_give_up.visible = false
-	BoardSaveManager.clear_saved_run(int(GameState.active_mode))
+	BoardSaveManager.clear_saved_run(int(GameState.active_mode), GameState.selected_stage)
 	grid_board.set_booster_targeting("")
 	piece_tray.set_rotate_targeting(false)
 	piece_tray.set_interaction_locked(true)
