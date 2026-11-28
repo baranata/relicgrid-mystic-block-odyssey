@@ -343,10 +343,11 @@ func record_daily_victory(score: int) -> Dictionary:
 	if wd_idx >= 0 and wd_idx < mosaic_week_days.size():
 		mosaic_week_days[wd_idx] = true
 
-	var coin_gain: int = 80 if not already_done else 25
-	coins += coin_gain
-	var league_gain: int = maxi(80, int(round(float(score) * 0.35)) + (150 if not already_done else 30))
-	add_weekly_points(league_gain, false)
+	var coin_gain: int = 80 if not already_done else 0
+	var league_gain: int = maxi(80, int(round(float(score) * 0.35)) + 150) if not already_done else 0
+	if not already_done:
+		coins += coin_gain
+		add_weekly_points(league_gain, false)
 	save_game()
 	state_updated.emit()
 	return {

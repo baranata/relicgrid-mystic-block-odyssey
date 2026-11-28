@@ -993,10 +993,11 @@ func _trigger_stage_clear() -> void:
 	elif GameState.active_mode == GameState.PlayMode.DAILY_MOSAIC:
 		reward_info = GameState.record_daily_victory(current_score)
 
-	# Battle Pass XP (bugün zaten bitirilmiş günlük tekrar oynanınca zafer bonusu yok)
+	# Battle Pass XP (bugün zaten bitirilmiş günlük tekrar oynanınca ödül verilmez)
 	var first_daily: bool = bool(reward_info.get("first_clear_today", false))
+	var daily_already_claimed: bool = (GameState.active_mode == GameState.PlayMode.DAILY_MOSAIC and not first_daily)
 	var counts_as_win: bool = GameState.active_mode == GameState.PlayMode.CAMPAIGN or first_daily
-	var xp_gain: int = BattlePass.award_game_xp(current_score - _rewarded_score, counts_as_win, stars, first_daily)
+	var xp_gain: int = 0 if daily_already_claimed else BattlePass.award_game_xp(current_score - _rewarded_score, counts_as_win, stars, first_daily)
 	_rewarded_score = current_score
 
 	_clear_modal_children()
@@ -1010,8 +1011,11 @@ func _trigger_stage_clear() -> void:
 		star_row.add_child(ThemeManager.make_icon("star", 64, "gold_light" if si < stars else Color(0.25, 0.32, 0.29)))
 	_modal_box.add_child(star_row)
 	_modal_box.add_child(ThemeManager.make_label("%d" % current_score, 36, "text_main", true))
-	_modal_box.add_child(_make_reward_row(int(reward_info.get("coin_gain", 0)), int(reward_info.get("league_gain", 0)), xp_gain))
-	_add_double_coins_button(int(reward_info.get("coin_gain", 0)))
+	if daily_already_claimed:
+		_modal_box.add_child(ThemeManager.make_label("Bugünün ödülü alındı", 22, "text_dim", true))
+	else:
+		_modal_box.add_child(_make_reward_row(int(reward_info.get("coin_gain", 0)), int(reward_info.get("league_gain", 0)), xp_gain))
+		_add_double_coins_button(int(reward_info.get("coin_gain", 0)))
 
 	if not _quest_game_counted:
 		DailyQuests.report("games", 1)
@@ -1073,13 +1077,16 @@ func _trigger_game_over() -> void:
 	AudioManager.play_game_over()
 
 	var res: Dictionary = {}
+	var daily_already_claimed: bool = (GameState.active_mode == GameState.PlayMode.DAILY_MOSAIC and GameState.is_daily_completed_today())
 	if GameState.active_mode == GameState.PlayMode.MODE_NORMAL_ENDLESS:
 		res = GameState.record_endless_run(current_score, false, _rewarded_score)
 	elif GameState.active_mode == GameState.PlayMode.MODE_SPECIAL_ENDLESS:
 		res = GameState.record_endless_run(current_score, true, _rewarded_score)
+	elif daily_already_claimed:
+		res = {"league_gain": 0, "coin_gain": 0}
 	else:
 		res = GameState.record_failed_attempt_points(current_score, _rewarded_score)
-	var xp_gain: int = BattlePass.award_game_xp(current_score - _rewarded_score, false)
+	var xp_gain: int = 0 if daily_already_claimed else BattlePass.award_game_xp(current_score - _rewarded_score, false)
 	_rewarded_score = current_score
 	if not _quest_game_counted:
 		DailyQuests.report("games", 1)

@@ -49,7 +49,7 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
 
 ## 1. Oyunu bozan hatalar (önce bunlar)
 
-- [ ] **Günlük oyunda altın kasma.** Günlük oyunu kazandıktan sonra çıkan
+- [x] **Günlük oyunda altın kasma.** Günlük oyunu kazandıktan sonra çıkan
   "Tekrar" butonuyla aynı gün tekrar tekrar oynanıp her seferinde altın
   alınabiliyor. Çözüm: günlük ödül (altın, seri artışı) günde bir kez verilsin.
   Tekrar oynamaya izin verilebilir ama ödülsüz olmalı ve ekranda "Bugünün
