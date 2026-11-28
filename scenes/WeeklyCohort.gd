@@ -1,5 +1,6 @@
 extends Control
 ## Haftalık Lig / Kohort Ekranı: Kısa başlıklar, net ikonlar ve büyük sayılar.
+## TODO: Lig sıralaması şu an yerel simülasyon rakipleri kullanır — ileride sunucuya taşınacak.
 
 var _viewing_tier: int = 0
 var _bg_rect: ColorRect

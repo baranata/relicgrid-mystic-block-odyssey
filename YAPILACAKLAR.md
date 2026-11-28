@@ -87,7 +87,7 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
   kullanılmadığını ara (grep).
 - [x] **`godot_project/` klasörü.** Eski kopya. Godot çift `project.godot`
   uyarısı veriyor. Silinecek.
-- [ ] **Lig rakipleri sahte.** Haftalık ligdeki rakipler simülasyon. Şimdilik
+- [x] **Lig rakipleri sahte.** Haftalık ligdeki rakipler simülasyon. Şimdilik
   kalsın, ama koda "ileride sunucuya taşınacak" notu düş ve rakip isimleri
   gerçek oyuncu gibi görünmesin (ör. "Oyuncu 4821" yerine takma ad listesi olabilir,
   ama "gerçek kişi" izlenimi verilmemeli).

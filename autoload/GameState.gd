@@ -30,11 +30,13 @@ const LEAGUE_TIERS: Array = [
 	{"id": "mystic", "name": "Mistik", "min_pts": 20000, "accent": Color("#C084FC"), "rival_base": 17500, "rival_span": 16000}
 ]
 
+## TODO: Haftalık lig rakipleri şu an yerel simülasyondur — ileride sunucuya taşınacak.
+## İsimler gerçek oyuncu izlenimi vermemesi için tematik tapınak muhafızı unvanlarından oluşur.
 const RIVAL_NAMES: Array = [
-	"AethelRün", "ZümrütKahin", "KayaMühür", "AltınGözcü", "LapisGezgin",
-	"ObsidyenOk", "TapınakBekçisi", "MistikÇekiç", "KadimMozaik", "SafirGölge",
-	"Kehribarİz", "YakutÜstad", "SfenksTaşı", "DerinOrman", "SessizDikilitaş",
-	"AmetistKule", "GüneşMührü", "AyTapınağı", "RünAvcısı"
+	"Tapınak Golemi", "Zümrüt Muhafız", "Kaya Bekçisi", "Altın Sfenks", "Lapis Heykel",
+	"Obsidyen Nöbetçi", "Kadim Dikilitaş", "Mistik Çekiç", "Mozaik Ruhu", "Safir Gölge",
+	"Kehribar Anıt", "Yakut Sütun", "Orman Muhafızı", "Sessiz Heykel", "Ametist Kule",
+	"Güneş Mührü", "Ay Tapınağı", "Rün Muhafızı", "Taş Nöbetçi"
 ]
 
 # Çalışma zamanı oturum seçimi
@@ -439,9 +441,10 @@ func get_cohort_standings(tier_idx: int = -1) -> Array[Dictionary]:
 		var tier_cfg: Dictionary = LEAGUE_TIERS[use_tier]
 		entries.append({
 			"member_id": "rival_extra",
-			"name": "TapınakGezgini",
+			"name": "Tapınak Muhafızı",
 			"points": int(tier_cfg["rival_base"]) + extra_rng.randi_range(80, int(tier_cfg["rival_span"])),
 			"is_player": false,
+			"is_simulated": true,
 			"badge_seed": 512
 		})
 
@@ -467,6 +470,7 @@ func compute_player_rank_in_cohort(week_id: String, tier_idx: int, pts: int) -> 
 	return rank
 
 
+## TODO: İleride sunucuya taşınacak — şimdilik haftalık deterministik simülasyon rakipleri üretir.
 func _generate_simulated_rivals(week_id: String, tier_idx: int) -> Array[Dictionary]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(abs(week_id.hash())) + (tier_idx + 1) * 7919
@@ -492,6 +496,7 @@ func _generate_simulated_rivals(week_id: String, tier_idx: int) -> Array[Diction
 			"name": r_name,
 			"points": final_pts,
 			"is_player": false,
+			"is_simulated": true,
 			"badge_seed": rng.randi_range(1, 999)
 		})
 	return results
