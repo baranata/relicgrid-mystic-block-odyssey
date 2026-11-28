@@ -130,6 +130,13 @@ func _build_layout() -> void:
 	var root_vbox: VBoxContainer = $SafeMargin/RootVBox
 	root_vbox.add_theme_constant_override("separation", 8)
 
+	# 0) REKLAM ÇUBUĞU (En üstte — tepsiden parça sürüklerken parmağın altına denk gelmez)
+	_ad_banner_btn = ThemeManager.make_button("REKLAM  ·  NO ADS", 16, "stone", 10, "noads")
+	_ad_banner_btn.custom_minimum_size = Vector2(0, 34)
+	_ad_banner_btn.visible = not GameState.no_ads
+	_ad_banner_btn.pressed.connect(_open_shop_overlay)
+	root_vbox.add_child(_ad_banner_btn)
+
 	# 1) ÜST BAR
 	var top_bar := HBoxContainer.new()
 	top_bar.add_theme_constant_override("separation", 8)
@@ -305,14 +312,7 @@ func _build_layout() -> void:
 	piece_tray.symmetric_rotate_rejected.connect(_on_symmetric_rotate_rejected)
 	root_vbox.add_child(piece_tray)
 
-	# 7) REKLAM YER TUTUCU (NO ADS alındığında kalıcı olarak gizlenir)
-	_ad_banner_btn = ThemeManager.make_button("REKLAM  ·  NO ADS", 18, "stone", 10, "noads")
-	_ad_banner_btn.custom_minimum_size = Vector2(0, 32)
-	_ad_banner_btn.visible = not GameState.no_ads
-	_ad_banner_btn.pressed.connect(_open_shop_overlay)
-	root_vbox.add_child(_ad_banner_btn)
-
-	# 8) ÜST KOMBO / HYPE POPUP ETİKETİ (combo_label — status_label'dan bağımsız!)
+	# 7) ÜST KOMBO / HYPE POPUP ETİKETİ (combo_label — status_label'dan bağımsız!)
 	_combo_label = ThemeManager.make_title("", 56, "gold_light", true)
 	_combo_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_combo_label.offset_left = -280

@@ -102,7 +102,7 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
   en yükseği yeni moda taşınsın.
 - [ ] **Rün şeridinin yeri.** Oyun ekranındaki rün şeridi tahtaya ve tepsiye
   yakın, dikkat dağıtıyor. Üst bilgi alanına taşı ya da küçült.
-- [ ] **Reklam çubuğunun yeri.** Oyun içindeki reklam/ödül çubuğu parçaları
+- [x] **Reklam çubuğunun yeri.** Oyun içindeki reklam/ödül çubuğu parçaları
   sürüklerken parmağın altına denk gelmesin. Ekranın en üstüne ya da
   oyun bitti ekranına taşı.
 
