@@ -398,7 +398,7 @@ func _build_layout() -> void:
 
 	# 9) MODAL KATMANI
 	_modal_backdrop = ColorRect.new()
-	_modal_backdrop.color = Color(0.02, 0.05, 0.04, 0.86)
+	_modal_backdrop.color = Color(0.02, 0.05, 0.04, 0.90)
 	_modal_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_modal_backdrop.z_index = 40
 	_modal_backdrop.visible = false
@@ -407,10 +407,10 @@ func _build_layout() -> void:
 	center_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_modal_backdrop.add_child(center_wrap)
 
-	var modal_panel := ThemeManager.make_card_panel(true, 26, 24)
-	modal_panel.custom_minimum_size = Vector2(590, 0)
+	var modal_panel := ThemeManager.make_card_panel(true, 30, 28)
+	modal_panel.custom_minimum_size = Vector2(630, 0)
 	_modal_box = VBoxContainer.new()
-	_modal_box.add_theme_constant_override("separation", 16)
+	_modal_box.add_theme_constant_override("separation", 18)
 	modal_panel.add_child(_modal_box)
 	center_wrap.add_child(modal_panel)
 	add_child(_modal_backdrop)
@@ -1204,38 +1204,94 @@ func _open_pause_modal() -> void:
 	_clear_modal_children()
 	_modal_backdrop.visible = true
 
-	_modal_box.add_child(ThemeManager.make_title("AYARLAR", 38, "gold_light"))
+	var sequence_items: Array[Control] = []
+
+	# Başlık + sağ üstte büyük kapatma butonu
+	var header_hb := HBoxContainer.new()
+	header_hb.add_theme_constant_override("separation", 12)
+	var title_lbl := ThemeManager.make_title("AYARLAR", 44, "gold_light", false)
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header_hb.add_child(title_lbl)
+
+	var close_btn := ThemeManager.make_button("", 26, "stone", 16, "close")
+	close_btn.custom_minimum_size = Vector2(64, 64)
+	close_btn.pressed.connect(toggle_pause)
+	header_hb.add_child(close_btn)
+	_modal_box.add_child(header_hb)
+	sequence_items.append(header_hb)
 
 	# 1) Büyük birincil buton: DEVAM ET
-	var resume_btn := ThemeManager.make_button("DEVAM ET", 28, "gold", 18, "play")
-	resume_btn.custom_minimum_size = Vector2(0, 76)
+	var resume_btn := ThemeManager.make_button("DEVAM ET", 32, "gold", 20, "play")
+	resume_btn.custom_minimum_size = Vector2(0, 88)
 	resume_btn.pressed.connect(toggle_pause)
 	_modal_box.add_child(resume_btn)
+	sequence_items.append(resume_btn)
 
-	# 2) Açılır sekme: SES & OYNANIŞ (varsayılan kapalı — gözü yormaz, basınca alt alta açılır)
-	var prefs_open: Array = [false]
-	var prefs_toggle_btn := ThemeManager.make_button("SES & OYNANIŞ   ▾", 22, "stone", 16, "sound")
-	prefs_toggle_btn.custom_minimum_size = Vector2(0, 68)
-	_modal_box.add_child(prefs_toggle_btn)
+	# Akordeon durumları (aynı anda sadece bir bölüm açık kalır — gözü yormaz)
+	var open_section: Array = [""]
+	var section_headers: Dictionary = {}
+	var section_drawers: Dictionary = {}
+	var section_titles: Dictionary = {
+		"audio": "SES AYARLARI",
+		"gameplay": "OYNANIŞ"
+	}
 
-	var prefs_drawer := _make_inset_box()
-	prefs_drawer.visible = false
-	var prefs_vb := VBoxContainer.new()
-	prefs_vb.add_theme_constant_override("separation", 12)
+	var toggle_section := func(key: String) -> void:
+		AudioManager.play_ui_click()
+		var will_open: bool = (str(open_section[0]) != key)
+		open_section[0] = key if will_open else ""
+		for k in section_headers.keys():
+			var is_active: bool = (str(open_section[0]) == k)
+			var hdr: Button = section_headers[k]
+			var drw: PanelContainer = section_drawers[k]
+			hdr.text = "%s   %s" % [str(section_titles[k]), "▴" if is_active else "▾"]
+			drw.visible = is_active
+			if is_active:
+				_animate_vertical_sequence(drw.get_child(0).get_children())
 
-	var snd_btn := _make_setting_toggle_row("SES", not AudioManager.sound_muted)
+	# 2) Açılır sekme: SES AYARLARI
+	var audio_btn := ThemeManager.make_button("SES AYARLARI   ▾", 26, "stone", 18, "sound")
+	audio_btn.custom_minimum_size = Vector2(0, 82)
+	_modal_box.add_child(audio_btn)
+	sequence_items.append(audio_btn)
+	section_headers["audio"] = audio_btn
+
+	var audio_drawer := _make_inset_box()
+	audio_drawer.visible = false
+	var audio_vb := VBoxContainer.new()
+	audio_vb.add_theme_constant_override("separation", 14)
+
+	var snd_btn := _make_setting_toggle_row("SES EFEKTLERİ", not AudioManager.sound_muted)
 	snd_btn.pressed.connect(func() -> void:
 		toggle_sound()
-		_update_setting_toggle_row(snd_btn, "SES", not AudioManager.sound_muted)
+		_update_setting_toggle_row(snd_btn, "SES EFEKTLERİ", not AudioManager.sound_muted)
 	)
-	prefs_vb.add_child(snd_btn)
+	audio_vb.add_child(snd_btn)
 
 	var hap_btn := _make_setting_toggle_row("TİTREŞİM", not AudioManager.haptics_muted)
 	hap_btn.pressed.connect(func() -> void:
 		toggle_haptics()
 		_update_setting_toggle_row(hap_btn, "TİTREŞİM", not AudioManager.haptics_muted)
 	)
-	prefs_vb.add_child(hap_btn)
+	audio_vb.add_child(hap_btn)
+
+	audio_drawer.add_child(audio_vb)
+	_modal_box.add_child(audio_drawer)
+	section_drawers["audio"] = audio_drawer
+	audio_btn.pressed.connect(func() -> void: toggle_section.call("audio"))
+
+	# 3) Açılır sekme: OYNANIŞ
+	var gameplay_btn := ThemeManager.make_button("OYNANIŞ   ▾", 26, "stone", 18, "palette")
+	gameplay_btn.custom_minimum_size = Vector2(0, 82)
+	_modal_box.add_child(gameplay_btn)
+	sequence_items.append(gameplay_btn)
+	section_headers["gameplay"] = gameplay_btn
+
+	var gameplay_drawer := _make_inset_box()
+	gameplay_drawer.visible = false
+	var gameplay_vb := VBoxContainer.new()
+	gameplay_vb.add_theme_constant_override("separation", 14)
 
 	var cb_btn := _make_setting_toggle_row("RENK KÖRÜ MODU", ThemeManager.colorblind_mode)
 	cb_btn.pressed.connect(func() -> void:
@@ -1243,73 +1299,78 @@ func _open_pause_modal() -> void:
 		var cb_on: bool = ThemeManager.toggle_colorblind_mode()
 		_update_setting_toggle_row(cb_btn, "RENK KÖRÜ MODU", cb_on)
 	)
-	prefs_vb.add_child(cb_btn)
+	gameplay_vb.add_child(cb_btn)
 
-	prefs_drawer.add_child(prefs_vb)
-	_modal_box.add_child(prefs_drawer)
-
-	prefs_toggle_btn.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		prefs_open[0] = not bool(prefs_open[0])
-		prefs_drawer.visible = bool(prefs_open[0])
-		prefs_toggle_btn.text = "SES & OYNANIŞ   ▴" if bool(prefs_open[0]) else "SES & OYNANIŞ   ▾"
-	)
-
-	# 3) YENİDEN BAŞLA
-	var restart_btn := ThemeManager.make_button("YENİDEN BAŞLA", 22, "stone", 16, "refresh")
-	restart_btn.custom_minimum_size = Vector2(0, 66)
+	var restart_btn := ThemeManager.make_button("YENİDEN BAŞLA", 24, "stone", 16, "refresh")
+	restart_btn.custom_minimum_size = Vector2(0, 74)
 	restart_btn.pressed.connect(func() -> void:
 		AudioManager.play_pickup()
 		_start_configured_level(true)
 	)
-	_modal_box.add_child(restart_btn)
+	gameplay_vb.add_child(restart_btn)
 
-	# 4) Alt satır: PAZAR + (MACERA ise HARİTA) + ANA MENÜ
-	var bottom_hb := HBoxContainer.new()
-	bottom_hb.add_theme_constant_override("separation", 12)
-
-	var shop_btn := ThemeManager.make_button("PAZAR", 20, "amber_solid", 14, "shop")
-	shop_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	shop_btn.custom_minimum_size = Vector2(0, 64)
+	var shop_btn := ThemeManager.make_button("PAZAR", 24, "amber_solid", 16, "shop")
+	shop_btn.custom_minimum_size = Vector2(0, 74)
 	shop_btn.pressed.connect(func() -> void:
 		toggle_pause()
 		_open_shop_overlay()
 	)
-	bottom_hb.add_child(shop_btn)
+	gameplay_vb.add_child(shop_btn)
 
 	if GameState.active_mode == GameState.PlayMode.CAMPAIGN:
-		var map_btn := ThemeManager.make_button("HARİTA", 20, "stone", 14, "map")
-		map_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		map_btn.custom_minimum_size = Vector2(0, 64)
+		var map_btn := ThemeManager.make_button("BÖLÜM HARİTASI", 24, "stone", 16, "map")
+		map_btn.custom_minimum_size = Vector2(0, 74)
 		map_btn.pressed.connect(func() -> void:
 			save_current_progress()
 			AudioManager.play_pickup()
 			get_tree().change_scene_to_file("res://scenes/CampaignMap.tscn")
 		)
-		bottom_hb.add_child(map_btn)
+		gameplay_vb.add_child(map_btn)
 
-	var menu_btn := ThemeManager.make_button("MENÜ", 20, "stone", 14, "back")
-	menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	menu_btn.custom_minimum_size = Vector2(0, 64)
+	gameplay_drawer.add_child(gameplay_vb)
+	_modal_box.add_child(gameplay_drawer)
+	section_drawers["gameplay"] = gameplay_drawer
+	gameplay_btn.pressed.connect(func() -> void: toggle_section.call("gameplay"))
+
+	# 4) Sade alt çıkış butonu: ANA MENÜ
+	var menu_btn := ThemeManager.make_button("ANA MENÜ", 25, "stone", 18, "back")
+	menu_btn.custom_minimum_size = Vector2(0, 78)
 	menu_btn.pressed.connect(func() -> void:
 		save_current_progress()
 		AudioManager.play_pickup()
 		get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 	)
-	bottom_hb.add_child(menu_btn)
-	_modal_box.add_child(bottom_hb)
+	_modal_box.add_child(menu_btn)
+	sequence_items.append(menu_btn)
+
+	_animate_vertical_sequence(sequence_items)
+
+
+func _animate_vertical_sequence(items: Array) -> void:
+	for i in range(items.size()):
+		var ctrl := items[i] as Control
+		if ctrl == null or not is_instance_valid(ctrl):
+			continue
+		ctrl.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_interval(float(i) * 0.045)
+		tw.tween_property(ctrl, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _make_setting_toggle_row(label_txt: String, is_on: bool) -> Button:
-	var btn := ThemeManager.make_button("", 20, "emerald" if is_on else "stone", 14)
-	btn.custom_minimum_size = Vector2(0, 58)
+	var btn := ThemeManager.make_button("", 24, "emerald" if is_on else "stone", 16)
+	btn.custom_minimum_size = Vector2(0, 74)
 	_update_setting_toggle_row(btn, label_txt, is_on)
 	return btn
 
 
 func _update_setting_toggle_row(btn: Button, label_txt: String, is_on: bool) -> void:
+	var sample := ThemeManager.make_button("", 24, "emerald" if is_on else "stone", 16)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		btn.add_theme_stylebox_override(st, sample.get_theme_stylebox(st))
+	sample.free()
 	btn.text = "%s   ·   %s" % [label_txt, "AÇIK" if is_on else "KAPALI"]
-	btn.modulate = Color(1.0, 1.0, 1.0, 1.0) if is_on else Color(0.78, 0.82, 0.80, 0.92)
+	btn.modulate = Color(1.0, 1.0, 1.0, 1.0) if is_on else Color(0.82, 0.86, 0.84, 0.92)
 
 
 func _draw_modal_mosaic_board() -> void:
