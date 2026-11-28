@@ -407,10 +407,10 @@ func _build_layout() -> void:
 	center_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_modal_backdrop.add_child(center_wrap)
 
-	var modal_panel := ThemeManager.make_card_panel(true, 22, 20)
-	modal_panel.custom_minimum_size = Vector2(560, 0)
+	var modal_panel := ThemeManager.make_card_panel(true, 26, 24)
+	modal_panel.custom_minimum_size = Vector2(590, 0)
 	_modal_box = VBoxContainer.new()
-	_modal_box.add_theme_constant_override("separation", 14)
+	_modal_box.add_theme_constant_override("separation", 16)
 	modal_panel.add_child(_modal_box)
 	center_wrap.add_child(modal_panel)
 	add_child(_modal_backdrop)
@@ -1204,78 +1204,112 @@ func _open_pause_modal() -> void:
 	_clear_modal_children()
 	_modal_backdrop.visible = true
 
-	_modal_box.add_child(ThemeManager.make_title("AYARLAR", 32, "gold_light"))
+	_modal_box.add_child(ThemeManager.make_title("AYARLAR", 38, "gold_light"))
 
-	var resume_btn := ThemeManager.make_button("DEVAM", 26, "gold", 16, "play")
-	resume_btn.custom_minimum_size = Vector2(0, 58)
+	# 1) Büyük birincil buton: DEVAM ET
+	var resume_btn := ThemeManager.make_button("DEVAM ET", 28, "gold", 18, "play")
+	resume_btn.custom_minimum_size = Vector2(0, 76)
 	resume_btn.pressed.connect(toggle_pause)
 	_modal_box.add_child(resume_btn)
 
-	var shop_btn := ThemeManager.make_button("PAZAR  ·  %d ALTIN" % GameState.coins, 20, "amber_solid", 14, "shop")
-	shop_btn.custom_minimum_size = Vector2(0, 52)
-	shop_btn.pressed.connect(func() -> void:
-		toggle_pause()
-		_open_shop_overlay()
-	)
-	_modal_box.add_child(shop_btn)
+	# 2) Açılır sekme: SES & OYNANIŞ (varsayılan kapalı — gözü yormaz, basınca alt alta açılır)
+	var prefs_open: Array = [false]
+	var prefs_toggle_btn := ThemeManager.make_button("SES & OYNANIŞ   ▾", 22, "stone", 16, "sound")
+	prefs_toggle_btn.custom_minimum_size = Vector2(0, 68)
+	_modal_box.add_child(prefs_toggle_btn)
 
-	var toggles_hb := HBoxContainer.new()
-	toggles_hb.add_theme_constant_override("separation", 12)
+	var prefs_drawer := _make_inset_box()
+	prefs_drawer.visible = false
+	var prefs_vb := VBoxContainer.new()
+	prefs_vb.add_theme_constant_override("separation", 12)
 
-	var snd_btn := ThemeManager.make_button("SES: " + ("KAPALI" if AudioManager.sound_muted else "AÇIK"), 16, "stone")
-	snd_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	snd_btn.custom_minimum_size = Vector2(0, 50)
+	var snd_btn := _make_setting_toggle_row("SES", not AudioManager.sound_muted)
 	snd_btn.pressed.connect(func() -> void:
 		toggle_sound()
-		snd_btn.text = "SES: " + ("KAPALI" if AudioManager.sound_muted else "AÇIK")
+		_update_setting_toggle_row(snd_btn, "SES", not AudioManager.sound_muted)
 	)
-	toggles_hb.add_child(snd_btn)
+	prefs_vb.add_child(snd_btn)
 
-	var hap_btn := ThemeManager.make_button("TİTREŞİM: " + ("KAPALI" if AudioManager.haptics_muted else "AÇIK"), 16, "stone")
-	hap_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hap_btn.custom_minimum_size = Vector2(0, 50)
+	var hap_btn := _make_setting_toggle_row("TİTREŞİM", not AudioManager.haptics_muted)
 	hap_btn.pressed.connect(func() -> void:
 		toggle_haptics()
-		hap_btn.text = "TİTREŞİM: " + ("KAPALI" if AudioManager.haptics_muted else "AÇIK")
+		_update_setting_toggle_row(hap_btn, "TİTREŞİM", not AudioManager.haptics_muted)
 	)
-	toggles_hb.add_child(hap_btn)
-	_modal_box.add_child(toggles_hb)
+	prefs_vb.add_child(hap_btn)
 
-	var cb_btn := ThemeManager.make_button("RENK KÖRÜ: " + ("AÇIK" if ThemeManager.colorblind_mode else "KAPALI"), 16, "stone")
-	cb_btn.custom_minimum_size = Vector2(0, 50)
+	var cb_btn := _make_setting_toggle_row("RENK KÖRÜ MODU", ThemeManager.colorblind_mode)
 	cb_btn.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		var cb_on: bool = ThemeManager.toggle_colorblind_mode()
-		cb_btn.text = "RENK KÖRÜ: " + ("AÇIK" if cb_on else "KAPALI")
+		_update_setting_toggle_row(cb_btn, "RENK KÖRÜ MODU", cb_on)
 	)
-	_modal_box.add_child(cb_btn)
+	prefs_vb.add_child(cb_btn)
 
-	var restart_btn := ThemeManager.make_button("YENİDEN", 22, "stone", 16, "refresh")
-	restart_btn.custom_minimum_size = Vector2(0, 52)
+	prefs_drawer.add_child(prefs_vb)
+	_modal_box.add_child(prefs_drawer)
+
+	prefs_toggle_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		prefs_open[0] = not bool(prefs_open[0])
+		prefs_drawer.visible = bool(prefs_open[0])
+		prefs_toggle_btn.text = "SES & OYNANIŞ   ▴" if bool(prefs_open[0]) else "SES & OYNANIŞ   ▾"
+	)
+
+	# 3) YENİDEN BAŞLA
+	var restart_btn := ThemeManager.make_button("YENİDEN BAŞLA", 22, "stone", 16, "refresh")
+	restart_btn.custom_minimum_size = Vector2(0, 66)
 	restart_btn.pressed.connect(func() -> void:
 		AudioManager.play_pickup()
 		_start_configured_level(true)
 	)
 	_modal_box.add_child(restart_btn)
 
+	# 4) Alt satır: PAZAR + (MACERA ise HARİTA) + ANA MENÜ
+	var bottom_hb := HBoxContainer.new()
+	bottom_hb.add_theme_constant_override("separation", 12)
+
+	var shop_btn := ThemeManager.make_button("PAZAR", 20, "amber_solid", 14, "shop")
+	shop_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shop_btn.custom_minimum_size = Vector2(0, 64)
+	shop_btn.pressed.connect(func() -> void:
+		toggle_pause()
+		_open_shop_overlay()
+	)
+	bottom_hb.add_child(shop_btn)
+
 	if GameState.active_mode == GameState.PlayMode.CAMPAIGN:
-		var map_btn := ThemeManager.make_button("HARİTA", 19, "stone")
-		map_btn.custom_minimum_size = Vector2(0, 52)
+		var map_btn := ThemeManager.make_button("HARİTA", 20, "stone", 14, "map")
+		map_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		map_btn.custom_minimum_size = Vector2(0, 64)
 		map_btn.pressed.connect(func() -> void:
 			save_current_progress()
 			AudioManager.play_pickup()
 			get_tree().change_scene_to_file("res://scenes/CampaignMap.tscn")
 		)
-		_modal_box.add_child(map_btn)
+		bottom_hb.add_child(map_btn)
 
-	var menu_btn := ThemeManager.make_button("ANA MENÜ", 18, "stone")
-	menu_btn.custom_minimum_size = Vector2(0, 50)
+	var menu_btn := ThemeManager.make_button("MENÜ", 20, "stone", 14, "back")
+	menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_btn.custom_minimum_size = Vector2(0, 64)
 	menu_btn.pressed.connect(func() -> void:
 		save_current_progress()
 		AudioManager.play_pickup()
 		get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 	)
-	_modal_box.add_child(menu_btn)
+	bottom_hb.add_child(menu_btn)
+	_modal_box.add_child(bottom_hb)
+
+
+func _make_setting_toggle_row(label_txt: String, is_on: bool) -> Button:
+	var btn := ThemeManager.make_button("", 20, "emerald" if is_on else "stone", 14)
+	btn.custom_minimum_size = Vector2(0, 58)
+	_update_setting_toggle_row(btn, label_txt, is_on)
+	return btn
+
+
+func _update_setting_toggle_row(btn: Button, label_txt: String, is_on: bool) -> void:
+	btn.text = "%s   ·   %s" % [label_txt, "AÇIK" if is_on else "KAPALI"]
+	btn.modulate = Color(1.0, 1.0, 1.0, 1.0) if is_on else Color(0.78, 0.82, 0.80, 0.92)
 
 
 func _draw_modal_mosaic_board() -> void:
