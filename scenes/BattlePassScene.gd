@@ -1,5 +1,5 @@
 extends Control
-## Sezon (Battle Pass) ekranı: 100 kademeli, boyalı zümrüt taş duvar,
+## Sezon (Battle Pass) ekranı: 50 kademeli (her 5'te kilometre taşı), boyalı zümrüt taş duvar,
 ## sarmaşık-halat tırmanış yolu, yosunlu taş / koyu ahşap ödül tabletleri,
 ## zincirli kilitli Premium kartlar ve 60 FPS görünüm-kırpma (viewport culling).
 
@@ -20,6 +20,8 @@ var _tex_card_wood: Texture2D
 var _tex_padlock_chains: Texture2D
 var _tex_coin_stack: Texture2D
 var _tex_coin_bag: Texture2D
+var _tex_coin_chest: Texture2D
+var _claim_all_btn: Button
 
 var _bg_canvas: Control
 var _tier_lbl: Label
@@ -64,6 +66,7 @@ func _load_bp_textures() -> void:
 	_tex_padlock_chains = _safe_load_tex("res://assets/art/bp/bp_padlock_chains.png")
 	_tex_coin_stack = ThemeManager.get_art("coin_stack")
 	_tex_coin_bag = ThemeManager.get_art("coin_bag")
+	_tex_coin_chest = ThemeManager.get_art("coin_chest")
 
 
 func _safe_load_tex(path: String) -> Texture2D:
@@ -187,6 +190,18 @@ func _build_ui() -> void:
 	)
 	action_hb.add_child(_premium_btn)
 
+	_claim_all_btn = _make_rune_gold_button("HEPSİNİ AL", 18)
+	_claim_all_btn.icon = ThemeManager.get_icon("gift")
+	_claim_all_btn.custom_minimum_size = Vector2(170, 56)
+	_claim_all_btn.visible = false
+	_claim_all_btn.pressed.connect(func() -> void:
+		var n: int = BattlePass.claim_all()
+		if n > 0:
+			AudioManager.play_purchase()
+			_show_toast("%d ÖDÜL ALINDI!" % n, Color("#FDE68A"))
+	)
+	action_hb.add_child(_claim_all_btn)
+
 	var focus_btn := _make_moss_stone_button("KADEMEM", 18)
 	focus_btn.custom_minimum_size = Vector2(138, 56)
 	focus_btn.pressed.connect(func() -> void:
@@ -213,7 +228,7 @@ func _build_ui() -> void:
 	head.add_child(h2)
 	main_vbox.add_child(head)
 
-	# 4) 100 Kademeli Tırmanış Yolu
+	# 4) Kademeli Tırmanış Yolu
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -327,12 +342,12 @@ func _draw_stone_wall_backdrop() -> void:
 			_bg_canvas.draw_texture_rect(_tex_wall, Rect2(Vector2(0.0, y), Vector2(tw, th)), false)
 			y += th
 
-	# Parlayıp sönen camgöbeği vektör rünler (orta sarmaşık çevresinde)
-	for i in range(16):
+	# Parlayıp sönen camgöbeği vektör rünler (az ve soluk: yazıları bastırmasın)
+	for i in range(6):
 		var side: float = -1.0 if (i % 2 == 0) else 1.0
 		var rx: float = sz.x * 0.5 + side * (58.0 + fmod(float(i * 37), 95.0))
 		var ry: float = fmod(float(i * 127 + 220), maxf(220.0, sz.y - 260.0)) + 210.0
-		var glow: float = 0.28 + 0.42 * (0.5 + 0.5 * sin(_time_acc * 1.9 + float(i) * 1.15))
+		var glow: float = 0.12 + 0.22 * (0.5 + 0.5 * sin(_time_acc * 1.9 + float(i) * 1.15))
 		PieceLibrary.draw_rune_glyph(_bg_canvas, Vector2(rx, ry), 11.0, i, Color(0.24, 0.98, 0.86, glow))
 
 
@@ -387,6 +402,11 @@ func _refresh() -> void:
 		_premium_btn.icon = ThemeManager.get_icon("star")
 		_premium_btn.disabled = false
 
+	# Birden fazla ödül birikince "Hepsini al" görünür (premium butonu aktifse onun yerine)
+	var many: bool = BattlePass.get_claimable_count() >= 2
+	_claim_all_btn.visible = many
+	_premium_btn.visible = not (many and BattlePass.premium)
+
 	_rebuild_track_nodes()
 	_track_canvas.queue_redraw()
 
@@ -413,7 +433,7 @@ func _rebuild_track_nodes() -> void:
 	var total_h: float = TOP_PAD + float(BattlePass.TIER_COUNT) * ROW_H + BOTTOM_PAD
 	_track_canvas.custom_minimum_size = Vector2(660, total_h)
 
-	_summit_lbl = ThemeManager.make_title("★  SEZON ZİRVESİ · 100  ★", 24, "gold_light", true)
+	_summit_lbl = ThemeManager.make_title("★  SEZON ZİRVESİ · %d  ★" % BattlePass.TIER_COUNT, 24, "gold_light", true)
 	_summit_lbl.size = Vector2(440, 36)
 	_track_canvas.add_child(_summit_lbl)
 
@@ -507,12 +527,12 @@ func _create_reward_card(t: int, is_premium_track: bool) -> Button:
 	# İkon seçimi: Coin için altın yığını / kesesi, güçlendirici için tam renkli ikon
 	var icon_tex: Texture2D = null
 	var is_color_art: bool = true
-	if claimed:
-		icon_tex = ThemeManager.get_icon("check")
-		is_color_art = false
-	elif str(reward.get("type", "")) == "coins":
+	if str(reward.get("type", "")) == "coins":
 		var amt: int = int(reward.get("amount", 0))
-		icon_tex = _tex_coin_bag if (amt >= 85 or claimable) else _tex_coin_stack
+		if BattlePass.is_milestone(t) and _tex_coin_chest != null:
+			icon_tex = _tex_coin_chest
+		else:
+			icon_tex = _tex_coin_bag if (amt >= 85 or claimable) else _tex_coin_stack
 		if icon_tex == null:
 			icon_tex = ThemeManager.get_icon("coin")
 	else:
@@ -524,7 +544,9 @@ func _create_reward_card(t: int, is_premium_track: bool) -> Button:
 	btn.add_theme_constant_override("icon_max_width", 42 if is_color_art else 30)
 	btn.add_theme_constant_override("h_separation", 10)
 	var icon_col: Color
-	if is_color_art:
+	if claimed:
+		icon_col = Color(0.75, 1.0, 0.85, 0.75)
+	elif is_color_art:
 		icon_col = Color(1.0, 1.0, 1.0, 0.72 if (locked_premium and not reachable_locked_prem) else (0.90 if reachable_locked_prem else 1.0))
 	else:
 		icon_col = Color("#4ADE80") if claimed else Color("#D6D3C9")
@@ -533,13 +555,14 @@ func _create_reward_card(t: int, is_premium_track: bool) -> Button:
 
 	ThemeManager.attach_press_tween(btn)
 
-	# Üst katman: Alındı zümrüt rün halkası, Alınabilir altın+yeşil enerji, Kilitli/Açık olmayan yerlerde zincir + asma kilit
-	var is_chained: bool = locked_premium or (not reached)
+	# Üst katman: Alındı yeşil tik + halka, Alınabilir altın+yeşil enerji,
+	# Premium: geçilmiş ama premium olmadığı için kaçırılan kademede zincir (yazı açık kalır),
+	# ileriki premium kademede sadece köşede küçük kilit.
 	var overlay := Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.draw.connect(func() -> void:
-		_draw_card_art_overlay(overlay, t, is_premium_track, claimed, claimable, is_chained, reachable_locked_prem)
+		_draw_card_art_overlay(overlay, t, is_premium_track, claimed, claimable, locked_premium, reachable_locked_prem)
 	)
 	btn.add_child(overlay)
 	if claimable or claimed or reachable_locked_prem:
@@ -573,11 +596,20 @@ func _draw_card_art_overlay(ov: Control, t: int, is_premium: bool, claimed: bool
 		PieceLibrary.draw_rune_glyph(ov, Vector2(sz.x - 18.0, 28.0), 6.2, t, r_col)
 		PieceLibrary.draw_rune_glyph(ov, Vector2(sz.x - 18.0, sz.y - 26.0), 6.2, t + 3, r_col)
 
+	if BattlePass.is_milestone(t) and not claimable:
+		# Kilometre taşı: altın çerçeve
+		ov.draw_rect(Rect2(Vector2(4, 4), sz - Vector2(8, 8)), Color(0.99, 0.80, 0.30, 0.55), false, 2.5)
+
 	if claimed:
-		var c: Vector2 = sz * 0.5
+		# Ödül ikonunun çevresinde yeşil rün halkası + sol üstte tik rozeti
+		var c := Vector2(37.0, sz.y * 0.5)
 		var p: float = 0.5 + 0.5 * sin(_time_acc * 2.8 + float(t))
-		ov.draw_arc(c, 32.0, 0.0, TAU, 36, Color(0.18, 0.92, 0.62, 0.25 + 0.18 * p), 5.0, true)
-		ov.draw_arc(c, 32.0, 0.0, TAU, 36, Color(0.42, 0.98, 0.76, 0.58), 2.0, true)
+		ov.draw_arc(c, 27.0, 0.0, TAU, 36, Color(0.18, 0.92, 0.62, 0.25 + 0.18 * p), 5.0, true)
+		ov.draw_arc(c, 27.0, 0.0, TAU, 36, Color(0.42, 0.98, 0.76, 0.75), 2.0, true)
+		var badge := Vector2(14.0, 16.0)
+		ov.draw_circle(badge, 11.0, Color("#065F46"))
+		ov.draw_arc(badge, 11.0, 0.0, TAU, 24, Color("#34D399"), 2.0, true)
+		ov.draw_polyline(PackedVector2Array([badge + Vector2(-5, 0), badge + Vector2(-1.5, 4), badge + Vector2(5, -4)]), Color("#ECFDF5"), 2.6, true)
 
 	if claimable:
 		# Altın + büyü yeşili çift rünik enerji çerçevesi + uçuşan kıvılcımlar
@@ -592,25 +624,21 @@ func _draw_card_art_overlay(ov: Control, t: int, is_premium: bool, claimed: bool
 			var sp_col: Color = Color(0.40, 1.0, 0.72, alpha) if (s % 2 == 0) else Color(1.0, 0.95, 0.60, alpha)
 			ov.draw_circle(Vector2(sx, sy), 3.2, sp_col)
 
-	if locked_premium:
-		# Premium açılınca hemen alınabilecek kademe: sıcak sarı/turuncu dış parıltı
+	if locked_premium and is_premium:
 		if reachable_locked_prem:
+			# Kaçırılan kademe: kenarlardan sarkan zincirler (yazıyı kapatmaz) + sıcak parıltı
 			var wp: float = 0.5 + 0.5 * sin(_time_acc * 3.4 + float(t))
 			ov.draw_rect(Rect2(Vector2(3, 3), sz - Vector2(6, 6)), Color(0.98, 0.62, 0.14, 0.32 + 0.28 * wp), false, 3.5)
-
-		var p_tl := Vector2(10.0, 10.0)
-		var p_tr := Vector2(sz.x - 10.0, 10.0)
-		var p_bl := Vector2(10.0, sz.y - 10.0)
-		var p_br := Vector2(sz.x - 10.0, sz.y - 10.0)
-		_draw_chain_line(ov, p_tl, p_br)
-		_draw_chain_line(ov, p_bl, p_tr)
-		if _tex_padlock_chains != null:
-			var lock_sz := Vector2(72.0, 68.0) if is_premium else Vector2(56.0, 52.0)
-			ov.draw_texture_rect(_tex_padlock_chains, Rect2(sz * 0.5 - lock_sz * 0.5, lock_sz), false, Color(1, 1, 1, 0.96 if is_premium else 0.85))
-		else:
-			var lock_ic := ThemeManager.get_icon("lock")
-			if lock_ic != null:
-				ov.draw_texture_rect(lock_ic, Rect2(Vector2(sz.x - 32.0, 10.0), Vector2(20, 20)), false, Color("#D6B588"))
+			_draw_chain_line(ov, Vector2(8.0, 9.0), Vector2(sz.x - 8.0, 9.0))
+			_draw_chain_line(ov, Vector2(8.0, sz.y - 9.0), Vector2(sz.x - 8.0, sz.y - 9.0))
+			if _tex_padlock_chains != null:
+				var lock_sz := Vector2(40.0, 38.0)
+				ov.draw_texture_rect(_tex_padlock_chains, Rect2(Vector2(sz.x - lock_sz.x - 4.0, -6.0), lock_sz), false)
+				return
+		# İleriki premium kademe (ya da doku yoksa): sağ üst köşede tek küçük kilit
+		var lock_ic := ThemeManager.get_icon("lock")
+		if lock_ic != null:
+			ov.draw_texture_rect(lock_ic, Rect2(Vector2(sz.x - 30.0, 9.0), Vector2(18, 18)), false, Color("#D6B588"))
 
 
 func _draw_chain_line(ov: Control, a: Vector2, b: Vector2) -> void:
@@ -624,7 +652,7 @@ func _draw_chain_line(ov: Control, a: Vector2, b: Vector2) -> void:
 		ov.draw_line(p0, p1, col, 4.8 if (i % 2 == 0) else 3.2, true)
 
 
-# --- ORTA YOL: 100 KADEMELİ VE GÖRÜNÜM-KIRPMALI SARMAŞIK HALAT (60 FPS) ---
+# --- ORTA YOL: KADEMELİ VE GÖRÜNÜM-KIRPMALI SARMAŞIK HALAT (60 FPS) ---
 
 func _draw_rope_track() -> void:
 	var w: float = maxf(660.0, _track_canvas.size.x)

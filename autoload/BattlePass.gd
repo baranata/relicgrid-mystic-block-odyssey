@@ -1,6 +1,6 @@
 extends Node
-## Sezonluk Battle Pass: 28 günlük sezonlar, 30 kademe, Ücretsiz + Premium ödül yolu.
-## Oyun bitince XP kazanılır; kademe ödülleri Sezon ekranından elle toplanır.
+## Sezonluk Battle Pass: 28 günlük sezonlar, 50 kademe, Ücretsiz + Premium ödül yolu.
+## Her 5 kademede bir büyük ödül (kilometre taşı). Kademe ödülleri Sezon ekranından toplanır.
 ## Kayıt: user://battle_pass.json (sezon değişince ilerleme sıfırlanır).
 
 signal pass_updated
@@ -8,29 +8,34 @@ signal pass_updated
 const SAVE_PATH: String = "user://battle_pass.json"
 const SEASON_LENGTH_DAYS: int = 28
 const SEASON_EPOCH_DAY: int = 20780 # 2026-11-23 -> Sezon 1 başlangıcı
-const TIER_COUNT: int = 100
+const TIER_COUNT: int = 50
 const XP_PER_TIER: int = 300
+const MILESTONE_EVERY: int = 5
 
-## Ödül tipleri: "coins" (amount), "booster" (id, amount), "theme" (id)
-const FREE_REWARDS: Dictionary = {
+## Kilometre taşı ödülleri (her 5 kademede bir). Tipler: "coins" (amount), "booster" (id, amount), "theme" (id)
+const FREE_MILESTONES: Dictionary = {
 	5: {"type": "booster", "id": "hammer", "amount": 1},
 	10: {"type": "booster", "id": "refresh", "amount": 1},
 	15: {"type": "booster", "id": "rotate", "amount": 1},
 	20: {"type": "booster", "id": "bomb", "amount": 1},
-	25: {"type": "booster", "id": "hammer", "amount": 2},
-	30: {"type": "coins", "amount": 500}
+	25: {"type": "coins", "amount": 400},
+	30: {"type": "booster", "id": "hammer", "amount": 2},
+	35: {"type": "booster", "id": "refresh", "amount": 2},
+	40: {"type": "booster", "id": "bomb", "amount": 2},
+	45: {"type": "booster", "id": "rotate", "amount": 2},
+	50: {"type": "coins", "amount": 1000}
 }
-const PREMIUM_REWARDS: Dictionary = {
-	3: {"type": "booster", "id": "bomb", "amount": 1},
-	6: {"type": "booster", "id": "hammer", "amount": 2},
-	9: {"type": "booster", "id": "rotate", "amount": 2},
-	12: {"type": "booster", "id": "refresh", "amount": 2},
+const PREMIUM_MILESTONES: Dictionary = {
+	5: {"type": "booster", "id": "bomb", "amount": 2},
+	10: {"type": "booster", "id": "hammer", "amount": 3},
 	15: {"type": "theme", "id": "obsidian_gold"},
-	18: {"type": "booster", "id": "bomb", "amount": 2},
-	21: {"type": "booster", "id": "hammer", "amount": 3},
-	24: {"type": "booster", "id": "rotate", "amount": 3},
-	27: {"type": "booster", "id": "bomb", "amount": 3},
-	30: {"type": "theme", "id": "glacier_rune"}
+	20: {"type": "booster", "id": "rotate", "amount": 3},
+	25: {"type": "coins", "amount": 1000},
+	30: {"type": "booster", "id": "bomb", "amount": 3},
+	35: {"type": "booster", "id": "refresh", "amount": 3},
+	40: {"type": "booster", "id": "hammer", "amount": 4},
+	45: {"type": "coins", "amount": 1500},
+	50: {"type": "theme", "id": "glacier_rune"}
 }
 
 var season_id: int = -1
@@ -119,37 +124,23 @@ func add_bonus_xp(amount: int) -> void:
 
 # --- ÖDÜLLER ---
 
-## Ücretsiz ve Premium yollarda 1..100 arası kademe ödüllerini döndürür.
+func is_milestone(tier: int) -> bool:
+	return tier % MILESTONE_EVERY == 0
+
+
+## Ücretsiz ve Premium yollarda 1..TIER_COUNT arası kademe ödüllerini döndürür.
 func get_reward(tier: int, is_premium_track: bool) -> Dictionary:
 	if is_premium_track:
-		if PREMIUM_REWARDS.has(tier):
-			return PREMIUM_REWARDS[tier]
-		if tier == 100:
-			return {"type": "coins", "amount": 3000}
-		if tier == 75:
-			return {"type": "coins", "amount": 1500}
-		if tier == 50:
-			return {"type": "coins", "amount": 1000}
-		if tier > 30 and tier % 3 == 0:
+		if PREMIUM_MILESTONES.has(tier):
+			return PREMIUM_MILESTONES[tier]
+		if tier % 3 == 0:
 			var cycle_p: Array = ["bomb", "hammer", "rotate", "refresh"]
 			var bid_p: String = str(cycle_p[(tier / 3) % cycle_p.size()])
-			var amt_p: int = 2 if tier < 60 else (3 if tier < 90 else 4)
-			return {"type": "booster", "id": bid_p, "amount": amt_p}
+			return {"type": "booster", "id": bid_p, "amount": 1 if tier < 25 else 2}
 		return {"type": "coins", "amount": 60 + tier * 5}
 
-	if FREE_REWARDS.has(tier):
-		return FREE_REWARDS[tier]
-	if tier == 100:
-		return {"type": "coins", "amount": 1500}
-	if tier == 75:
-		return {"type": "coins", "amount": 750}
-	if tier == 50:
-		return {"type": "coins", "amount": 500}
-	if tier > 30 and tier % 5 == 0:
-		var cycle_f: Array = ["hammer", "refresh", "rotate", "bomb"]
-		var bid_f: String = str(cycle_f[(tier / 5) % cycle_f.size()])
-		var amt_f: int = 1 if tier < 55 else (2 if tier < 85 else 3)
-		return {"type": "booster", "id": bid_f, "amount": amt_f}
+	if FREE_MILESTONES.has(tier):
+		return FREE_MILESTONES[tier]
 	return {"type": "coins", "amount": 30 + tier * 3}
 
 
@@ -177,6 +168,22 @@ func claim(tier: int, is_premium_track: bool) -> bool:
 	_save()
 	pass_updated.emit()
 	return true
+
+
+## Alınabilir tüm ödülleri tek seferde toplar. Döndürdüğü değer: toplanan ödül sayısı.
+func claim_all() -> int:
+	_sync_season()
+	var n: int = 0
+	for t in range(1, get_tier() + 1):
+		for prem in [false, true]:
+			if can_claim(t, prem):
+				_grant(get_reward(t, prem))
+				(claimed_premium if prem else claimed_free).append(t)
+				n += 1
+	if n > 0:
+		_save()
+		pass_updated.emit()
+	return n
 
 
 func get_claimable_count() -> int:
