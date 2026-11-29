@@ -70,10 +70,10 @@ func _build_ui() -> void:
 	stats_grid.columns = 2
 	stats_grid.add_theme_constant_override("h_separation", 12)
 	stats_grid.add_theme_constant_override("v_separation", 10)
-	stats_grid.add_child(_make_stat_tile("TOPLAM OYUN", str(GameState.stat_games_played), Color("#6EE7B7")))
-	stats_grid.add_child(_make_stat_tile("TEMİZLENEN SATIR", str(GameState.stat_lines_cleared), Color("#FDE047")))
-	stats_grid.add_child(_make_stat_tile("EN YÜKSEK KOMBO", "x%d" % GameState.stat_max_combo, Color("#F59E0B")))
-	stats_grid.add_child(_make_stat_tile("TOPLAM SKOR", str(GameState.stat_total_score), Color("#93C5FD")))
+	stats_grid.add_child(_make_stat_tile("TOPLAM OYUN", str(GameState.stat_games_played), ThemeManager.pick(Color("#6EE7B7"), Color("#2F9E74"))))
+	stats_grid.add_child(_make_stat_tile("TEMİZLENEN SATIR", str(GameState.stat_lines_cleared), ThemeManager.pick(Color("#FDE047"), Color("#B5651D"))))
+	stats_grid.add_child(_make_stat_tile("EN YÜKSEK KOMBO", "x%d" % GameState.stat_max_combo, ThemeManager.pick(Color("#F59E0B"), Color("#C26A0A"))))
+	stats_grid.add_child(_make_stat_tile("TOPLAM SKOR", str(GameState.stat_total_score), ThemeManager.pick(Color("#93C5FD"), Color("#2F6FCF"))))
 	vb.add_child(stats_grid)
 
 	# Başarımlar Başlığı
@@ -115,7 +115,7 @@ func _make_ach_row(ach: Dictionary) -> PanelContainer:
 	var ready: bool = GameState.can_claim_achievement(ach)
 
 	var td: Dictionary = ThemeManager.get_theme_data()
-	var bg_col: Color = Color("#2D220B") if ready else (Color("#12261C") if claimed else td["card_dark"])
+	var bg_col: Color = ThemeManager.variant_bg("amber_solid", Color("#2D220B")) if ready else (ThemeManager.variant_bg("emerald", Color("#12261C")) if claimed else td["card_dark"])
 	var border_col: Color = Color("#F59E0B") if ready else (Color("#34D399") if claimed else td["border_stone"])
 
 	var card := PanelContainer.new()
@@ -146,7 +146,7 @@ func _make_ach_row(ach: Dictionary) -> PanelContainer:
 	bar.custom_minimum_size = Vector2(0, 10)
 	bar.mouse_filter = Control.MOUSE_FILTER_PASS
 	var bg_sb := StyleBoxFlat.new()
-	bg_sb.bg_color = Color(0.06, 0.12, 0.09, 0.9)
+	bg_sb.bg_color = ThemeManager.pick(Color(0.06, 0.12, 0.09, 0.9), ThemeManager.get_color("border_stone"))
 	bg_sb.set_corner_radius_all(5)
 	var fill_sb := StyleBoxFlat.new()
 	fill_sb.bg_color = Color("#F59E0B") if ready else Color("#34D399")

@@ -89,7 +89,7 @@ func _rebuild_shop() -> void:
 	var no_ads_card := PanelContainer.new()
 	no_ads_card.add_theme_stylebox_override(
 		"panel",
-		ThemeManager.make_card_style(Color("#2D1F08"), Color("#F59E0B"), 18, 18, 16)
+		ThemeManager.make_card_style(ThemeManager.variant_bg("amber_solid", Color("#2D1F08")), Color("#F59E0B"), 18, 18, 16)
 	)
 	var na_hb := HBoxContainer.new()
 	na_hb.add_theme_constant_override("separation", 14)

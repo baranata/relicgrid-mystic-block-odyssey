@@ -102,7 +102,7 @@ func _make_day_card(day_idx: int, cur_idx: int) -> PanelContainer:
 
 	var td: Dictionary = ThemeManager.get_theme_data()
 	var border_col: Color = Color("#FDE047") if is_today else (Color("#34D399") if is_past else td["border_stone"])
-	var bg_col: Color = Color("#34260C") if is_today else (Color("#132A20") if is_past else td["card_dark"])
+	var bg_col: Color = ThemeManager.variant_bg("amber_solid", Color("#34260C")) if is_today else (ThemeManager.variant_bg("emerald", Color("#132A20")) if is_past else td["card_dark"])
 
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -137,7 +137,7 @@ func _make_day7_card(cur_idx: int) -> PanelContainer:
 	var is_today: bool = (6 == cur_idx and not _claimed_today)
 
 	var border_col: Color = Color("#FDE047") if is_today else (Color("#34D399") if is_past else Color("#B47A24"))
-	var bg_col: Color = Color("#3A290D") if is_today else Color("#241B0B")
+	var bg_col: Color = ThemeManager.variant_bg("amber_solid", Color("#3A290D")) if is_today else ThemeManager.variant_bg("amber_solid", Color("#241B0B"))
 
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", ThemeManager.make_card_style(bg_col, border_col, 18, 18, 14))

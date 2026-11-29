@@ -24,6 +24,8 @@ var _tex_coin_chest: Texture2D
 var _claim_all_btn: Button
 
 var _bg_canvas: Control
+## Pastel temalarda taş/ahşap dokular yerine temanın düz renkleri kullanılır.
+var _flat: bool = false
 var _tier_lbl: Label
 var _xp_lbl: Label
 var _xp_bar_canvas: Control
@@ -58,7 +60,26 @@ func _ready() -> void:
 	_scroll_to_current_tier.call_deferred(true)
 
 
+## Pastel temadaysa temanın rengi, değilse sezon ekranının kendi (taş) rengi.
+func _tc(dark: Color, key: String) -> Color:
+	return ThemeManager.get_color(key) if _flat else dark
+
+
+func _tv(dark: Color, variant: String, idx: int) -> Color:
+	if not _flat:
+		return dark
+	var v: Dictionary = ThemeManager.get_theme_data().get("variants", {})
+	return v[variant][idx] if v.has(variant) else dark
+
+
 func _load_bp_textures() -> void:
+	_flat = ThemeManager.get_active_theme_id().begins_with("pastel")
+	if _flat:
+		_tex_coin_stack = ThemeManager.get_art("coin_stack")
+		_tex_coin_bag = ThemeManager.get_art("coin_bag")
+		_tex_coin_chest = ThemeManager.get_art("coin_chest")
+		_tex_padlock_chains = _safe_load_tex("res://assets/art/bp/bp_padlock_chains.png")
+		return
 	_tex_wall = _safe_load_tex("res://assets/art/bp/bp_wall_tile.png")
 	_tex_card_stone = _safe_load_tex("res://assets/art/bp/bp_card_stone.png")
 	_tex_card_stone_gold = _safe_load_tex("res://assets/art/bp/bp_card_stone_gold.png")
@@ -119,13 +140,13 @@ func _build_ui() -> void:
 	top_bar.add_child(back_btn)
 
 	var title_lbl := ThemeManager.make_title("SEZON %d" % (BattlePass.season_id % 1000 + 1), 38, "gold_light", true)
-	title_lbl.add_theme_color_override("font_outline_color", Color("#08140F"))
+	title_lbl.add_theme_color_override("font_outline_color", _tc(Color("#08140F"), "bg_deep"))
 	title_lbl.add_theme_constant_override("outline_size", 5)
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.add_child(title_lbl)
 
 	var timer_pill := PanelContainer.new()
-	timer_pill.add_theme_stylebox_override("panel", _make_stone_slab_style(Color("#1A2D25"), Color("#3D584B"), 16, 14, 8))
+	timer_pill.add_theme_stylebox_override("panel", _make_stone_slab_style(_tc(Color("#1A2D25"), "card_bg"), _tc(Color("#3D584B"), "border_stone"), 16, 14, 8))
 	var tp_hb := HBoxContainer.new()
 	tp_hb.add_theme_constant_override("separation", 6)
 	tp_hb.add_child(ThemeManager.make_icon("clock", 20, "gold_light"))
@@ -136,7 +157,7 @@ func _build_ui() -> void:
 
 	# 2) Yosunlu Taş İlerleme Kartı
 	var prog_card := PanelContainer.new()
-	prog_card.add_theme_stylebox_override("panel", _make_stone_slab_style(Color("#1A2B23"), Color("#7B6037"), 18, 18, 14))
+	prog_card.add_theme_stylebox_override("panel", _make_stone_slab_style(_tc(Color("#1A2B23"), "card_bg"), _tc(Color("#7B6037"), "border_gold"), 18, 18, 14))
 	var prog_vb := VBoxContainer.new()
 	prog_vb.add_theme_constant_override("separation", 10)
 
@@ -241,7 +262,7 @@ func _build_ui() -> void:
 	_toast_lbl.offset_right = 260
 	_toast_lbl.offset_top = 128
 	_toast_lbl.offset_bottom = 172
-	_toast_lbl.add_theme_color_override("font_outline_color", Color("#06100C"))
+	_toast_lbl.add_theme_color_override("font_outline_color", _tc(Color("#06100C"), "bg_deep"))
 	_toast_lbl.add_theme_constant_override("outline_size", 6)
 	_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_lbl.z_index = 30
@@ -287,12 +308,12 @@ func _make_tex_card_style(tex: Texture2D, tint: Color = Color.WHITE) -> StyleBox
 
 func _make_moss_stone_button(txt: String, font_sz: int, icon_name: String = "") -> Button:
 	var b := ThemeManager.make_button(txt, font_sz, "stone", 16, icon_name)
-	var normal_sb := _make_stone_slab_style(Color("#24392F"), Color("#4B6858"), 16, 12, 8)
+	var normal_sb := _make_stone_slab_style(_tc(Color("#24392F"), "card_bg"), _tc(Color("#4B6858"), "border_stone"), 16, 12, 8)
 	var hover_sb: StyleBoxFlat = normal_sb.duplicate()
-	hover_sb.bg_color = Color("#2D473B")
+	hover_sb.bg_color = _tc(Color("#2D473B"), "card_dark")
 	hover_sb.border_color = Color("#F59E0B")
 	var pressed_sb: StyleBoxFlat = normal_sb.duplicate()
-	pressed_sb.bg_color = Color("#1B2D25")
+	pressed_sb.bg_color = _tc(Color("#1B2D25"), "card_dark")
 	pressed_sb.border_width_bottom = 3
 	b.add_theme_stylebox_override("normal", normal_sb)
 	b.add_theme_stylebox_override("hover", hover_sb)
@@ -302,19 +323,19 @@ func _make_moss_stone_button(txt: String, font_sz: int, icon_name: String = "") 
 
 func _make_rune_gold_button(txt: String, font_sz: int) -> Button:
 	var b := ThemeManager.make_button(txt, font_sz, "amber_solid", 14, "star")
-	var normal_sb := _make_stone_slab_style(Color("#5C3A16"), Color("#D69E45"), 14, 16, 8)
+	var normal_sb := _make_stone_slab_style(_tv(Color("#5C3A16"), "amber_solid", 0), _tv(Color("#D69E45"), "amber_solid", 1), 14, 16, 8)
 	normal_sb.shadow_color = Color(0.96, 0.62, 0.04, 0.25)
 	normal_sb.shadow_size = 8
 	var hover_sb: StyleBoxFlat = normal_sb.duplicate()
-	hover_sb.bg_color = Color("#73491B")
+	hover_sb.bg_color = _tv(Color("#73491B"), "amber_solid", 0).darkened(0.04)
 	hover_sb.border_color = Color("#FDE68A")
 	var pressed_sb: StyleBoxFlat = normal_sb.duplicate()
-	pressed_sb.bg_color = Color("#4A2E10")
+	pressed_sb.bg_color = _tv(Color("#4A2E10"), "amber_solid", 0).darkened(0.08)
 	pressed_sb.border_width_bottom = 3
 	b.add_theme_stylebox_override("normal", normal_sb)
 	b.add_theme_stylebox_override("hover", hover_sb)
 	b.add_theme_stylebox_override("pressed", pressed_sb)
-	b.add_theme_color_override("font_color", Color("#FEF08A"))
+	b.add_theme_color_override("font_color", _tv(Color("#FEF08A"), "amber_solid", 2))
 	return b
 
 
@@ -322,7 +343,7 @@ func _make_rune_gold_button(txt: String, font_sz: int) -> Button:
 
 func _draw_stone_wall_backdrop() -> void:
 	var sz: Vector2 = _bg_canvas.size
-	_bg_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color("#081611"), true)
+	_bg_canvas.draw_rect(Rect2(Vector2.ZERO, sz), _tc(Color("#081611"), "bg_deep"), true)
 
 	if _tex_wall != null:
 		var tw: float = sz.x
@@ -332,14 +353,15 @@ func _draw_stone_wall_backdrop() -> void:
 			_bg_canvas.draw_texture_rect(_tex_wall, Rect2(Vector2(0.0, y), Vector2(tw, th)), false)
 			y += th
 
-	_bg_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.01, 0.04, 0.03, 0.45), true)
+	if not _flat:
+		_bg_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.01, 0.04, 0.03, 0.45), true)
 
 func _draw_glowing_xp_bar() -> void:
 	var sz: Vector2 = _xp_bar_canvas.size
 	var r_bg := Rect2(Vector2.ZERO, sz)
 	# Boş kısım: koyu orman yeşili oyma taş yuva
-	_xp_bar_canvas.draw_rect(r_bg, Color("#071C13"), true)
-	_xp_bar_canvas.draw_rect(r_bg, Color("#3F6350"), false, 2.2)
+	_xp_bar_canvas.draw_rect(r_bg, _tc(Color("#071C13"), "card_dark"), true)
+	_xp_bar_canvas.draw_rect(r_bg, _tc(Color("#3F6350"), "border_stone"), false, 2.2)
 
 	var ratio: float = 1.0 if BattlePass.get_tier() >= BattlePass.TIER_COUNT else clampf(float(BattlePass.get_xp_into_tier()) / float(BattlePass.XP_PER_TIER), 0.0, 1.0)
 	var fill_w: float = maxf(8.0, (sz.x - 4.0) * ratio)
@@ -464,7 +486,7 @@ func _create_reward_card(t: int, is_premium_track: bool) -> Button:
 	btn.clip_text = true
 	btn.add_theme_font_size_override("font_size", 22)
 	btn.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.04, 0.85))
-	btn.add_theme_constant_override("outline_size", 4)
+	btn.add_theme_constant_override("outline_size", 0 if _flat else 4)
 
 	# Boyalı taş / ahşap doku stili
 	var base_tex: Texture2D
@@ -490,13 +512,15 @@ func _create_reward_card(t: int, is_premium_track: bool) -> Button:
 		btn.add_theme_stylebox_override("hover", hover_sb)
 		btn.add_theme_stylebox_override("pressed", pressed_sb)
 	else:
-		var fallback := _make_stone_slab_style(Color("#291A12") if is_premium_track else Color("#23362C"), Color("#FDE047") if claimable else Color("#466153"), 14, 14, 10)
+		var fallback := _make_stone_slab_style(_tv(Color("#291A12"), "amber_solid", 0) if is_premium_track else _tc(Color("#23362C"), "card_bg"), _tc(Color("#FDE047"), "border_gold") if claimable else _tc(Color("#466153"), "border_stone"), 14, 14, 10)
 		btn.add_theme_stylebox_override("normal", fallback)
 
 	var txt_col: Color = Color("#FEF9C3") if claimable else (Color("#D1FAE5") if claimed else (Color("#F3DEC2") if reachable_locked_prem else (Color("#B9A692") if is_premium_track else Color("#D4D8D0"))))
+	if _flat:
+		txt_col = ThemeManager.get_color("text_dim") if claimed else ThemeManager.get_color("text_main")
 	btn.add_theme_color_override("font_color", txt_col)
-	btn.add_theme_color_override("font_hover_color", Color("#FEF08A"))
-	btn.add_theme_color_override("font_pressed_color", Color("#FEF08A"))
+	btn.add_theme_color_override("font_hover_color", _tc(Color("#FEF08A"), "gold_light"))
+	btn.add_theme_color_override("font_pressed_color", _tc(Color("#FEF08A"), "gold_light"))
 
 	# İkon seçimi: Coin için altın yığını / kesesi, güçlendirici için tam renkli ikon
 	var icon_tex: Texture2D = null
@@ -523,7 +547,7 @@ func _create_reward_card(t: int, is_premium_track: bool) -> Button:
 	elif is_color_art:
 		icon_col = Color(1.0, 1.0, 1.0, 0.72 if (locked_premium and not reachable_locked_prem) else (0.90 if reachable_locked_prem else 1.0))
 	else:
-		icon_col = Color("#4ADE80") if claimed else Color("#D6D3C9")
+		icon_col = Color("#4ADE80") if claimed else _tc(Color("#D6D3C9"), "text_dim")
 	for st in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 		btn.add_theme_color_override(st, icon_col)
 
@@ -596,7 +620,7 @@ func _draw_card_art_overlay(ov: Control, t: int, is_premium: bool, claimed: bool
 		# İleriki premium kademe (ya da doku yoksa): sağ üst köşede tek küçük kilit
 		var lock_ic := ThemeManager.get_icon("lock")
 		if lock_ic != null:
-			ov.draw_texture_rect(lock_ic, Rect2(Vector2(sz.x - 30.0, 9.0), Vector2(18, 18)), false, Color("#D6B588"))
+			ov.draw_texture_rect(lock_ic, Rect2(Vector2(sz.x - 30.0, 9.0), Vector2(18, 18)), false, _tc(Color("#D6B588"), "text_dim"))
 
 
 func _draw_round_frame(ov: Control, r: Rect2, col: Color, width: int) -> void:
@@ -676,7 +700,7 @@ func _draw_rope_track() -> void:
 			strand_a.append(p + Vector2(wave, 0.0))
 			strand_b.append(p - Vector2(wave * 0.85, 0.0))
 
-		_track_canvas.draw_polyline(rope_pts, Color(0.02, 0.05, 0.03, 0.88), 22.0, true)
+		_track_canvas.draw_polyline(rope_pts, Color(0.02, 0.05, 0.03, 0.12 if _flat else 0.88), 22.0, true)
 		_track_canvas.draw_polyline(strand_a, Color("#3B2818"), 11.0, true)
 		_track_canvas.draw_polyline(strand_a, Color("#5E4127"), 5.5, true)
 		_track_canvas.draw_polyline(strand_b, Color("#2F2014"), 9.5, true)
@@ -732,8 +756,8 @@ func _draw_rope_track() -> void:
 		var right_anchor := Vector2(w - card_w - 6.0, knot.y)
 		var free_claim: bool = BattlePass.can_claim(t, false)
 		var prem_claim: bool = BattlePass.can_claim(t, true)
-		var free_col: Color = Color("#FDE047") if free_claim else (Color("#34D399") if BattlePass.is_claimed(t, false) else Color("#3D5347"))
-		var prem_col: Color = Color("#FDE047") if prem_claim else (Color("#34D399") if BattlePass.is_claimed(t, true) else Color("#523B29"))
+		var free_col: Color = Color("#FDE047") if free_claim else (Color("#34D399") if BattlePass.is_claimed(t, false) else _tc(Color("#3D5347"), "border_stone"))
+		var prem_col: Color = Color("#FDE047") if prem_claim else (Color("#34D399") if BattlePass.is_claimed(t, true) else _tc(Color("#523B29"), "border_stone"))
 
 		_draw_tether(knot, left_anchor, free_col, free_claim)
 		_draw_tether(knot, right_anchor, prem_col, prem_claim)
@@ -759,8 +783,8 @@ func _draw_rope_track() -> void:
 			# Bir sonraki kademe (hedefe yakınlık): hafif sarımsı rünik aydınlatma
 			_track_canvas.draw_arc(knot, rad + 4.5, 0.0, TAU, 32, Color(0.95, 0.82, 0.36, 0.28 + 0.14 * pulse_global), 2.4, true)
 
-		var fill_c: Color = Color("#5A4218") if is_active else (Color("#273A26") if is_completed else (Color("#28352A") if is_next else Color("#1D2A24")))
-		var rim_c: Color = Color("#FDE047") if (is_active or is_completed) else (Color("#C8A951") if is_next else Color("#3E5248"))
+		var fill_c: Color = _tv(Color("#5A4218"), "amber_solid", 0) if is_active else (_tc(Color("#273A26"), "card_bg") if is_completed else (_tc(Color("#28352A"), "card_bg") if is_next else _tc(Color("#1D2A24"), "card_dark")))
+		var rim_c: Color = _tc(Color("#FDE047"), "border_gold") if (is_active or is_completed) else (_tc(Color("#C8A951"), "border_gold") if is_next else _tc(Color("#3E5248"), "border_stone"))
 
 		_track_canvas.draw_circle(knot + Vector2(0, 3), rad + 2.0, Color(0, 0, 0, 0.58))
 		_track_canvas.draw_circle(knot, rad, fill_c)
@@ -768,7 +792,7 @@ func _draw_rope_track() -> void:
 
 		if font != null:
 			var fsz: int = 19 if t >= 100 else (23 if is_milestone else 21)
-			var txt_col: Color = Color("#FEF9C3") if (is_active or is_completed) else (Color("#E8D9A8") if is_next else Color("#80948A"))
+			var txt_col: Color = _tc(Color("#FEF9C3"), "text_main") if (is_active or is_completed) else (_tc(Color("#E8D9A8"), "text_main") if is_next else _tc(Color("#80948A"), "text_dim"))
 			_track_canvas.draw_string(
 				font,
 				Vector2(knot.x - rad, knot.y + float(fsz) * 0.36),
@@ -809,7 +833,7 @@ func _shake_control(ctrl: Control) -> void:
 
 func _spawn_claim_pop(msg: String, global_pos: Vector2) -> void:
 	var pop := ThemeManager.make_title(msg, 28, "gold_light", true)
-	pop.add_theme_color_override("font_outline_color", Color("#06100C"))
+	pop.add_theme_color_override("font_outline_color", _tc(Color("#06100C"), "bg_deep"))
 	pop.add_theme_constant_override("outline_size", 6)
 	pop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pop.z_index = 40

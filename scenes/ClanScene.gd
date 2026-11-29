@@ -279,7 +279,7 @@ func _make_joinable_clan_card(cl: Dictionary) -> PanelContainer:
 func _make_member_row(entry: Dictionary) -> PanelContainer:
 	var is_me: bool = bool(entry["is_player"])
 	var td: Dictionary = ThemeManager.get_theme_data()
-	var bg_col: Color = Color("#2D210B") if is_me else td["card_bg"]
+	var bg_col: Color = ThemeManager.variant_bg("amber_solid", Color("#2D210B")) if is_me else td["card_bg"]
 	var border_col: Color = td["border_gold"] if is_me else td["border_stone"]
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", ThemeManager.make_card_style(bg_col, border_col, 12, 14, 10))
@@ -302,7 +302,7 @@ func _make_member_row(entry: Dictionary) -> PanelContainer:
 func _make_clan_rank_row(cl: Dictionary) -> PanelContainer:
 	var is_mine: bool = bool(cl["is_mine"])
 	var td: Dictionary = ThemeManager.get_theme_data()
-	var bg_col: Color = Color("#2D210B") if is_mine else td["card_bg"]
+	var bg_col: Color = ThemeManager.variant_bg("amber_solid", Color("#2D210B")) if is_mine else td["card_bg"]
 	var border_col: Color = td["border_gold"] if is_mine else td["border_stone"]
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", ThemeManager.make_card_style(bg_col, border_col, 12, 14, 10))

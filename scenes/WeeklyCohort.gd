@@ -227,7 +227,7 @@ func _create_row(entry: Dictionary, tier_accent: Color) -> PanelContainer:
 	var rnk: int = int(entry["rank"])
 	var td: Dictionary = ThemeManager.get_theme_data()
 
-	var bg_col: Color = Color("#2D210B") if is_me else td["card_bg"]
+	var bg_col: Color = ThemeManager.variant_bg("amber_solid", Color("#2D210B")) if is_me else td["card_bg"]
 	var border_col: Color = td["border_gold"] if is_me else (Color("#236349") if rnk <= 5 else td["border_stone"])
 
 	var panel := PanelContainer.new()

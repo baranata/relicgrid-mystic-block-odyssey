@@ -737,6 +737,17 @@ func toggle_dark_mode() -> bool:
 	return dark_mode
 
 
+## Pastel temalardaki buton/kart zemin rengi (variant: emerald, purple, amber_solid, danger); yoksa fallback.
+func variant_bg(variant: String, fallback: Color) -> Color:
+	var v: Dictionary = get_theme_data().get("variants", {})
+	return v[variant][0] if v.has(variant) else fallback
+
+
+## Aydınlık temada okunabilir koyu tonu, koyu temada parlak tonu seçer.
+func pick(dark_theme_col: Color, light_theme_col: Color) -> Color:
+	return light_theme_col if is_light_theme() else dark_theme_col
+
+
 func is_light_theme() -> bool:
 	return bool(get_theme_data().get("is_light", false))
 

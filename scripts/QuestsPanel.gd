@@ -195,7 +195,7 @@ func _make_bonus_card(claimed_n: int, total_n: int) -> PanelContainer:
 	var bonus_ready: bool = DailyQuests.can_claim_bonus()
 	var card := PanelContainer.new()
 	var border_col: Color = Color("#F59E0B") if bonus_ready else (Color("#34D399") if DailyQuests.bonus_claimed else td["border_stone"])
-	card.add_theme_stylebox_override("panel", ThemeManager.make_card_style(Color("#261B09"), border_col, 18, 20, 18))
+	card.add_theme_stylebox_override("panel", ThemeManager.make_card_style(td["variants"]["amber_solid"][0] if td.has("variants") else Color("#261B09"), border_col, 18, 20, 18))
 
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 16)
