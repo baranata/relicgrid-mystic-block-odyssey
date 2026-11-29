@@ -113,24 +113,26 @@ func _rebuild_shop() -> void:
 	no_ads_card.add_child(na_hb)
 	content_vb.add_child(no_ads_card)
 
-	# 3) GÜÇLENDİRİCİLER (3 TOK KART)
-	content_vb.add_child(ThemeManager.make_label("GÜÇLENDİRİCİLER", 18, "text_dim"))
+	# 3) JOKER KARTLARI (2x2 RESİMLİ RÜN KARTLARI)
+	content_vb.add_child(ThemeManager.make_label("JOKER KARTLARI", 20, "gold_light"))
 
-	var boost_row := HBoxContainer.new()
-	boost_row.add_theme_constant_override("separation", 10)
-	boost_row.add_child(_make_booster_card("hammer", "hammer", "ÇEKİÇ"))
-	boost_row.add_child(_make_booster_card("rotate", "rotate", "DÖNDÜR"))
-	boost_row.add_child(_make_booster_card("refresh", "refresh", "YENİLE"))
-	boost_row.add_child(_make_booster_card("bomb", "bomb", "BOMBA"))
-	content_vb.add_child(boost_row)
+	var boost_grid := GridContainer.new()
+	boost_grid.columns = 2
+	boost_grid.add_theme_constant_override("h_separation", 14)
+	boost_grid.add_theme_constant_override("v_separation", 14)
+	boost_grid.add_child(_make_booster_card("hammer", "card_hammer", "ÇEKİÇ"))
+	boost_grid.add_child(_make_booster_card("rotate", "card_rotate", "DÖNDÜR"))
+	boost_grid.add_child(_make_booster_card("refresh", "card_refresh", "YENİLE"))
+	boost_grid.add_child(_make_booster_card("bomb", "card_bomb", "BOMBA"))
+	content_vb.add_child(boost_grid)
 
 	# Ödüllü reklamla ücretsiz güçlendirici (günde sınırlı)
 	var ads_left: int = AdManager.get_shop_rewarded_left()
 	var free_btn := ThemeManager.make_button(
-		("REKLAM İZLE · ÜCRETSİZ GÜÇLENDİRİCİ  (%d/%d)" % [ads_left, AdManager.DAILY_SHOP_REWARDED_LIMIT]) if ads_left > 0 else "BUGÜNLÜK BİTTİ · YARIN GEL",
-		17, "emerald" if ads_left > 0 else "stone", 14, "video"
+		("REKLAM İZLE · ÜCRETSİZ JOKER  (%d/%d)" % [ads_left, AdManager.DAILY_SHOP_REWARDED_LIMIT]) if ads_left > 0 else "BUGÜNLÜK BİTTİ · YARIN GEL",
+		18, "emerald" if ads_left > 0 else "stone", 14, "video"
 	)
-	free_btn.custom_minimum_size = Vector2(0, 58)
+	free_btn.custom_minimum_size = Vector2(0, 62)
 	free_btn.disabled = ads_left <= 0
 	free_btn.pressed.connect(func() -> void:
 		free_btn.disabled = true
@@ -145,8 +147,17 @@ func _rebuild_shop() -> void:
 	)
 	content_vb.add_child(free_btn)
 
-	# 4) TEMALAR
-	content_vb.add_child(ThemeManager.make_label("TEMALAR", 18, "text_dim"))
+	# 4) ALTIN PAKETLERİ (RESİMLİ KARTLAR)
+	content_vb.add_child(ThemeManager.make_label("ALTIN HAZİNESİ", 20, "gold_light"))
+	var coin_row := HBoxContainer.new()
+	coin_row.add_theme_constant_override("separation", 12)
+	coin_row.add_child(_make_coin_pack_card("coin_stack", "ALTIN YIĞINI", 150, true))
+	coin_row.add_child(_make_coin_pack_card("coin_bag", "ALTIN KESESİ", 500, false))
+	coin_row.add_child(_make_coin_pack_card("coin_chest", "HAZİNE SANDIĞI", 1500, false))
+	content_vb.add_child(coin_row)
+
+	# 5) TEMALAR
+	content_vb.add_child(ThemeManager.make_label("TEMALAR", 20, "gold_light"))
 
 	var themes_vb := VBoxContainer.new()
 	themes_vb.add_theme_constant_override("separation", 12)
@@ -156,26 +167,38 @@ func _rebuild_shop() -> void:
 	content_vb.add_child(themes_vb)
 
 
-func _make_booster_card(booster_id: String, icon_str: String, short_name: String) -> PanelContainer:
+func _make_booster_card(booster_id: String, art_name: String, short_name: String) -> PanelContainer:
 	var cost: int = int(GameState.BOOSTER_COSTS[booster_id])
 	var owned: int = GameState.get_booster_count(booster_id)
 	var can_afford: bool = (GameState.coins >= cost)
 
-	var card := ThemeManager.make_card_panel(false, 12, 14)
+	var card := ThemeManager.make_card_panel(can_afford, 12, 12)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var vb := VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 8)
 
-	var b_ic := ThemeManager.make_icon(icon_str, 40, "gold_light")
-	b_ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	vb.add_child(b_ic)
-	vb.add_child(ThemeManager.make_label(short_name, 18, "text_main", true))
-	vb.add_child(ThemeManager.make_label("x%d" % owned, 22, "gold_light", true))
+	# Üst başlık satırı: İsim + Sahip olunan adet
+	var head_hb := HBoxContainer.new()
+	var name_lbl := ThemeManager.make_title(short_name, 20, "gold_light", false)
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_hb.add_child(name_lbl)
+	head_hb.add_child(ThemeManager.make_label("x%d" % owned, 20, Color("#34D399") if owned > 0 else "text_dim"))
+	vb.add_child(head_hb)
 
-	var buy_btn := ThemeManager.make_button("%d" % cost, 18, "gold" if can_afford else "stone", 14, "coin")
-	buy_btn.custom_minimum_size = Vector2(0, 50)
+	# Resimli Rün Kartı görseli
+	var art_rect := TextureRect.new()
+	art_rect.texture = ThemeManager.get_art(art_name)
+	art_rect.custom_minimum_size = Vector2(0, 236)
+	art_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(art_rect)
+
+	var buy_btn := ThemeManager.make_button("%d" % cost, 21, "amber_solid" if can_afford else "stone", 14, "coin")
+	buy_btn.custom_minimum_size = Vector2(0, 56)
 	buy_btn.disabled = not can_afford
 	buy_btn.pressed.connect(func() -> void:
 		if GameState.buy_booster(booster_id):
@@ -185,6 +208,53 @@ func _make_booster_card(booster_id: String, icon_str: String, short_name: String
 			AudioManager.play_sfx("cancel")
 	)
 	vb.add_child(buy_btn)
+	card.add_child(vb)
+	return card
+
+
+func _make_coin_pack_card(art_name: String, title_txt: String, amount: int, is_ad_pack: bool) -> PanelContainer:
+	var card := ThemeManager.make_card_panel(not is_ad_pack, 10, 12)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 8)
+
+	var art_rect := TextureRect.new()
+	art_rect.texture = ThemeManager.get_art(art_name)
+	art_rect.custom_minimum_size = Vector2(0, 104)
+	art_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(art_rect)
+
+	vb.add_child(ThemeManager.make_label(title_txt, 15, "text_dim", true))
+	vb.add_child(ThemeManager.make_title("+%d" % amount, 24, "gold_light", true))
+
+	if is_ad_pack:
+		var ad_btn := ThemeManager.make_button("İZLE", 18, "emerald", 12, "video")
+		ad_btn.custom_minimum_size = Vector2(0, 50)
+		ad_btn.pressed.connect(func() -> void:
+			ad_btn.disabled = true
+			AdManager.show_rewarded("shop_coins", func(completed: bool) -> void:
+				if completed:
+					GameState.add_coins(amount, true)
+					AudioManager.play_purchase()
+				_rebuild_shop.call_deferred()
+			)
+		)
+		vb.add_child(ad_btn)
+	else:
+		var get_btn := ThemeManager.make_button("AL", 19, "amber_solid", 12, "coin")
+		get_btn.custom_minimum_size = Vector2(0, 50)
+		get_btn.pressed.connect(func() -> void:
+			GameState.add_coins(amount, true)
+			AudioManager.play_purchase()
+			_rebuild_shop.call_deferred()
+		)
+		vb.add_child(get_btn)
+
 	card.add_child(vb)
 	return card
 

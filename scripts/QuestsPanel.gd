@@ -1,10 +1,12 @@
 extends Control
-## Günlük Görevler penceresi (ana menüden açılır). Kendi kendini kapatır.
+## Günlük Görevler penceresi (ana menüden açılır). Sade, büyük ve ferah tasarım.
 
 signal closed
 
 var _list_vb: VBoxContainer
 var _timer_lbl: Label
+var _done_count_lbl: Label
+var _first_build: bool = true
 
 
 func _ready() -> void:
@@ -13,7 +15,7 @@ func _ready() -> void:
 	z_index = 40
 
 	var bg := ColorRect.new()
-	bg.color = Color(0.02, 0.05, 0.04, 0.9)
+	bg.color = Color(0.02, 0.05, 0.04, 0.92)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
@@ -21,21 +23,24 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 
-	var dialog := ThemeManager.make_card_panel(true, 22, 22)
-	dialog.custom_minimum_size = Vector2(640, 0)
+	var dialog := ThemeManager.make_card_panel(true, 28, 28)
+	dialog.custom_minimum_size = Vector2(664, 0)
 	center.add_child(dialog)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 16)
+	vb.add_theme_constant_override("separation", 20)
 	dialog.add_child(vb)
 
+	# Başlık + büyük kapatma butonu
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 10)
-	var title := ThemeManager.make_title("GÜNLÜK GÖREVLER", 32, "gold_light", false)
+	header.add_theme_constant_override("separation", 12)
+	var title := ThemeManager.make_title("GÖREVLER", 42, "gold_light", false)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(title)
-	var close_btn := ThemeManager.make_button("", 20, "stone", 14, "close")
-	close_btn.custom_minimum_size = Vector2(56, 52)
+
+	var close_btn := ThemeManager.make_button("", 24, "stone", 16, "close")
+	close_btn.custom_minimum_size = Vector2(64, 64)
 	close_btn.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		closed.emit()
@@ -44,15 +49,19 @@ func _ready() -> void:
 	header.add_child(close_btn)
 	vb.add_child(header)
 
-	var timer_hb := HBoxContainer.new()
-	timer_hb.add_theme_constant_override("separation", 6)
-	timer_hb.add_child(ThemeManager.make_icon("clock", 20, "text_dim"))
-	_timer_lbl = ThemeManager.make_label("", 18, "text_dim")
-	timer_hb.add_child(_timer_lbl)
-	vb.add_child(timer_hb)
+	# Sade alt bilgi satırı: Kalan süre + Tamamlanan sayısı
+	var sub_hb := HBoxContainer.new()
+	sub_hb.add_theme_constant_override("separation", 10)
+	sub_hb.add_child(ThemeManager.make_icon("clock", 22, "text_dim"))
+	_timer_lbl = ThemeManager.make_label("", 20, "text_dim")
+	_timer_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sub_hb.add_child(_timer_lbl)
+	_done_count_lbl = ThemeManager.make_label("", 20, "gold_light")
+	sub_hb.add_child(_done_count_lbl)
+	vb.add_child(sub_hb)
 
 	_list_vb = VBoxContainer.new()
-	_list_vb.add_theme_constant_override("separation", 12)
+	_list_vb.add_theme_constant_override("separation", 16)
 	vb.add_child(_list_vb)
 
 	DailyQuests.quests_updated.connect(_rebuild)
@@ -62,106 +71,154 @@ func _ready() -> void:
 func _rebuild() -> void:
 	if not is_instance_valid(_list_vb):
 		return
-	_timer_lbl.text = "Yenilenmesine " + DailyQuests.get_time_left_label()
+	_timer_lbl.text = "Yenilenme: " + DailyQuests.get_time_left_label()
+
+	var qs: Array = DailyQuests.get_quests()
+	var claimed_n: int = 0
+	for q in qs:
+		if bool(q["claimed"]):
+			claimed_n += 1
+	_done_count_lbl.text = "%d / %d Tamam" % [claimed_n, qs.size()]
+
 	for ch in _list_vb.get_children():
 		ch.queue_free()
-	var qs: Array = DailyQuests.get_quests()
+
+	var cards: Array[Control] = []
 	for i in range(qs.size()):
-		_list_vb.add_child(_make_quest_row(i, qs[i]))
-	_list_vb.add_child(_make_bonus_row())
+		var c := _make_quest_card(i, qs[i])
+		_list_vb.add_child(c)
+		cards.append(c)
+
+	var bonus_card := _make_bonus_card(claimed_n, qs.size())
+	_list_vb.add_child(bonus_card)
+	cards.append(bonus_card)
+
+	if _first_build:
+		_first_build = false
+		_animate_entrance(cards)
 
 
-func _make_quest_row(i: int, q: Dictionary) -> PanelContainer:
+func _animate_entrance(cards: Array[Control]) -> void:
+	for i in range(cards.size()):
+		var c: Control = cards[i]
+		c.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_interval(float(i) * 0.055)
+		tw.tween_property(c, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _make_quest_card(i: int, q: Dictionary) -> PanelContainer:
 	var td: Dictionary = ThemeManager.get_theme_data()
 	var done: bool = DailyQuests.is_done(i)
 	var claimed: bool = bool(q["claimed"])
-	var border: Color = td["border_gold"] if (done and not claimed) else td["border_stone"]
+	var border: Color = td["border_gold"] if (done and not claimed) else (Color("#34D399") if claimed else td["border_stone"])
+
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", ThemeManager.make_card_style(td["card_bg"], border, 14, 14, 12))
-	card.modulate = Color(1, 1, 1, 0.55 if claimed else 1.0)
+	card.add_theme_stylebox_override("panel", ThemeManager.make_card_style(td["card_bg"], border, 18, 20, 18))
+	if claimed:
+		card.modulate = Color(0.82, 0.90, 0.86, 0.65)
 
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 14)
-	card.add_child(hb)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	card.add_child(vb)
 
-	var info := VBoxContainer.new()
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_theme_constant_override("separation", 6)
-	info.add_child(ThemeManager.make_label(str(q["text"]), 21, "text_main"))
+	# Üst satır: Büyük görev metni + İlerleme oranı
+	var top_hb := HBoxContainer.new()
+	top_hb.add_theme_constant_override("separation", 12)
+	var desc_lbl := ThemeManager.make_label(str(q["text"]), 25, "text_main")
+	desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	top_hb.add_child(desc_lbl)
 
+	var ratio_col: Variant = Color("#34D399") if done else "gold_light"
+	var ratio_lbl := ThemeManager.make_label("%d / %d" % [int(q["progress"]), int(q["target"])], 24, ratio_col)
+	top_hb.add_child(ratio_lbl)
+	vb.add_child(top_hb)
+
+	# Kalın, sade ilerleme çubuğu
 	var bar := ProgressBar.new()
 	bar.min_value = 0
 	bar.max_value = int(q["target"])
 	bar.value = int(q["progress"])
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 12)
+	bar.custom_minimum_size = Vector2(0, 18)
 	var bg_sb := StyleBoxFlat.new()
 	bg_sb.bg_color = td["card_dark"]
-	bg_sb.set_corner_radius_all(6)
+	bg_sb.set_corner_radius_all(9)
 	var fill_sb := StyleBoxFlat.new()
-	fill_sb.bg_color = td["border_gold"] if not done else Color("#34D399")
-	fill_sb.set_corner_radius_all(6)
+	fill_sb.bg_color = Color("#34D399") if done else td["border_gold"]
+	fill_sb.set_corner_radius_all(9)
 	bar.add_theme_stylebox_override("background", bg_sb)
 	bar.add_theme_stylebox_override("fill", fill_sb)
-	info.add_child(bar)
+	vb.add_child(bar)
 
-	var meta := HBoxContainer.new()
-	meta.add_theme_constant_override("separation", 8)
-	meta.add_child(ThemeManager.make_label("%d / %d" % [int(q["progress"]), int(q["target"])], 16, "text_dim"))
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	meta.add_child(sp)
-	meta.add_child(ThemeManager.make_icon("medal", 16, "gold_light"))
-	meta.add_child(ThemeManager.make_label("+%d XP" % int(q["xp"]), 16, "gold_light"))
-	meta.add_child(ThemeManager.make_icon("coin", 16, Color.WHITE))
-	meta.add_child(ThemeManager.make_label("+%d" % int(q["coins"]), 16, "gold_light"))
-	info.add_child(meta)
-	hb.add_child(info)
+	# Alt satır: Sade ödül özeti + Büyük aksiyon butonu
+	var bot_hb := HBoxContainer.new()
+	bot_hb.add_theme_constant_override("separation", 12)
 
-	var btn: Button
+	var rew_lbl := ThemeManager.make_label("+%d XP   ·   +%d Altın" % [int(q["xp"]), int(q["coins"])], 21, "gold_light")
+	rew_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rew_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bot_hb.add_child(rew_lbl)
+
 	if claimed:
-		btn = ThemeManager.make_button("", 18, "stone", 14, "check")
-		btn.disabled = true
+		var done_btn := ThemeManager.make_button("ALINDI", 20, "emerald", 14, "check")
+		done_btn.custom_minimum_size = Vector2(146, 56)
+		done_btn.disabled = true
+		bot_hb.add_child(done_btn)
 	elif done:
-		btn = ThemeManager.make_button("AL", 22, "amber_solid", 14)
-		btn.pressed.connect(func() -> void:
+		var claim_btn := ThemeManager.make_button("ÖDÜLÜ AL", 22, "amber_solid", 14, "gift")
+		claim_btn.custom_minimum_size = Vector2(170, 60)
+		claim_btn.pressed.connect(func() -> void:
 			if DailyQuests.claim(i):
 				AudioManager.play_purchase()
 		)
+		bot_hb.add_child(claim_btn)
 	else:
-		btn = ThemeManager.make_button("", 18, "stone", 14, "lock")
-		btn.disabled = true
-	btn.custom_minimum_size = Vector2(96, 64)
-	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hb.add_child(btn)
+		var wait_lbl := ThemeManager.make_label("DEVAM EDİYOR", 17, "text_dim")
+		wait_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bot_hb.add_child(wait_lbl)
+
+	vb.add_child(bot_hb)
 	return card
 
 
-func _make_bonus_row() -> PanelContainer:
+func _make_bonus_card(claimed_n: int, total_n: int) -> PanelContainer:
 	var td: Dictionary = ThemeManager.get_theme_data()
-	var card := PanelContainer.new()
 	var bonus_ready: bool = DailyQuests.can_claim_bonus()
-	card.add_theme_stylebox_override("panel", ThemeManager.make_card_style(Color("#2D1F08"), Color("#F59E0B") if bonus_ready else td["border_stone"], 14, 14, 12))
+	var card := PanelContainer.new()
+	var border_col: Color = Color("#F59E0B") if bonus_ready else (Color("#34D399") if DailyQuests.bonus_claimed else td["border_stone"])
+	card.add_theme_stylebox_override("panel", ThemeManager.make_card_style(Color("#261B09"), border_col, 18, 20, 18))
+
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
+	hb.add_theme_constant_override("separation", 16)
 	card.add_child(hb)
-	hb.add_child(ThemeManager.make_icon("bomb", 34, "gold_light"))
-	var lbl := ThemeManager.make_label("Üçünü de bitir: +1 Bomba", 19, "gold_light")
-	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(lbl)
-	var btn: Button
+
+	var icon := ThemeManager.make_icon("bomb", 46, "gold_light")
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(icon)
+
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info.add_theme_constant_override("separation", 4)
+	info.add_child(ThemeManager.make_label("GÜNÜN BONUSU  ·  +1 BOMBA", 23, "gold_light"))
+	var sub_txt: String = "Tüm görevler tamamlandı!" if claimed_n >= total_n else "%d / %d görev tamamlandı" % [claimed_n, total_n]
+	info.add_child(ThemeManager.make_label(sub_txt, 19, "text_dim"))
+	hb.add_child(info)
+
 	if DailyQuests.bonus_claimed:
-		btn = ThemeManager.make_button("", 18, "stone", 14, "check")
-		btn.disabled = true
+		var done_btn := ThemeManager.make_button("ALINDI", 20, "emerald", 14, "check")
+		done_btn.custom_minimum_size = Vector2(140, 60)
+		done_btn.disabled = true
+		hb.add_child(done_btn)
 	elif bonus_ready:
-		btn = ThemeManager.make_button("AL", 22, "amber_solid", 14)
-		btn.pressed.connect(func() -> void:
+		var claim_btn := ThemeManager.make_button("AL", 24, "amber_solid", 14)
+		claim_btn.custom_minimum_size = Vector2(130, 64)
+		claim_btn.pressed.connect(func() -> void:
 			if DailyQuests.claim_bonus():
 				AudioManager.play_purchase()
 		)
-	else:
-		btn = ThemeManager.make_button("", 18, "stone", 14, "lock")
-		btn.disabled = true
-	btn.custom_minimum_size = Vector2(96, 56)
-	hb.add_child(btn)
+		hb.add_child(claim_btn)
+
 	return card

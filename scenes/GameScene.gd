@@ -57,7 +57,12 @@ var _status_label: Label
 var _combo_tween: Tween = null
 var _status_tween: Tween = null
 
-# Güçlendirici Butonları
+# Joker (Güçlendirici) Açılır Menüsü & Butonları
+var _joker_toggle_btn: Button
+var _joker_backdrop: ColorRect
+var _joker_dropdown: PanelContainer
+var _joker_cards_vb: VBoxContainer
+var _joker_drawer_open: bool = false
 var _btn_hammer: Button
 var _btn_rotate: Button
 var _btn_refresh: Button
@@ -165,9 +170,15 @@ func _build_layout() -> void:
 	hud_zone.add_theme_constant_override("separation", 4)
 
 	var top_bar := HBoxContainer.new()
-	top_bar.add_theme_constant_override("separation", 8)
+	top_bar.add_theme_constant_override("separation", 10)
 
-	# Sol üst: En Yüksek Skor (taç/kupa ikonu + skor)
+	# Sol üst: Joker butonu (basınca altından 4 joker kartı açılır)
+	_joker_toggle_btn = ThemeManager.make_button("0", 20, "amber_solid", 16, "joker")
+	_joker_toggle_btn.custom_minimum_size = Vector2(78, 54)
+	_joker_toggle_btn.pressed.connect(_on_joker_toggle_pressed)
+	top_bar.add_child(_joker_toggle_btn)
+
+	# Sol üst yan: En Yüksek Skor (taç/kupa ikonu + skor)
 	var best_pill := HBoxContainer.new()
 	best_pill.add_theme_constant_override("separation", 6)
 	best_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -187,9 +198,9 @@ func _build_layout() -> void:
 	_goal_pill.add_child(_goal_info_lbl)
 	top_bar.add_child(_goal_pill)
 
-	# Sağ üst: Tek Ayarlar (Dişli) butonu (Duraklat, Ses, Titreşim, Renk Körü, Pazar hepsi içinde)
-	var settings_btn := ThemeManager.make_button("⚙", 28, "stone", 14)
-	settings_btn.custom_minimum_size = Vector2(54, 52)
+	# Sağ üst: Tek Ayarlar (Dişli SVG) butonu
+	var settings_btn := ThemeManager.make_button("", 24, "stone", 14, "settings")
+	settings_btn.custom_minimum_size = Vector2(56, 54)
 	settings_btn.pressed.connect(toggle_pause)
 	top_bar.add_child(settings_btn)
 	hud_zone.add_child(top_bar)
@@ -305,45 +316,17 @@ func _build_layout() -> void:
 	root_vbox.add_child(grid_board)
 
 	# =========================================================================
-	# 3) PARÇA TEPSİSİ (%20–22 yükseklik) + Kompakt Güçlendirici Çubuğu
+	# 3) PARÇA TEPSİSİ (%20–22 yükseklik) — sade, geniş alan
 	# =========================================================================
 	var tray_zone := VBoxContainer.new()
 	tray_zone.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tray_zone.size_flags_stretch_ratio = 0.21
 	tray_zone.add_theme_constant_override("separation", 6)
 
-	var booster_row := HBoxContainer.new()
-	booster_row.add_theme_constant_override("separation", 8)
-
-	_btn_hammer = ThemeManager.make_button("x0", 18, "stone", 12, "hammer")
-	_btn_hammer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_hammer.custom_minimum_size = Vector2(0, 38)
-	_btn_hammer.pressed.connect(func() -> void: _on_booster_pressed("hammer"))
-	booster_row.add_child(_btn_hammer)
-
-	_btn_rotate = ThemeManager.make_button("x0", 18, "stone", 12, "rotate")
-	_btn_rotate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_rotate.custom_minimum_size = Vector2(0, 38)
-	_btn_rotate.pressed.connect(func() -> void: _on_booster_pressed("rotate"))
-	booster_row.add_child(_btn_rotate)
-
-	_btn_refresh = ThemeManager.make_button("x0", 18, "stone", 12, "refresh")
-	_btn_refresh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_refresh.custom_minimum_size = Vector2(0, 38)
-	_btn_refresh.pressed.connect(func() -> void: _on_booster_pressed("refresh"))
-	booster_row.add_child(_btn_refresh)
-
-	_btn_bomb = ThemeManager.make_button("x0", 18, "stone", 12, "bomb")
-	_btn_bomb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_bomb.custom_minimum_size = Vector2(0, 38)
-	_btn_bomb.pressed.connect(func() -> void: _on_booster_pressed("bomb"))
-	booster_row.add_child(_btn_bomb)
-	tray_zone.add_child(booster_row)
-
 	piece_tray = PieceTray.new()
 	piece_tray.name = "PieceTray"
 	piece_tray.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	piece_tray.custom_minimum_size = Vector2(0, 140)
+	piece_tray.custom_minimum_size = Vector2(0, 148)
 	piece_tray.z_index = 15
 	piece_tray.piece_placed_from_tray.connect(_on_piece_placed)
 	piece_tray.no_moves_remaining.connect(_on_no_moves_remaining)
@@ -352,6 +335,64 @@ func _build_layout() -> void:
 	tray_zone.add_child(piece_tray)
 
 	root_vbox.add_child(tray_zone)
+
+	# Sol üst Joker tuşunun altından açılan yüzen Joker kartları çekmecesi
+	_joker_backdrop = ColorRect.new()
+	_joker_backdrop.color = Color(0.0, 0.0, 0.0, 0.28)
+	_joker_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_joker_backdrop.z_index = 28
+	_joker_backdrop.visible = false
+	_joker_backdrop.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed:
+			_set_joker_drawer_open(false)
+	)
+	add_child(_joker_backdrop)
+
+	_joker_dropdown = ThemeManager.make_card_panel(true, 14, 14)
+	_joker_dropdown.custom_minimum_size = Vector2(262, 0)
+	_joker_dropdown.z_index = 29
+	_joker_dropdown.visible = false
+	_joker_cards_vb = VBoxContainer.new()
+	_joker_cards_vb.add_theme_constant_override("separation", 10)
+
+	_btn_hammer = ThemeManager.make_button("ÇEKİÇ  x0", 20, "stone", 14, "hammer")
+	_btn_hammer.custom_minimum_size = Vector2(0, 62)
+	_btn_hammer.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_btn_hammer.pressed.connect(func() -> void:
+		_set_joker_drawer_open(false)
+		_on_booster_pressed("hammer")
+	)
+	_joker_cards_vb.add_child(_btn_hammer)
+
+	_btn_rotate = ThemeManager.make_button("DÖNDÜR  x0", 20, "stone", 14, "rotate")
+	_btn_rotate.custom_minimum_size = Vector2(0, 62)
+	_btn_rotate.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_btn_rotate.pressed.connect(func() -> void:
+		_set_joker_drawer_open(false)
+		_on_booster_pressed("rotate")
+	)
+	_joker_cards_vb.add_child(_btn_rotate)
+
+	_btn_refresh = ThemeManager.make_button("YENİLE  x0", 20, "stone", 14, "refresh")
+	_btn_refresh.custom_minimum_size = Vector2(0, 62)
+	_btn_refresh.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_btn_refresh.pressed.connect(func() -> void:
+		_set_joker_drawer_open(false)
+		_on_booster_pressed("refresh")
+	)
+	_joker_cards_vb.add_child(_btn_refresh)
+
+	_btn_bomb = ThemeManager.make_button("BOMBA  x0", 20, "stone", 14, "bomb")
+	_btn_bomb.custom_minimum_size = Vector2(0, 62)
+	_btn_bomb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_btn_bomb.pressed.connect(func() -> void:
+		_set_joker_drawer_open(false)
+		_on_booster_pressed("bomb")
+	)
+	_joker_cards_vb.add_child(_btn_bomb)
+
+	_joker_dropdown.add_child(_joker_cards_vb)
+	add_child(_joker_dropdown)
 
 	# =========================================================================
 	# 4) BANNER REKLAM ALANI (%8–10 yükseklik — en alt güvenli alanda)
@@ -624,31 +665,70 @@ func _sync_economy_ui() -> void:
 	_update_booster_buttons()
 
 
+func _on_joker_toggle_pressed() -> void:
+	if session_ended or is_paused:
+		return
+	var active_b: String = grid_board.active_booster if grid_board != null else ""
+	var rot_active: bool = piece_tray.rotate_mode_active if piece_tray != null else false
+	# Aktif bir joker hedefleme modu varsa tek dokunuşla iptal et
+	if active_b != "" or rot_active:
+		AudioManager.play_ui_click()
+		grid_board.set_booster_targeting("")
+		piece_tray.set_rotate_targeting(false)
+		_set_joker_drawer_open(false)
+		_update_booster_buttons()
+		return
+	AudioManager.play_ui_click()
+	_set_joker_drawer_open(not _joker_drawer_open)
+
+
+func _set_joker_drawer_open(open: bool) -> void:
+	_joker_drawer_open = open
+	if _joker_backdrop != null:
+		_joker_backdrop.visible = open
+	if _joker_dropdown != null:
+		_joker_dropdown.visible = open
+		if open and _joker_toggle_btn != null:
+			var btn_pos: Vector2 = _joker_toggle_btn.global_position
+			var btn_sz: Vector2 = _joker_toggle_btn.size
+			_joker_dropdown.global_position = Vector2(maxf(14.0, btn_pos.x), btn_pos.y + btn_sz.y + 8.0)
+			if _joker_cards_vb != null:
+				_animate_vertical_sequence(_joker_cards_vb.get_children())
+
+
 func _update_booster_buttons() -> void:
 	var active_b: String = grid_board.active_booster if grid_board != null else ""
 	var rot_active: bool = piece_tray.rotate_mode_active if piece_tray != null else false
 
+	var hc: int = GameState.get_booster_count("hammer")
+	var rotc: int = GameState.get_booster_count("rotate")
+	var rc: int = GameState.get_booster_count("refresh")
+	var bc: int = GameState.get_booster_count("bomb")
+	var total_jokers: int = hc + rotc + rc + bc
+	var any_active: bool = (active_b != "" or rot_active)
+
+	if _joker_toggle_btn != null:
+		_joker_toggle_btn.icon = ThemeManager.get_icon("close" if any_active else "joker")
+		_joker_toggle_btn.text = "İPTAL" if any_active else str(total_jokers)
+		_joker_toggle_btn.modulate = Color(1.0, 0.92, 0.60) if any_active else Color.WHITE
+
 	if _btn_hammer != null:
-		var hc: int = GameState.get_booster_count("hammer")
-		_set_booster_btn(_btn_hammer, "hammer", hc, active_b == "hammer")
+		_set_booster_btn(_btn_hammer, "ÇEKİÇ", "hammer", hc, active_b == "hammer")
 		_btn_hammer.modulate = Color(1.0, 0.92, 0.65) if active_b == "hammer" else Color.WHITE
 	if _btn_rotate != null:
-		var rotc: int = GameState.get_booster_count("rotate")
-		_set_booster_btn(_btn_rotate, "rotate", rotc, rot_active)
+		_set_booster_btn(_btn_rotate, "DÖNDÜR", "rotate", rotc, rot_active)
 		_btn_rotate.modulate = Color(1.0, 0.92, 0.65) if rot_active else Color.WHITE
 	if _btn_refresh != null:
-		var rc: int = GameState.get_booster_count("refresh")
-		_set_booster_btn(_btn_refresh, "refresh", rc, false)
+		_set_booster_btn(_btn_refresh, "YENİLE", "refresh", rc, false)
 	if _btn_bomb != null:
-		var bc: int = GameState.get_booster_count("bomb")
-		_set_booster_btn(_btn_bomb, "bomb", bc, active_b == "bomb")
+		_set_booster_btn(_btn_bomb, "BOMBA", "bomb", bc, active_b == "bomb")
 		_btn_bomb.modulate = Color(1.0, 0.92, 0.65) if active_b == "bomb" else Color.WHITE
 
 
 ## Aktifken "kapat" ikonu, yoksa "+" (mağaza), varsa "xN" gösterir.
-func _set_booster_btn(btn: Button, icon_name: String, count: int, active: bool) -> void:
+func _set_booster_btn(btn: Button, title_txt: String, icon_name: String, count: int, active: bool) -> void:
 	btn.icon = ThemeManager.get_icon("close" if active else icon_name)
-	btn.text = "" if active else (("x%d" % count) if count > 0 else "+")
+	btn.text = (title_txt + "  ·  İPTAL") if active else (("%s   x%d" % [title_txt, count]) if count > 0 else (title_txt + "   +"))
 
 
 func _on_booster_pressed(booster_id: String) -> void:
@@ -1195,6 +1275,7 @@ func revive_game() -> void:
 
 
 func _open_pause_modal() -> void:
+	_set_joker_drawer_open(false)
 	AudioManager.play_pickup()
 	grid_board.set_booster_targeting("")
 	piece_tray.set_rotate_targeting(false)

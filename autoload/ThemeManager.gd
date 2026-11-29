@@ -66,6 +66,14 @@ const THEME_ORDER: Array = ["emerald_temple", "obsidian_gold", "glacier_rune"]
 
 const SETTINGS_PATH: String = "user://settings.cfg"
 const ICON_DIR: String = "res://assets/icons/"
+const ART_DIR: String = "res://assets/art/"
+const ART_ICONS: Dictionary = {
+	"hammer": "icon_hammer",
+	"rotate": "icon_rotate",
+	"refresh": "icon_refresh",
+	"bomb": "icon_bomb",
+	"coin": "icon_coin"
+}
 ## Yazı tipleri (OFL): dosyalar yoksa Godot'un varsayılan yazı tipi kullanılır.
 const FONT_BODY_PATH: String = "res://assets/fonts/Rubik-Variable.ttf"
 const FONT_DISPLAY_PATH: String = "res://assets/fonts/Cinzel-Variable.ttf"
@@ -119,8 +127,26 @@ func _load_font(path: String, weight: int) -> Font:
 	return fv
 
 
-## res://assets/icons/<name>.svg dokusunu döndürür (beyaz çizgi ikon; renk modulate ile verilir).
+func is_full_color_icon(icon_name: String) -> bool:
+	return ART_ICONS.has(icon_name)
+
+
+func get_art(art_name: String) -> Texture2D:
+	var cache_key: String = "art:" + art_name
+	if _icon_cache.has(cache_key):
+		return _icon_cache[cache_key]
+	var path: String = ART_DIR + art_name + ".png"
+	var tex: Texture2D = load(path) if ResourceLoader.exists(path) else null
+	_icon_cache[cache_key] = tex
+	return tex
+
+
+## İkon dokusunu döndürür: resimli PNG varsa tam renkli onu, yoksa SVG çizgi ikonu.
 func get_icon(icon_name: String) -> Texture2D:
+	if ART_ICONS.has(icon_name):
+		var art_tex: Texture2D = get_art(str(ART_ICONS[icon_name]))
+		if art_tex != null:
+			return art_tex
 	if _icon_cache.has(icon_name):
 		return _icon_cache[icon_name]
 	var path: String = ICON_DIR + icon_name + ".svg"
@@ -136,7 +162,10 @@ func make_icon(icon_name: String, px: int = 22, col_key_or_color: Variant = "gol
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tr.modulate = _resolve_color(col_key_or_color, get_color("gold_light"))
+	if is_full_color_icon(icon_name):
+		tr.modulate = Color.WHITE
+	else:
+		tr.modulate = _resolve_color(col_key_or_color, get_color("gold_light"))
 	return tr
 
 
@@ -331,12 +360,13 @@ func make_button(
 
 	if icon_name != "":
 		b.icon = get_icon(icon_name)
-		b.add_theme_constant_override("icon_max_width", int(font_sz * 1.15))
+		var is_art: bool = is_full_color_icon(icon_name)
+		b.add_theme_constant_override("icon_max_width", int(font_sz * (1.45 if is_art else 1.15)))
 		b.add_theme_constant_override("h_separation", 8)
-		var icon_col: Color = border_col if variant in ["emerald", "purple"] else txt_col
+		var icon_col: Color = Color.WHITE if is_art else (border_col if variant in ["emerald", "purple"] else txt_col)
 		for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 			b.add_theme_color_override(state, icon_col)
-		b.add_theme_color_override("icon_disabled_color", Color(0.55, 0.60, 0.58, 0.65))
+		b.add_theme_color_override("icon_disabled_color", Color(0.65, 0.65, 0.65, 0.72) if is_art else Color(0.55, 0.60, 0.58, 0.65))
 
 	attach_press_tween(b)
 	return b
