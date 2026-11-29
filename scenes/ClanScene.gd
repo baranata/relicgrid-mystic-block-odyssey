@@ -37,7 +37,7 @@ func _rebuild() -> void:
 	# Üst Çubuk
 	var top_bar := HBoxContainer.new()
 	top_bar.add_theme_constant_override("separation", 10)
-	var back_btn := ThemeManager.make_button("", 22, "stone", 14, "back")
+	var back_btn := ThemeManager.make_button("", 22, "amber_solid", 18, "back")
 	back_btn.custom_minimum_size = Vector2(72, 52)
 	back_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -63,24 +63,27 @@ func _build_member_view() -> void:
 	var total_pts: int = GameState.get_clan_total_weekly_points()
 
 	# Klan Özet Kartı
-	var head_card := ThemeManager.make_card_panel(true, 16, 14)
+	var head_card := ThemeManager.make_card_panel(false, 16, 14)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
+	hb.add_theme_constant_override("separation", 14)
 
 	var emblem := Control.new()
-	emblem.custom_minimum_size = Vector2(54, 54)
+	emblem.custom_minimum_size = Vector2(96, 104)
 	var pal: String = GameState.clan_palette
 	var rn: int = GameState.clan_rune
+	var ecol: Color = PieceLibrary.get_palette(pal)["fill"]
 	emblem.draw.connect(func() -> void:
-		PieceLibrary.draw_relic_tile(emblem, Rect2(Vector2(2, 2), Vector2(50, 50)), pal, rn, 1.0, 0.5, true)
+		ClayArt.shield(emblem, Vector2(48, 50), 88.0, ecol, rn)
 	)
 	hb.add_child(emblem)
 
 	var info_vb := VBoxContainer.new()
 	info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info_vb.add_theme_constant_override("separation", 2)
-	info_vb.add_child(ThemeManager.make_label(GameState.clan_name, 24, "gold_light"))
-	info_vb.add_child(ThemeManager.make_label("Haftalık: %d LP  ·  Katkın: %d LP" % [total_pts, GameState.clan_weekly_contribution], 15, "text_dim"))
+	info_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	info_vb.add_child(ThemeManager.make_title(GameState.clan_name, 28, "gold_light", false))
+	info_vb.add_child(ThemeManager.make_label("%d üye  ·  Haftalık %d LP" % [GameState.get_clan_members().size(), total_pts], 16, "text_main"))
+	info_vb.add_child(ThemeManager.make_label("Senin katkın: %d LP" % GameState.clan_weekly_contribution, 15, "text_dim"))
 	hb.add_child(info_vb)
 
 	var leave_btn := ThemeManager.make_button("AYRIL", 14, "danger", 10)
@@ -101,6 +104,25 @@ func _build_member_view() -> void:
 	var cvb := VBoxContainer.new()
 	cvb.add_theme_constant_override("separation", 8)
 	cvb.add_child(ThemeManager.make_label("HAFTALIK KLAN SANDIKLARI", 15, "gold_light", true))
+	var goals: Array = GameState.CLAN_CHEST_GOALS
+	var max_req: float = float(int(goals[goals.size() - 1]["pts"]))
+	var bar := Control.new()
+	bar.custom_minimum_size = Vector2(0, 74)
+	bar.draw.connect(func() -> void:
+		var tdd: Dictionary = ThemeManager.get_theme_data()
+		var w: float = bar.size.x - 40.0
+		var y: float = 54.0
+		var track := Rect2(Vector2(20, y - 8), Vector2(w, 16))
+		ClayArt.round_rect(bar, track, tdd["card_dark"], 8)
+		var ratio: float = clampf(float(total_pts) / maxf(1.0, max_req), 0.0, 1.0)
+		if ratio > 0.0:
+			ClayArt.round_rect(bar, Rect2(track.position, Vector2(maxf(16.0, w * ratio), 16)), Color("#86D39A"), 8)
+		for gi in range(goals.size()):
+			var gx: float = 20.0 + w * float(int(goals[gi]["pts"])) / max_req
+			var claimed_g: bool = GameState.is_clan_chest_claimed(gi)
+			ClayArt.chest(bar, Vector2(clampf(gx, 40.0, bar.size.x - 40.0), 26), 40.0, claimed_g, total_pts >= int(goals[gi]["pts"]) and not claimed_g)
+	)
+	cvb.add_child(bar)
 	var ch_row := HBoxContainer.new()
 	ch_row.add_theme_constant_override("separation", 10)
 	for i in range(GameState.CLAN_CHEST_GOALS.size()):
@@ -246,11 +268,12 @@ func _make_joinable_clan_card(cl: Dictionary) -> PanelContainer:
 	hb.add_theme_constant_override("separation", 12)
 
 	var badge := Control.new()
-	badge.custom_minimum_size = Vector2(44, 44)
+	badge.custom_minimum_size = Vector2(56, 60)
 	var pal: String = str(cl["palette"])
 	var rn: int = int(cl["rune"])
+	var bcol: Color = PieceLibrary.get_palette(pal)["fill"]
 	badge.draw.connect(func() -> void:
-		PieceLibrary.draw_relic_tile(badge, Rect2(Vector2(2, 2), Vector2(40, 40)), pal, rn, 1.0, 0.3)
+		ClayArt.shield(badge, Vector2(28, 30), 50.0, bcol, rn)
 	)
 	hb.add_child(badge)
 
@@ -277,6 +300,10 @@ func _make_joinable_clan_card(cl: Dictionary) -> PanelContainer:
 
 
 func _make_member_row(entry: Dictionary) -> PanelContainer:
+	return ClayArt.make_row(int(entry["rank"]), int(entry.get("badge_seed", abs(str(entry["name"]).hash()))), str(entry["name"]), "%d LP" % int(entry["points"]), bool(entry["is_player"]))
+
+
+func _make_member_row_old(entry: Dictionary) -> PanelContainer:
 	var is_me: bool = bool(entry["is_player"])
 	var td: Dictionary = ThemeManager.get_theme_data()
 	var bg_col: Color = ThemeManager.variant_bg("amber_solid", Color("#2D210B")) if is_me else td["card_bg"]
@@ -300,6 +327,10 @@ func _make_member_row(entry: Dictionary) -> PanelContainer:
 
 
 func _make_clan_rank_row(cl: Dictionary) -> PanelContainer:
+	return ClayArt.make_row(int(cl["rank"]), 0, str(cl["name"]), "%d LP" % int(cl["points"]), bool(cl["is_mine"]), str(cl["palette"]), int(cl["rune"]))
+
+
+func _make_clan_rank_row_old(cl: Dictionary) -> PanelContainer:
 	var is_mine: bool = bool(cl["is_mine"])
 	var td: Dictionary = ThemeManager.get_theme_data()
 	var bg_col: Color = ThemeManager.variant_bg("amber_solid", Color("#2D210B")) if is_mine else td["card_bg"]
