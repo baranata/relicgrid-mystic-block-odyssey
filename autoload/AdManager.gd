@@ -198,14 +198,10 @@ func get_current_threshold() -> float:
 
 # --- GEÇİŞ REKLAMI: GÖSTERİM NOKTALARI ---
 
-## Oyun içi doğal ara (tepsi yenilendi). protected_moment: Rekor Bölgesi ya da
-## büyük kombo gibi oyuncunun keyif aldığı an; o zaman reklam bir sonraki araya kalır.
-## Reklam gösterildiyse true döner; then_do çark kapanınca çalışır.
-func try_mid_game_break(then_do: Callable, protected_moment: bool = false) -> bool:
-	if protected_moment or not _should_show_interstitial():
-		return false
-	_run_interstitial("mid_game", then_do)
-	return true
+## Oyun ortasında (blok koyarken / tepsi yenilenirken) KESİNLİKLE geçiş reklamı gösterilmez.
+## Geçiş reklamı yalnızca oyuncu yandığında veya oyundan Ana Menüye dönerken çıkar.
+func try_mid_game_break(_then_do: Callable, _protected_moment: bool = false) -> bool:
+	return false
 
 
 ## Oyun sonu ekranından ayrılırken (Tekrar / Ana Menü / Sonraki Bölüm) çağrılır.

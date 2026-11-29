@@ -121,6 +121,7 @@ var login_streak_day: int = 0 # 0..6
 var last_login_reward_key: String = ""
 
 # Sonsuz mod ilk açılış el rehberi + Ömür boyu istatistikler & Başarımlar
+var first_launch_done: bool = false
 var endless_tutorial_done: bool = false
 var stat_games_played: int = 0
 var stat_lines_cleared: int = 0
@@ -905,6 +906,7 @@ func save_game() -> void:
 		"clan_claimed_chests": clan_claimed_chests,
 		"login_streak_day": login_streak_day,
 		"last_login_reward_key": last_login_reward_key,
+		"first_launch_done": first_launch_done,
 		"endless_tutorial_done": endless_tutorial_done,
 		"stat_games_played": stat_games_played,
 		"stat_lines_cleared": stat_lines_cleared,
@@ -986,6 +988,8 @@ func load_save() -> void:
 			clan_claimed_chests.append(int(ci))
 	login_streak_day = posmod(int(data.get("login_streak_day", 0)), LOGIN_REWARDS.size())
 	last_login_reward_key = str(data.get("last_login_reward_key", ""))
+	var has_prior_progress: bool = (unlocked_stage > 1 or best_normal_endless > 0 or best_special_endless > 0 or int(data.get("stat_games_played", 0)) > 0)
+	first_launch_done = bool(data.get("first_launch_done", has_prior_progress))
 	endless_tutorial_done = bool(data.get("endless_tutorial_done", false))
 	stat_games_played = maxi(0, int(data.get("stat_games_played", 0)))
 	stat_lines_cleared = maxi(0, int(data.get("stat_lines_cleared", 0)))

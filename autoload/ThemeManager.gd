@@ -10,55 +10,55 @@ const THEMES: Dictionary = {
 		"id": "emerald_temple",
 		"name": "Zümrüt Tapınak",
 		"cost": 0,
-		"bg_deep": Color("#091410"),
-		"card_bg": Color("#11221B"),
-		"card_dark": Color("#0B1612"),
-		"border_gold": Color("#F59E0B"),
-		"gold_light": Color("#FDE68A"),
-		"border_stone": Color("#244A3B"),
-		"text_main": Color("#F3EFE6"),
-		"text_dim": Color("#9BB0A5"),
-		"cell_a": Color("#132A21"),
-		"cell_b": Color("#0F231B"),
-		"cell_stroke": Color("#21483A"),
-		"void_hole": Color("#060D0A"),
-		"accent_secondary": Color("#34D399")
+		"bg_deep": Color("#141B19"),
+		"card_bg": Color("#1D2724"),
+		"card_dark": Color("#17201D"),
+		"border_gold": Color("#C4A874"),
+		"gold_light": Color("#E6D7B8"),
+		"border_stone": Color("#2E3F39"),
+		"text_main": Color("#E6ECE9"),
+		"text_dim": Color("#8FA29B"),
+		"cell_a": Color("#202D29"),
+		"cell_b": Color("#1C2824"),
+		"cell_stroke": Color("#2B3B35"),
+		"void_hole": Color("#101614"),
+		"accent_secondary": Color("#5BB89A")
 	},
 	"obsidian_gold": {
 		"id": "obsidian_gold",
 		"name": "Obsidyen Altın",
 		"cost": 450,
-		"bg_deep": Color("#0E0B10"),
-		"card_bg": Color("#1B1620"),
-		"card_dark": Color("#120E16"),
-		"border_gold": Color("#F59E0B"),
-		"gold_light": Color("#FEF08A"),
-		"border_stone": Color("#4A3820"),
-		"text_main": Color("#F3EFE6"),
-		"text_dim": Color("#B8AA96"),
-		"cell_a": Color("#211A26"),
-		"cell_b": Color("#1B1520"),
-		"cell_stroke": Color("#463522"),
-		"void_hole": Color("#070509"),
-		"accent_secondary": Color("#FBBF24")
+		"bg_deep": Color("#18151B"),
+		"card_bg": Color("#231F28"),
+		"card_dark": Color("#1C1820"),
+		"border_gold": Color("#C9AA71"),
+		"gold_light": Color("#EAE0C8"),
+		"border_stone": Color("#3D3542"),
+		"text_main": Color("#EAE6E1"),
+		"text_dim": Color("#A39A94"),
+		"cell_a": Color("#28232E"),
+		"cell_b": Color("#231E29"),
+		"cell_stroke": Color("#383140"),
+		"void_hole": Color("#131016"),
+		"accent_secondary": Color("#D4AF6A")
 	},
 	"glacier_rune": {
 		"id": "glacier_rune",
 		"name": "Buzul Rünü",
 		"cost": 650,
-		"bg_deep": Color("#07131C"),
-		"card_bg": Color("#0F2230"),
-		"card_dark": Color("#0A1722"),
-		"border_gold": Color("#F59E0B"),
-		"gold_light": Color("#FDE68A"),
-		"border_stone": Color("#23506E"),
-		"text_main": Color("#F3EFE6"),
-		"text_dim": Color("#9AC0D6"),
-		"cell_a": Color("#132C3E"),
-		"cell_b": Color("#0F2434"),
-		"cell_stroke": Color("#235373"),
-		"void_hole": Color("#040B11"),
-		"accent_secondary": Color("#38BDF8")
+		"bg_deep": Color("#131B22"),
+		"card_bg": Color("#1B2731"),
+		"card_dark": Color("#162029"),
+		"border_gold": Color("#BFA97E"),
+		"gold_light": Color("#E3DCCB"),
+		"border_stone": Color("#2C3F4E"),
+		"text_main": Color("#E6EDF2"),
+		"text_dim": Color("#8FA7B8"),
+		"cell_a": Color("#202F3B"),
+		"cell_b": Color("#1C2A35"),
+		"cell_stroke": Color("#2B3E4D"),
+		"void_hole": Color("#0F161C"),
+		"accent_secondary": Color("#6AAED6")
 	}
 }
 
@@ -857,7 +857,7 @@ func make_button(
 
 	match variant:
 		"gold":
-			bg_col = td["card_bg"].lightened(0.05)
+			bg_col = td["card_bg"].lightened(0.04)
 			border_col = td["border_gold"]
 			txt_col = td["gold_light"]
 		"stone":
@@ -865,21 +865,21 @@ func make_button(
 			border_col = td["border_stone"]
 			txt_col = td["text_main"]
 		"emerald":
-			bg_col = Color("#143326")
-			border_col = Color("#34D399")
-			txt_col = td["text_main"]
+			bg_col = Color("#1F3B31")
+			border_col = Color("#5BB89A")
+			txt_col = Color("#E8F2EE")
 		"purple":
-			bg_col = Color("#211832")
-			border_col = Color("#C084FC")
-			txt_col = Color("#F3E8FF")
+			bg_col = Color("#282236")
+			border_col = Color("#9B82C4")
+			txt_col = Color("#ECE8F5")
 		"amber_solid":
-			bg_col = Color("#362508")
-			border_col = Color("#F59E0B")
-			txt_col = Color("#FEF08A")
+			bg_col = Color("#362C1B")
+			border_col = Color("#C4A874")
+			txt_col = Color("#EFE4CC")
 		"danger":
-			bg_col = Color("#2B1418")
-			border_col = Color("#F87171")
-			txt_col = Color("#FEE2E2")
+			bg_col = Color("#301F22")
+			border_col = Color("#C97A7A")
+			txt_col = Color("#F2DFDF")
 
 	var b := Button.new()
 	b.text = localize(text_val)
@@ -889,19 +889,19 @@ func make_button(
 	b.add_theme_color_override("font_color", txt_col)
 	b.add_theme_color_override("font_hover_color", td["gold_light"])
 	b.add_theme_color_override("font_pressed_color", td["gold_light"])
-	b.add_theme_color_override("font_disabled_color", Color(0.55, 0.60, 0.58, 0.65))
+	b.add_theme_color_override("font_disabled_color", Color(0.55, 0.60, 0.58, 0.60))
 
 	var normal_sb := StyleBoxFlat.new()
 	normal_sb.bg_color = bg_col
-	normal_sb.border_color = border_col
-	normal_sb.border_width_left = 2
-	normal_sb.border_width_top = 2
-	normal_sb.border_width_right = 2
-	normal_sb.border_width_bottom = 6
+	normal_sb.border_color = Color(border_col.r, border_col.g, border_col.b, 0.72)
+	normal_sb.border_width_left = 1
+	normal_sb.border_width_top = 1
+	normal_sb.border_width_right = 1
+	normal_sb.border_width_bottom = 3
 	normal_sb.set_corner_radius_all(corner_radius)
-	normal_sb.shadow_color = Color(0, 0, 0, 0.40)
-	normal_sb.shadow_size = 5
-	normal_sb.shadow_offset = Vector2(0, 3)
+	normal_sb.shadow_color = Color(0, 0, 0, 0.20)
+	normal_sb.shadow_size = 3
+	normal_sb.shadow_offset = Vector2(0, 2)
 	var is_icon_only: bool = (b.text == "" and icon_name != "")
 	normal_sb.content_margin_left = 8 if is_icon_only else 14
 	normal_sb.content_margin_right = 8 if is_icon_only else 14

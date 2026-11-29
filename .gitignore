@@ -2,6 +2,7 @@
 node_modules/
 build/
 archive/
+yedek oyun dosyası/
 dist/
 coverage/
 .DS_Store
@@ -15,3 +16,4 @@ export_presets.cfg
 *.tmp
 android/build/
 archive/
+yedek oyun dosyası/

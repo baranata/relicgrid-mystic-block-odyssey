@@ -961,7 +961,9 @@ func _on_piece_placed(summary: Dictionary) -> void:
 
 	var lines_c: int = int(summary.get("lines_cleared", 0))
 	var streak_c: int = int(summary.get("streak_count", 0))
+	AnalyticsManager.log_event("piece_placed")
 	if lines_c > 0:
+		AnalyticsManager.log_event("line_cleared", {"lines": lines_c, "combo": maxi(lines_c, streak_c)})
 		GameState.record_line_clear_stat(lines_c, maxi(lines_c, streak_c))
 
 	# Tek hamlede 3+ satır temizlemede ekstra güçlendirici ödülü
@@ -1271,13 +1273,15 @@ func _trigger_game_over() -> void:
 	_add_double_coins_button(coin_gain)
 	_modal_box.add_child(_make_reward_row(coin_gain, lp_gain, xp_gain))
 
-	var retry_btn := ThemeManager.make_button("TEKRAR", 26, "gold", 16, "refresh")
-	retry_btn.custom_minimum_size = Vector2(0, 80)
+	var retry_btn := ThemeManager.make_button("TEKRAR", 28, "emerald", 18, "refresh")
+	retry_btn.custom_minimum_size = Vector2(0, 88)
 	retry_btn.pressed.connect(func() -> void:
 		AudioManager.play_pickup()
+		AnalyticsManager.log_event("instant_replay")
 		AdManager.on_game_end_continue(func() -> void: _start_configured_level(true), _declined_offer())
 	)
 	_modal_box.add_child(retry_btn)
+	AnalyticsManager.log_event("game_over", {"score": current_score, "new_best": new_record})
 
 	var menu_btn := ThemeManager.make_button("ANA MENÜ", 18, "stone")
 	menu_btn.custom_minimum_size = Vector2(0, 50)
@@ -1452,7 +1456,7 @@ func _open_pause_modal() -> void:
 	menu_btn.pressed.connect(func() -> void:
 		save_current_progress()
 		AudioManager.play_pickup()
-		get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+		AdManager.on_game_end_continue(func() -> void: get_tree().change_scene_to_file("res://scenes/MainMenu.tscn"), false)
 	)
 	_modal_box.add_child(menu_btn)
 	sequence_items.append(menu_btn)

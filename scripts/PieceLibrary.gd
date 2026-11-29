@@ -15,51 +15,51 @@ const PALETTE_ORDER: Array = [
 const PALETTES: Dictionary = {
 	"jade": {
 		"name": "Yeşim",
-		"fill": Color("#168760"),
-		"highlight": Color("#4AE3A7"),
-		"shadow": Color("#0B4A34"),
-		"inner": Color("#116B4C"),
-		"rune": Color("#B8FFDF")
+		"fill": Color("#3D9678"),
+		"highlight": Color("#6EC2A4"),
+		"shadow": Color("#26634F"),
+		"inner": Color("#358469"),
+		"rune": Color("#D2F0E4")
 	},
 	"amber": {
 		"name": "Kehribar",
-		"fill": Color("#D97706"),
-		"highlight": Color("#FCD34D"),
-		"shadow": Color("#7C3A03"),
-		"inner": Color("#B45309"),
-		"rune": Color("#FEF3C7")
+		"fill": Color("#C48A3E"),
+		"highlight": Color("#E2B370"),
+		"shadow": Color("#855922"),
+		"inner": Color("#B07A34"),
+		"rune": Color("#F5E6CC")
 	},
 	"amethyst": {
 		"name": "Ametist",
-		"fill": Color("#7C3AED"),
-		"highlight": Color("#C4B5FD"),
-		"shadow": Color("#431987"),
-		"inner": Color("#6326C9"),
-		"rune": Color("#EDE9FE")
+		"fill": Color("#8267B2"),
+		"highlight": Color("#AD96D6"),
+		"shadow": Color("#54407A"),
+		"inner": Color("#735A9E"),
+		"rune": Color("#E6DEF5")
 	},
 	"ruby": {
 		"name": "Yakut",
-		"fill": Color("#DC2626"),
-		"highlight": Color("#FCA5A5"),
-		"shadow": Color("#7F1D1D"),
-		"inner": Color("#B91C1C"),
-		"rune": Color("#FEE2E2")
+		"fill": Color("#BE5A5A"),
+		"highlight": Color("#DF8888"),
+		"shadow": Color("#803838"),
+		"inner": Color("#A84D4D"),
+		"rune": Color("#F5DADA")
 	},
 	"sapphire": {
 		"name": "Safir",
-		"fill": Color("#2563EB"),
-		"highlight": Color("#93C5FD"),
-		"shadow": Color("#1E3A8A"),
-		"inner": Color("#1D4ED8"),
-		"rune": Color("#DBEAFE")
+		"fill": Color("#4B7FB5"),
+		"highlight": Color("#7BAAD9"),
+		"shadow": Color("#2F557D"),
+		"inner": Color("#4170A1"),
+		"rune": Color("#DCEAF7")
 	},
 	"relic_stone": {
 		"name": "Antik Taş",
-		"fill": Color("#8D7B60"),
-		"highlight": Color("#D6C7AE"),
-		"shadow": Color("#4A3F30"),
-		"inner": Color("#706049"),
-		"rune": Color("#FDE68A")
+		"fill": Color("#8A7F6E"),
+		"highlight": Color("#B8AE9E"),
+		"shadow": Color("#595145"),
+		"inner": Color("#786E5F"),
+		"rune": Color("#EDE5D5")
 	}
 }
 
@@ -288,33 +288,32 @@ static func draw_relic_tile(
 	c_in.a *= alpha
 	c_rune.a *= alpha
 
-	var bevel: float = clampf(rect.size.x * 0.12, 2.0, 7.0)
+	# Sade, göz yormayan mat tasarım (temiz hatlar, yumuşak derinlik)
+	var bevel: float = clampf(rect.size.x * 0.06, 2.0, 3.5)
 
-	canvas.draw_rect(rect, c_sh, true)
+	# Alt gölge tabanı
+	canvas.draw_rect(rect, c_sh * Color(1, 1, 1, 0.85 * alpha), true)
 
-	var body_rect := Rect2(rect.position + Vector2(1.0, 1.0), rect.size - Vector2(2.0, bevel + 1.0))
+	# Temiz mat ana gövde
+	var body_rect := Rect2(rect.position + Vector2(0.5, 0.5), rect.size - Vector2(1.0, bevel + 0.5))
 	canvas.draw_rect(body_rect, c_fill, true)
 
-	var top_strip := Rect2(rect.position + Vector2(2.0, 2.0), Vector2(rect.size.x - 4.0, bevel * 0.78))
-	canvas.draw_rect(top_strip, c_hi.lerp(c_fill, 0.22), true)
+	# İnce yumuşak üst ışık çizgisi
+	var top_strip := Rect2(body_rect.position + Vector2(1.0, 1.0), Vector2(body_rect.size.x - 2.0, bevel))
+	canvas.draw_rect(top_strip, c_hi * Color(1, 1, 1, 0.36 * alpha), true)
 
-	var inset: float = clampf(rect.size.x * 0.20, 4.0, 12.0)
-	var inner_rect := Rect2(rect.position + Vector2(inset, inset * 0.92), rect.size - Vector2(inset * 2.0, inset * 2.05))
-	if inner_rect.size.x > 4.0 and inner_rect.size.y > 4.0:
-		canvas.draw_rect(inner_rect, c_in, true)
-		canvas.draw_rect(inner_rect, c_hi * Color(1, 1, 1, 0.42), false, 1.2)
-
-	var border_col: Color = Color("#F59E0B") if is_special_rune else c_hi.lerp(Color("#FDE68A"), clampf(gold_pulse, 0.0, 1.0))
-	border_col.a = alpha * (0.95 if is_special_rune else (0.68 + 0.32 * gold_pulse))
-	canvas.draw_rect(Rect2(rect.position + Vector2(0.5, 0.5), rect.size - Vector2(1.0, 1.0)), border_col, false, 2.2 if is_special_rune else 1.5)
+	# İnce temiz dış çerçeve
+	var border_col: Color = Color("#D6B87A") if is_special_rune else c_hi.lerp(Color("#E6D7B8"), clampf(gold_pulse, 0.0, 1.0))
+	border_col.a = alpha * (0.78 if is_special_rune else (0.34 + 0.24 * gold_pulse))
+	canvas.draw_rect(Rect2(rect.position + Vector2(0.5, 0.5), rect.size - Vector2(1.0, 1.0)), border_col, false, 1.5 if is_special_rune else 1.0)
 
 	if is_special_rune and rect.size.x >= 18.0:
-		canvas.draw_rect(rect.grow(-3.0), Color(0.99, 0.94, 0.54, 0.55 * alpha), false, 1.4)
+		canvas.draw_rect(rect.grow(-3.0), Color(0.92, 0.84, 0.62, 0.36 * alpha), false, 1.0)
 
 	if rect.size.x >= 16.0 and ThemeManager.colorblind_mode:
-		draw_colorblind_symbol(canvas, rect.get_center() - Vector2(0.0, bevel * 0.22), rect.size.x * 0.24, palette_id, alpha)
-	elif rect.size.x >= 20.0:
-		draw_rune_glyph(canvas, rect.get_center() - Vector2(0.0, bevel * 0.22), rect.size.x * 0.23, rune_id, c_rune)
+		draw_colorblind_symbol(canvas, rect.get_center() - Vector2(0.0, bevel * 0.2), rect.size.x * 0.22, palette_id, alpha * 0.88)
+	elif rect.size.x >= 22.0:
+		draw_rune_glyph(canvas, rect.get_center() - Vector2(0.0, bevel * 0.2), rect.size.x * 0.20, rune_id, c_rune * Color(1, 1, 1, 0.28))
 
 
 ## Renk körü modu açıkken her renk paleti için belirgin geometrik sembol çizer:

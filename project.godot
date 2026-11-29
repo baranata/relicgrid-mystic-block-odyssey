@@ -31,6 +31,7 @@ DailyQuests="*res://autoload/DailyQuests.gd"
 JuicyEffectsManager="*res://autoload/JuicyEffectsManager.gd"
 BoardSaveManager="*res://autoload/BoardSaveManager.gd"
 BillingManager="*res://autoload/BillingManager.gd"
+AnalyticsManager="*res://autoload/AnalyticsManager.gd"
 
 [display]
 

@@ -11,6 +11,7 @@ const AchievementsPanelScript := preload("res://scripts/AchievementsPanel.gd")
 
 var _time_acc: float = 0.0
 var _backdrop_canvas: Control
+var _endless_orb: Control
 var _mosaic_strip: Control
 var _endless_modal: ColorRect
 var _exit_modal: ColorRect
@@ -18,6 +19,15 @@ var _active_overlay: Control = null
 
 
 func _ready() -> void:
+	# 0 Saniye Başlangıç: Yepyeni oyuncu menüde kaybolmadan doğrudan oynanabilir tahtaya girer!
+	if not GameState.first_launch_done and DisplayServer.get_name() != "headless":
+		GameState.first_launch_done = true
+		GameState.active_mode = GameState.PlayMode.MODE_NORMAL_ENDLESS
+		GameState.save_game()
+		AnalyticsManager.log_event("first_launch_instant_play")
+		get_tree().change_scene_to_file.call_deferred("res://scenes/GameScene.tscn")
+		return
+
 	_backdrop_canvas = $BackdropCanvas
 	_backdrop_canvas.draw.connect(_draw_mystic_backdrop)
 
@@ -75,13 +85,15 @@ func _process(delta: float) -> void:
 	_time_acc += delta
 	if _backdrop_canvas != null:
 		_backdrop_canvas.queue_redraw()
+	if _endless_orb != null and is_instance_valid(_endless_orb):
+		_endless_orb.queue_redraw()
 	if _mosaic_strip != null and is_instance_valid(_mosaic_strip):
 		_mosaic_strip.queue_redraw()
 
 
 func _rebuild_menu() -> void:
 	var main_vbox: VBoxContainer = $SafeMargin/MainVBox
-	main_vbox.add_theme_constant_override("separation", 16)
+	main_vbox.add_theme_constant_override("separation", 18)
 	for ch in main_vbox.get_children():
 		ch.queue_free()
 	if _endless_modal != null and is_instance_valid(_endless_modal):
@@ -91,53 +103,19 @@ func _rebuild_menu() -> void:
 		_exit_modal.queue_free()
 		_exit_modal = null
 
-	# 1) ÜST BAR — Altın oranlı sade & taşmasız üst şerit (60px yükseklik)
+	# 1) SADE ÜST BAR (Sadece 3 öğe: Altın + Pazar + Ayarlar)
 	var top_bar := HBoxContainer.new()
 	top_bar.add_theme_constant_override("separation", 10)
 	var coin_p: PanelContainer = ThemeManager.make_coin_pill(GameState.coins, 22)["panel"]
-	coin_p.custom_minimum_size = Vector2(118, 60)
+	coin_p.custom_minimum_size = Vector2(124, 60)
 	top_bar.add_child(coin_p)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.add_child(spacer)
 
-	var quest_btn := ThemeManager.make_button("", 22, "emerald", 16, "quest")
-	quest_btn.custom_minimum_size = Vector2(60, 60)
-	quest_btn.pressed.connect(func() -> void:
-		AudioManager.play_sfx("ui_click")
-		var panel: Control = QuestsPanelScript.new()
-		_active_overlay = panel
-		panel.closed.connect(func() -> void:
-			_active_overlay = null
-			_rebuild_menu.call_deferred()
-		)
-		add_child(panel)
-	)
-	var quest_left: int = DailyQuests.get_claimable_count()
-	if quest_left > 0:
-		quest_btn.add_child(_make_badge(quest_left))
-	top_bar.add_child(quest_btn)
-
-	var ach_btn := ThemeManager.make_button("", 22, "stone", 16, "medal")
-	ach_btn.custom_minimum_size = Vector2(60, 60)
-	ach_btn.pressed.connect(func() -> void:
-		AudioManager.play_sfx("ui_click")
-		var ap: Control = AchievementsPanelScript.new()
-		_active_overlay = ap
-		ap.closed.connect(func() -> void:
-			_active_overlay = null
-			_rebuild_menu.call_deferred()
-		)
-		add_child(ap)
-	)
-	var ach_left: int = GameState.get_unclaimed_achievement_count()
-	if ach_left > 0:
-		ach_btn.add_child(_make_badge(ach_left))
-	top_bar.add_child(ach_btn)
-
 	var shop_btn := ThemeManager.make_button(ThemeManager.t("shop"), 20, "amber_solid", 16, "shop")
-	shop_btn.custom_minimum_size = Vector2(118, 60)
+	shop_btn.custom_minimum_size = Vector2(132, 60)
 	shop_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		get_tree().change_scene_to_file("res://scenes/ShopScene.tscn")
@@ -159,108 +137,161 @@ func _rebuild_menu() -> void:
 	top_bar.add_child(settings_btn)
 	main_vbox.add_child(top_bar)
 
-	# 2) AMBLEM VE BAŞLIK (Altın Oran φ = 1.618: dış halka 104px / iç taş 64px)
+	# 2) MERKEZ ODAK: HARAKETLİ 2 ALTIN ORAN HALKASI ORTASINDA RELICGRID LOGOSU (TAM ORTALI)
 	var hero_vb := VBoxContainer.new()
-	hero_vb.add_theme_constant_override("separation", 4)
-	var crest := Control.new()
-	crest.custom_minimum_size = Vector2(0, 114)
-	crest.draw.connect(func() -> void:
-		var c: Vector2 = crest.size * 0.5
-		var pulse: float = 0.5 + 0.5 * sin(_time_acc * 2.6)
-		crest.draw_arc(c, 52.0 + pulse * 2.5, 0.0, TAU, 48, Color(0.96, 0.62, 0.04, 0.45), 2.8, true)
-		PieceLibrary.draw_relic_tile(crest, Rect2(c - Vector2(32, 32), Vector2(64, 64)), "jade", 0, 1.0, 0.6, true)
+	hero_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hero_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hero_vb.add_theme_constant_override("separation", 10)
+
+	var orb_center := CenterContainer.new()
+	orb_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	_endless_orb = Control.new()
+	_endless_orb.custom_minimum_size = Vector2(180, 180)
+	_endless_orb.draw.connect(func() -> void:
+		var c: Vector2 = _endless_orb.size * 0.5
+		var pulse: float = 0.5 + 0.5 * sin(_time_acc * 2.2)
+		var r_outer: float = 78.0 + pulse * 2.5
+		var r_inner: float = r_outer * 0.618034 # Tam Altın Oran (1/φ)
+		# Yumuşak dış hale
+		_endless_orb.draw_circle(c, r_outer + 5.0, Color(0.96, 0.68, 0.12, 0.08 + pulse * 0.04))
+		# 1. Dış hareketli halka (saat yönünde dönen altın yaylar + ışık noktaları)
+		_endless_orb.draw_arc(c, r_outer, 0.0, TAU, 64, Color(0.96, 0.62, 0.04, 0.30), 2.2, true)
+		var rot1: float = _time_acc * 0.75
+		_endless_orb.draw_arc(c, r_outer, rot1, rot1 + PI * 0.618, 36, Color("#FDE047"), 3.4, true)
+		_endless_orb.draw_arc(c, r_outer, rot1 + PI, rot1 + PI + PI * 0.618, 36, Color("#F59E0B"), 3.0, true)
+		_endless_orb.draw_circle(c + Vector2(cos(rot1), sin(rot1)) * r_outer, 4.0, Color("#FEF9C3"))
+		_endless_orb.draw_circle(c + Vector2(cos(rot1 + PI), sin(rot1 + PI)) * r_outer, 3.6, Color("#FDE047"))
+		# 2. İç hareketli halka (ters yönde dönen 1/φ halka)
+		_endless_orb.draw_arc(c, r_inner, 0.0, TAU, 56, Color(0.29, 0.89, 0.65, 0.28), 2.0, true)
+		var rot2: float = -_time_acc * 1.05
+		_endless_orb.draw_arc(c, r_inner, rot2, rot2 + PI * 0.618, 32, Color("#6EE7B7"), 2.8, true)
+		_endless_orb.draw_arc(c, r_inner, rot2 + PI, rot2 + PI + PI * 0.618, 32, Color("#34D399"), 2.6, true)
+		# İki halkanın tam merkezinde orijinal RelicGrid zümrüt kristal logosu
+		var tile_sz: float = r_inner * 1.236 # ~60px (iç halka çapıyla tam altın oranlı)
+		PieceLibrary.draw_relic_tile(_endless_orb, Rect2(c - Vector2(tile_sz * 0.5, tile_sz * 0.5), Vector2(tile_sz, tile_sz)), "jade", 0, 1.0, 0.65, true)
 	)
-	hero_vb.add_child(crest)
-	hero_vb.add_child(ThemeManager.make_title("RELICGRID", 64, "gold_light"))
+	orb_center.add_child(_endless_orb)
+	hero_vb.add_child(orb_center)
+	hero_vb.add_child(ThemeManager.make_title("RELICGRID", 66, "gold_light"))
+
+	# Rekor rozeti
+	var best_val: int = maxi(GameState.best_normal_endless, GameState.best_special_endless)
+	var best_center := CenterContainer.new()
+	var best_pill := _make_flat_card()
+	var bp_hb := HBoxContainer.new()
+	bp_hb.add_theme_constant_override("separation", 8)
+	bp_hb.add_child(ThemeManager.make_icon("trophy", 22, "gold_light"))
+	bp_hb.add_child(ThemeManager.make_label("%s: %d" % [ThemeManager.localize("EN İYİ"), best_val], 20, "gold_light", true))
+	best_pill.add_child(bp_hb)
+	best_center.add_child(best_pill)
+	hero_vb.add_child(best_center)
 	main_vbox.add_child(hero_vb)
 
-	# 3) 3 İSTATİSTİK KUTUSU (Eşit 1/3 genişlik)
-	var stats_row := HBoxContainer.new()
-	stats_row.add_theme_constant_override("separation", 12)
-	var league_info: Dictionary = GameState.get_current_league_info()
-	stats_row.add_child(_make_stat_pill(ThemeManager.t("stage"), "%d" % GameState.unlocked_stage, "%d %s" % [GameState.get_total_stars(), ThemeManager.t("stars_suffix")], ThemeManager.get_color("gold_light")))
-	stats_row.add_child(_make_stat_pill(ThemeManager.t("streak"), "%d %s" % [GameState.daily_streak, ThemeManager.t("days_suffix")], "%s %d" % [ThemeManager.t("best_prefix"), GameState.best_daily_streak], Color("#34D399")))
-	stats_row.add_child(_make_stat_pill("%s %s" % [str(league_info["name"]).to_upper(), ThemeManager.t("league_suffix")], _league_rank_text(), "%d LP" % GameState.weekly_points, league_info["accent"]))
-	main_vbox.add_child(stats_row)
-
-	# 4) 7 GÜNLÜK MOZAİK RÜN ŞERİDİ
-	var mosaic_card := _make_flat_card()
-	_mosaic_strip = Control.new()
-	_mosaic_strip.custom_minimum_size = Vector2(0, 76)
-	_mosaic_strip.draw.connect(_draw_weekly_mosaic_strip)
-	mosaic_card.add_child(_mosaic_strip)
-	main_vbox.add_child(mosaic_card)
-
-	# 5) ANA MOD BUTONLARI: Altın oranlı hiyerarşi (94px ana / 82px ikincil / 62px klan)
-	var btn_box := VBoxContainer.new()
-	btn_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	btn_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_box.add_theme_constant_override("separation", 14)
+	# 3) ANA BUTON: SONSUZ MOD (ara verildiğinde kaldığı yerden anında devam eder!)
+	var action_vb := VBoxContainer.new()
+	action_vb.add_theme_constant_override("separation", 14)
 
 	var saved: Dictionary = BoardSaveManager.get_latest_run()
-	var has_resume: bool = false
+	var saved_endless_mode: int = -1
+	var saved_endless_score: int = 0
 	if not saved.is_empty():
-		var is_stale_daily: bool = int(saved.get("mode", -1)) == GameState.PlayMode.DAILY_MOSAIC and str(saved.get("day_key", "")) != GameState.get_today_key()
-		has_resume = not is_stale_daily
-	if has_resume:
-		var btn_resume := ThemeManager.make_button("%s%d %s" % [ThemeManager.t("resume_prefix"), int(saved.get("score", 0)), ThemeManager.t("pts_suffix")], 30, "emerald", 18, "play")
-		btn_resume.custom_minimum_size = Vector2(0, 94)
-		btn_resume.pressed.connect(func() -> void:
-			AudioManager.play_pickup()
-			GameState.active_mode = int(saved.get("mode", 0)) as GameState.PlayMode
-			GameState.selected_stage = maxi(1, int(saved.get("stage", 1)))
-			get_tree().change_scene_to_file("res://scenes/GameScene.tscn")
-		)
-		btn_box.add_child(btn_resume)
+		var sm: int = int(saved.get("mode", -1))
+		if sm == int(GameState.PlayMode.MODE_NORMAL_ENDLESS) or sm == int(GameState.PlayMode.MODE_SPECIAL_ENDLESS):
+			saved_endless_mode = sm
+			saved_endless_score = int(saved.get("score", 0))
 
-	var btn_camp := ThemeManager.make_button("%s%d/100" % [ThemeManager.t("adventure_prefix"), GameState.unlocked_stage], 28, "gold", 18, "sword")
-	btn_camp.custom_minimum_size = Vector2(0, 88 if has_resume else 96)
-	btn_camp.pressed.connect(func() -> void:
-		AudioManager.play_sfx("ui_click")
+	var endless_btn_txt: String = ThemeManager.t("endless")
+	if saved_endless_mode != -1 and saved_endless_score > 0:
+		endless_btn_txt = "%s  ·  %d" % [ThemeManager.t("endless"), saved_endless_score]
+
+	var btn_endless := ThemeManager.make_button(endless_btn_txt, 32, "emerald", 22, "infinity")
+	btn_endless.custom_minimum_size = Vector2(0, 106)
+	btn_endless.pressed.connect(func() -> void:
+		AudioManager.play_pickup()
+		if saved_endless_mode != -1:
+			# Oyuncu ara verdiyse Sonsuz Modda kaldığı yerden anında devam eder
+			GameState.active_mode = saved_endless_mode as GameState.PlayMode
+			get_tree().change_scene_to_file("res://scenes/GameScene.tscn")
+		else:
+			_endless_modal.visible = true
+	)
+	action_vb.add_child(btn_endless)
+
+	# 2'li temiz yan modlar: MACERA + GÜNLÜK
+	var sub_grid := GridContainer.new()
+	sub_grid.columns = 2
+	sub_grid.add_theme_constant_override("h_separation", 14)
+
+	var btn_camp := _make_mode_button("%s%d/100" % [ThemeManager.t("adventure_prefix"), GameState.unlocked_stage], "sword", "gold", func() -> void:
 		GameState.campaign_page = int((GameState.unlocked_stage - 1) / 20)
 		get_tree().change_scene_to_file("res://scenes/CampaignMap.tscn")
 	)
-	btn_box.add_child(btn_camp)
-
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 14)
+	sub_grid.add_child(btn_camp)
 
 	var daily_done: bool = GameState.is_daily_completed_today()
-	grid.add_child(_make_mode_button(ThemeManager.t("daily"), "check" if daily_done else "sun", "amber_solid", func() -> void:
+	var btn_daily := _make_mode_button(ThemeManager.t("daily"), "check" if daily_done else "sun", "amber_solid", func() -> void:
 		GameState.active_mode = GameState.PlayMode.DAILY_MOSAIC
 		get_tree().change_scene_to_file("res://scenes/GameScene.tscn")
-	))
-	grid.add_child(_make_mode_button(ThemeManager.t("endless"), "infinity", "emerald", func() -> void:
-		_endless_modal.visible = true
-	))
-	grid.add_child(_make_mode_button(ThemeManager.t("league"), "trophy", "purple", func() -> void:
-		get_tree().change_scene_to_file("res://scenes/WeeklyCohort.tscn")
-	))
-	var claimable: int = BattlePass.get_claimable_count()
-	var pass_btn := _make_mode_button("%s%d" % [ThemeManager.t("season_prefix"), BattlePass.get_tier()], "medal", "gold", func() -> void:
+	)
+	sub_grid.add_child(btn_daily)
+	action_vb.add_child(sub_grid)
+
+	# 7 Günlük Mozaik Rün Şeridi (kompakt seri takibi)
+	var mosaic_card := _make_flat_card()
+	_mosaic_strip = Control.new()
+	_mosaic_strip.custom_minimum_size = Vector2(0, 72)
+	_mosaic_strip.draw.connect(_draw_weekly_mosaic_strip)
+	mosaic_card.add_child(_mosaic_strip)
+	action_vb.add_child(mosaic_card)
+	main_vbox.add_child(action_vb)
+
+	# 4) ALT GEZİNTİ ÇUBUĞU (5 eşit simetrik sekme: Görev · Sezon · Lig · Klan · Profil)
+	var nav_bar := HBoxContainer.new()
+	nav_bar.add_theme_constant_override("separation", 10)
+
+	var nav_quest := _make_nav_tab("quest", "emerald", DailyQuests.get_claimable_count(), func() -> void:
+		var panel: Control = QuestsPanelScript.new()
+		_active_overlay = panel
+		panel.closed.connect(func() -> void:
+			_active_overlay = null
+			_rebuild_menu.call_deferred()
+		)
+		add_child(panel)
+	)
+	nav_bar.add_child(nav_quest)
+
+	var nav_pass := _make_nav_tab("medal", "gold", BattlePass.get_claimable_count(), func() -> void:
 		get_tree().change_scene_to_file("res://scenes/BattlePassScene.tscn")
 	)
-	if claimable > 0:
-		pass_btn.add_child(_make_badge(claimable))
-	grid.add_child(pass_btn)
-	btn_box.add_child(grid)
+	nav_bar.add_child(nav_pass)
 
-	var clan_txt: String = ("%s%s" % [ThemeManager.t("clan_prefix"), GameState.clan_name]) if GameState.is_in_clan() else ThemeManager.t("clan_join")
-	var btn_clan := ThemeManager.make_button(clan_txt, 22, "stone", 16, "trophy")
-	btn_clan.custom_minimum_size = Vector2(0, 62)
-	btn_clan.pressed.connect(func() -> void:
-		AudioManager.play_sfx("ui_click")
+	var nav_league := _make_nav_tab("trophy", "purple", 0, func() -> void:
+		get_tree().change_scene_to_file("res://scenes/WeeklyCohort.tscn")
+	)
+	nav_bar.add_child(nav_league)
+
+	var nav_clan := _make_nav_tab("star", "stone", 0, func() -> void:
 		get_tree().change_scene_to_file("res://scenes/ClanScene.tscn")
 	)
-	btn_box.add_child(btn_clan)
-	main_vbox.add_child(btn_box)
+	nav_bar.add_child(nav_clan)
 
-	# 6) REKLAM YER TUTUCU (NO ADS alındığında kalıcı olarak gizlenir)
+	var nav_ach := _make_nav_tab("flame", "amber_solid", GameState.get_unclaimed_achievement_count(), func() -> void:
+		var ap: Control = AchievementsPanelScript.new()
+		_active_overlay = ap
+		ap.closed.connect(func() -> void:
+			_active_overlay = null
+			_rebuild_menu.call_deferred()
+		)
+		add_child(ap)
+	)
+	nav_bar.add_child(nav_ach)
+	main_vbox.add_child(nav_bar)
+
+	# 5) REKLAM YER TUTUCU (NO ADS alındığında kalıcı gizlenir)
 	if not GameState.no_ads:
-		var ad_bar := ThemeManager.make_button("REKLAM  ·  NO ADS", 18, "stone", 12, "noads")
-		ad_bar.custom_minimum_size = Vector2(0, 56)
+		var ad_bar := ThemeManager.make_button("REKLAM  ·  NO ADS", 17, "stone", 12, "noads")
+		ad_bar.custom_minimum_size = Vector2(0, 52)
 		ad_bar.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
 			get_tree().change_scene_to_file("res://scenes/ShopScene.tscn")
@@ -269,6 +300,19 @@ func _rebuild_menu() -> void:
 
 	_build_endless_selector_modal()
 	_build_exit_confirm_modal()
+
+
+func _make_nav_tab(icon_name: String, variant: String, badge_count: int, on_press: Callable) -> Button:
+	var b := ThemeManager.make_button("", 26, variant, 18, icon_name)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 76)
+	b.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		on_press.call()
+	)
+	if badge_count > 0:
+		b.add_child(_make_badge(badge_count))
+	return b
 
 
 func _make_mode_button(txt: String, icon_name: String, variant: String, on_press: Callable) -> Button:
