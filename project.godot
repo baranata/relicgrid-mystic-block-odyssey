@@ -30,6 +30,7 @@ BattlePass="*res://autoload/BattlePass.gd"
 DailyQuests="*res://autoload/DailyQuests.gd"
 JuicyEffectsManager="*res://autoload/JuicyEffectsManager.gd"
 BoardSaveManager="*res://autoload/BoardSaveManager.gd"
+BillingManager="*res://autoload/BillingManager.gd"
 
 [display]
 

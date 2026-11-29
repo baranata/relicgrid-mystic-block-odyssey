@@ -169,9 +169,14 @@ func _build_ui() -> void:
 	)
 	_premium_btn.add_child(prem_shimmer)
 	_premium_btn.pressed.connect(func() -> void:
-		if BattlePass.purchase_premium():
-			AudioManager.play_purchase()
-			_show_toast("PREMIUM AÇILDI!", Color("#FDE68A"))
+		_premium_btn.disabled = true
+		BillingManager.purchase_product(BillingManager.SKU_PREMIUM_PASS, func(ok: bool) -> void:
+			if ok and BattlePass.purchase_premium():
+				AudioManager.play_purchase()
+				_show_toast(ThemeManager.localize("PREMIUM AÇILDI!"), Color("#FDE68A"))
+			else:
+				_premium_btn.disabled = false
+		)
 	)
 	action_hb.add_child(_premium_btn)
 
@@ -354,18 +359,18 @@ func _on_pass_updated() -> void:
 
 func _refresh() -> void:
 	var tier: int = BattlePass.get_tier()
-	_tier_lbl.text = "KADEME %d / %d" % [tier, BattlePass.TIER_COUNT]
+	_tier_lbl.text = ThemeManager.localize("KADEME %d / %d" % [tier, BattlePass.TIER_COUNT])
 	if tier >= BattlePass.TIER_COUNT:
-		_xp_lbl.text = "MAKS"
+		_xp_lbl.text = ThemeManager.localize("MAKS")
 	else:
 		_xp_lbl.text = "%d / %d XP" % [BattlePass.get_xp_into_tier(), BattlePass.XP_PER_TIER]
 
 	if BattlePass.premium:
-		_premium_btn.text = "PREMIUM AKTİF"
+		_premium_btn.text = ThemeManager.localize("PREMIUM AKTİF")
 		_premium_btn.icon = ThemeManager.get_icon("check")
 		_premium_btn.disabled = true
 	else:
-		_premium_btn.text = "PREMIUM AÇ"
+		_premium_btn.text = ThemeManager.localize("PREMIUM AÇ")
 		_premium_btn.icon = ThemeManager.get_icon("star")
 		_premium_btn.disabled = false
 
@@ -446,13 +451,13 @@ func _layout_track_nodes() -> void:
 
 func _create_reward_card(t: int, is_premium_track: bool) -> Button:
 	var reward: Dictionary = BattlePass.get_reward(t, is_premium_track)
-	var label: String = _describe_reward(reward)
+	var label: String = ThemeManager.localize(_describe_reward(reward))
 	var claimed: bool = BattlePass.is_claimed(t, is_premium_track)
 	var claimable: bool = BattlePass.can_claim(t, is_premium_track)
 	var locked_premium: bool = is_premium_track and not BattlePass.premium
 
 	var btn := Button.new()
-	btn.text = ("AL · " + label) if claimable else label
+	btn.text = ThemeManager.localize("AL · " + label) if claimable else label
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -736,9 +741,17 @@ func _draw_rope_track() -> void:
 		var rad: float = 31.0 if is_milestone else 27.0
 
 		if is_active:
-			# Aktif kademe: tek yumuşak altın halka (yavaş nefes)
-			_track_canvas.draw_circle(knot, rad + 12.0, Color(0.98, 0.76, 0.16, 0.12 + 0.08 * pulse_global))
-			_track_canvas.draw_arc(knot, rad + 7.0, 0.0, TAU, 40, Color(0.99, 0.85, 0.30, 0.75), 2.5, true)
+			# Aktif kademe: dışa yayılan yeşil & sarı ışık dalgaları + parlak dönen altın rün halkası
+			var wave1: float = fmod(_time_acc * 0.75, 1.0)
+			var wave2: float = fmod(_time_acc * 0.75 + 0.5, 1.0)
+			_track_canvas.draw_arc(knot, rad + 6.0 + wave1 * 24.0, 0.0, TAU, 36, Color(0.24, 0.96, 0.62, (1.0 - wave1) * 0.58), 3.0, true)
+			_track_canvas.draw_arc(knot, rad + 6.0 + wave2 * 24.0, 0.0, TAU, 36, Color(0.99, 0.85, 0.30, (1.0 - wave2) * 0.58), 2.6, true)
+			_track_canvas.draw_circle(knot, rad + 15.0, Color(0.98, 0.76, 0.16, 0.18 + 0.12 * pulse_global))
+			_track_canvas.draw_arc(knot, rad + 11.0, 0.0, TAU, 40, Color(0.99, 0.86, 0.38, 0.55), 2.2, true)
+			for r_i in range(6):
+				var ang: float = _time_acc * 0.65 + float(r_i) * (TAU / 6.0)
+				var rp: Vector2 = knot + Vector2(cos(ang), sin(ang)) * (rad + 14.0)
+				PieceLibrary.draw_rune_glyph(_track_canvas, rp, 5.4, t + r_i, Color(0.99, 0.92, 0.50, 0.95))
 		elif is_completed:
 			# Tamamlanan kademeler: parlak altın sarısı rünik halka
 			_track_canvas.draw_arc(knot, rad + 5.0, 0.0, TAU, 36, Color(0.98, 0.78, 0.22, 0.52), 3.2, true)
@@ -813,7 +826,7 @@ func _spawn_claim_pop(msg: String, global_pos: Vector2) -> void:
 func _show_toast(msg: String, col: Color) -> void:
 	if _toast_lbl == null:
 		return
-	_toast_lbl.text = msg
+	_toast_lbl.text = ThemeManager.localize(msg)
 	_toast_lbl.add_theme_color_override("font_color", col)
 	_toast_lbl.modulate.a = 1.0
 	if _toast_tween != null and _toast_tween.is_valid():

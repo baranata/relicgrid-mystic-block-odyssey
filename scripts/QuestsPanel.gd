@@ -78,14 +78,14 @@ func _notification(what: int) -> void:
 func _rebuild() -> void:
 	if not is_instance_valid(_list_vb):
 		return
-	_timer_lbl.text = "Yenilenme: " + DailyQuests.get_time_left_label()
+	_timer_lbl.text = ThemeManager.localize("Yenilenme: " + DailyQuests.get_time_left_label())
 
 	var qs: Array = DailyQuests.get_quests()
 	var claimed_n: int = 0
 	for q in qs:
 		if bool(q["claimed"]):
 			claimed_n += 1
-	_done_count_lbl.text = "%d / %d Tamam" % [claimed_n, qs.size()]
+	_done_count_lbl.text = ThemeManager.localize("%d / %d Tamam" % [claimed_n, qs.size()])
 
 	for ch in _list_vb.get_children():
 		ch.queue_free()

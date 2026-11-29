@@ -132,7 +132,7 @@ func _refresh_page() -> void:
 	var end_stage: int = mini(GameState.MAX_CAMPAIGN_STAGE, start_stage + STAGES_PER_PAGE - 1)
 	var biome: String = LevelGenerator.get_biome_name_for_stage(start_stage).to_upper()
 
-	_biome_lbl.text = "%s  (%d-%d)" % [biome, start_stage, end_stage]
+	_biome_lbl.text = ThemeManager.localize("%s  (%d-%d)" % [biome, start_stage, end_stage])
 	_page_lbl.text = "%d / %d" % [_page_index + 1, TOTAL_PAGES]
 	_prev_btn.disabled = (_page_index <= 0)
 	_next_btn.disabled = (_page_index >= TOTAL_PAGES - 1)

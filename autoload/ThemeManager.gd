@@ -79,6 +79,20 @@ const ART_ICONS: Dictionary = {
 const FONT_BODY_PATH: String = "res://assets/fonts/Rubik-Variable.ttf"
 const FONT_DISPLAY_PATH: String = "res://assets/fonts/Cinzel-Variable.ttf"
 
+const LANG_ORDER: Array = ["tr", "en", "es", "pt", "de", "fr", "ru", "ja", "ko", "zh"]
+const LANG_NAMES: Dictionary = {
+	"tr": "TÜRKÇE",
+	"en": "ENGLISH",
+	"es": "ESPAÑOL",
+	"pt": "PORTUGUÊS",
+	"de": "DEUTSCH",
+	"fr": "FRANÇAIS",
+	"ru": "РУССКИЙ",
+	"ja": "日本語",
+	"ko": "한국어",
+	"zh": "中文"
+}
+
 const LOCALES: Dictionary = {
 	"tr": {
 		"shop": "Pazar",
@@ -181,6 +195,414 @@ const LOCALES: Dictionary = {
 		"exit_confirm": "YES, EXIT",
 		"cancel": "CANCEL",
 		"audio_and_play": "AUDIO & GAMEPLAY"
+	},
+	"es": {
+		"shop": "Tienda",
+		"stage": "NIVEL",
+		"stars_suffix": "estrellas",
+		"streak": "RACHA",
+		"days_suffix": "días",
+		"best_prefix": "mejor",
+		"league_suffix": "LIGA",
+		"resume_prefix": "CONTINUAR  ·  ",
+		"pts_suffix": "pts",
+		"adventure_prefix": "AVENTURA  ·  ",
+		"daily": "Diario",
+		"endless": "Infinito",
+		"league": "Liga",
+		"season_prefix": "Temp. · ",
+		"clan_join": "CLAN  ·  UNIRSE / CREAR",
+		"clan_prefix": "CLAN  ·  ",
+		"endless_title": "MODO INFINITO",
+		"normal": "NORMAL",
+		"special": "ESPECIAL",
+		"rune_badge": "RUNA ×1.25",
+		"best": "RÉCORD",
+		"play": "JUGAR",
+		"settings": "AJUSTES",
+		"resume": "CONTINUAR",
+		"audio_settings": "AUDIO",
+		"gameplay": "JUGABILIDAD",
+		"sfx": "EFECTOS DE SONIDO",
+		"haptics": "VIBRACIÓN",
+		"colorblind": "MODO DALTÓNICO",
+		"restart": "REINICIAR",
+		"market": "TIENDA",
+		"stage_map": "MAPA",
+		"main_menu": "MENÚ PRINCIPAL",
+		"on": "SÍ",
+		"off": "NO",
+		"player_name": "NOMBRE DEL JUGADOR",
+		"save": "GUARDAR",
+		"saved": "GUARDADO",
+		"language": "IDIOMA",
+		"lang_name": "ESPAÑOL",
+		"privacy_policy": "POLÍTICA DE PRIVACIDAD",
+		"privacy_title": "POLÍTICA DE PRIVACIDAD",
+		"privacy_body": "RelicGrid guarda tu progreso (niveles, puntos, monedas y ajustes) localmente en tu dispositivo.\n\n• No recopilamos datos personales, contactos ni ubicación.\n• Al activar anuncios o compras se usan solo identificadores anónimos estándar de Google Play.\n• Puedes borrar tus datos en cualquier momento desde los ajustes del dispositivo.\n\nContacto: relicgrid.support@gmail.com",
+		"close": "CERRAR",
+		"exit_title": "¿SALIR DEL JUEGO?",
+		"exit_body": "Tu progreso se ha guardado automáticamente.",
+		"exit_confirm": "SÍ, SALIR",
+		"cancel": "CANCELAR",
+		"audio_and_play": "AUDIO Y JUEGO"
+	},
+	"pt": {
+		"shop": "Loja",
+		"stage": "FASE",
+		"stars_suffix": "estrelas",
+		"streak": "SEQUÊNCIA",
+		"days_suffix": "dias",
+		"best_prefix": "melhor",
+		"league_suffix": "LIGA",
+		"resume_prefix": "CONTINUAR  ·  ",
+		"pts_suffix": "pts",
+		"adventure_prefix": "AVENTURA  ·  ",
+		"daily": "Diário",
+		"endless": "Infinito",
+		"league": "Liga",
+		"season_prefix": "Temp. · ",
+		"clan_join": "CLÃ  ·  ENTRAR / CRIAR",
+		"clan_prefix": "CLÃ  ·  ",
+		"endless_title": "MODO INFINITO",
+		"normal": "NORMAL",
+		"special": "ESPECIAL",
+		"rune_badge": "RUNA ×1.25",
+		"best": "RECORDE",
+		"play": "JOGAR",
+		"settings": "AJUSTES",
+		"resume": "CONTINUAR",
+		"audio_settings": "ÁUDIO",
+		"gameplay": "JOGABILIDADE",
+		"sfx": "EFEITOS SONOROS",
+		"haptics": "VIBRAÇÃO",
+		"colorblind": "MODO DALTÔNICO",
+		"restart": "REINICIAR",
+		"market": "LOJA",
+		"stage_map": "MAPA",
+		"main_menu": "MENU PRINCIPAL",
+		"on": "LIGADO",
+		"off": "DESLIGADO",
+		"player_name": "NOME DO JOGADOR",
+		"save": "SALVAR",
+		"saved": "SALVO",
+		"language": "IDIOMA",
+		"lang_name": "PORTUGUÊS",
+		"privacy_policy": "POLÍTICA DE PRIVACIDADE",
+		"privacy_title": "POLÍTICA DE PRIVACIDADE",
+		"privacy_body": "RelicGrid salva seu progresso localmente no dispositivo.\n\n• Não coletamos dados pessoais, contatos ou localização.\n• Anúncios e compras usam apenas identificadores anônimos padrão do Google Play.\n\nContato: relicgrid.support@gmail.com",
+		"close": "FECHAR",
+		"exit_title": "SAIR DO JOGO?",
+		"exit_body": "Seu progresso foi salvo automaticamente.",
+		"exit_confirm": "SIM, SAIR",
+		"cancel": "CANCELAR",
+		"audio_and_play": "ÁUDIO E JOGO"
+	},
+	"de": {
+		"shop": "Shop",
+		"stage": "LEVEL",
+		"stars_suffix": "Sterne",
+		"streak": "SERIE",
+		"days_suffix": "Tage",
+		"best_prefix": "beste",
+		"league_suffix": "LIGA",
+		"resume_prefix": "WEITER  ·  ",
+		"pts_suffix": "Pkt",
+		"adventure_prefix": "ABENTEUER  ·  ",
+		"daily": "Täglich",
+		"endless": "Endlos",
+		"league": "Liga",
+		"season_prefix": "Saison · ",
+		"clan_join": "CLAN  ·  BEITRETEN",
+		"clan_prefix": "CLAN  ·  ",
+		"endless_title": "ENDLOSMODUS",
+		"normal": "NORMAL",
+		"special": "SPEZIAL",
+		"rune_badge": "RUNE ×1.25",
+		"best": "REKORD",
+		"play": "SPIELEN",
+		"settings": "EINSTELLUNGEN",
+		"resume": "WEITER",
+		"audio_settings": "AUDIO",
+		"gameplay": "SPIELWEISE",
+		"sfx": "SOUNDEFFEKTE",
+		"haptics": "VIBRATION",
+		"colorblind": "FARBENBLIND-MODUS",
+		"restart": "NEUSTART",
+		"market": "SHOP",
+		"stage_map": "KARTE",
+		"main_menu": "HAUPTMENÜ",
+		"on": "AN",
+		"off": "AUS",
+		"player_name": "SPIELERNAME",
+		"save": "SPEICHERN",
+		"saved": "GESPEICHERT",
+		"language": "SPRACHE",
+		"lang_name": "DEUTSCH",
+		"privacy_policy": "DATENSCHUTZ",
+		"privacy_title": "DATENSCHUTZ",
+		"privacy_body": "RelicGrid speichert deinen Spielfortschritt lokal auf deinem Gerät.\n\n• Es werden keine persönlichen Daten, Kontakte oder Standortdaten erfasst.\n• Werbung und Käufe nutzen nur anonyme Standard-IDs von Google Play.\n\nKontakt: relicgrid.support@gmail.com",
+		"close": "SCHLIESSEN",
+		"exit_title": "SPIEL BEENDEN?",
+		"exit_body": "Dein Fortschritt wird automatisch gespeichert.",
+		"exit_confirm": "JA, BEENDEN",
+		"cancel": "ABBRECHEN",
+		"audio_and_play": "AUDIO & SPIEL"
+	},
+	"fr": {
+		"shop": "Boutique",
+		"stage": "NIVEAU",
+		"stars_suffix": "étoiles",
+		"streak": "SÉRIE",
+		"days_suffix": "jours",
+		"best_prefix": "record",
+		"league_suffix": "LIGUE",
+		"resume_prefix": "REPRENDRE  ·  ",
+		"pts_suffix": "pts",
+		"adventure_prefix": "AVENTURE  ·  ",
+		"daily": "Quotidien",
+		"endless": "Infini",
+		"league": "Ligue",
+		"season_prefix": "Saison · ",
+		"clan_join": "CLAN  ·  REJOINDRE",
+		"clan_prefix": "CLAN  ·  ",
+		"endless_title": "MODE INFINI",
+		"normal": "NORMAL",
+		"special": "SPÉCIAL",
+		"rune_badge": "RUNE ×1.25",
+		"best": "RECORD",
+		"play": "JOUER",
+		"settings": "PARAMÈTRES",
+		"resume": "REPRENDRE",
+		"audio_settings": "AUDIO",
+		"gameplay": "JEU",
+		"sfx": "EFFETS SONORES",
+		"haptics": "VIBRATION",
+		"colorblind": "MODE DALTONIEN",
+		"restart": "RECOMMENCER",
+		"market": "BOUTIQUE",
+		"stage_map": "CARTE",
+		"main_menu": "MENU PRINCIPAL",
+		"on": "OUI",
+		"off": "NON",
+		"player_name": "NOM DU JOUEUR",
+		"save": "SAUVER",
+		"saved": "SAUVÉ",
+		"language": "LANGUE",
+		"lang_name": "FRANÇAIS",
+		"privacy_policy": "CONFIDENTIALITÉ",
+		"privacy_title": "CONFIDENTIALITÉ",
+		"privacy_body": "RelicGrid enregistre votre progression localement sur votre appareil.\n\n• Aucune donnée personnelle, contact ou position n'est collectée.\n• Les annonces et achats utilisent uniquement les identifiants anonymes Google Play.\n\nContact : relicgrid.support@gmail.com",
+		"close": "FERMER",
+		"exit_title": "QUITTER LE JEU ?",
+		"exit_body": "Votre progression est sauvegardée automatiquement.",
+		"exit_confirm": "OUI, QUITTER",
+		"cancel": "ANNULER",
+		"audio_and_play": "AUDIO & JEU"
+	},
+	"ru": {
+		"shop": "Магазин",
+		"stage": "УРОВЕНЬ",
+		"stars_suffix": "звёзд",
+		"streak": "СЕРИЯ",
+		"days_suffix": "дн.",
+		"best_prefix": "рекорд",
+		"league_suffix": "ЛИГА",
+		"resume_prefix": "ПРОДОЛЖИТЬ  ·  ",
+		"pts_suffix": "очк.",
+		"adventure_prefix": "ПРИКЛЮЧЕНИЕ  ·  ",
+		"daily": "День",
+		"endless": "Бескон.",
+		"league": "Лига",
+		"season_prefix": "Сезон · ",
+		"clan_join": "КЛАН  ·  ВСТУПИТЬ",
+		"clan_prefix": "КЛАН  ·  ",
+		"endless_title": "БЕСКОНЕЧНЫЙ",
+		"normal": "ОБЫЧНЫЙ",
+		"special": "ОСОБЫЙ",
+		"rune_badge": "РУНА ×1.25",
+		"best": "РЕКОРД",
+		"play": "ИГРАТЬ",
+		"settings": "НАСТРОЙКИ",
+		"resume": "ПРОДОЛЖИТЬ",
+		"audio_settings": "ЗВУК",
+		"gameplay": "ИГРА",
+		"sfx": "ЗВУКОВЫЕ ЭФФЕКТЫ",
+		"haptics": "ВИБРАЦИЯ",
+		"colorblind": "ДАЛЬТОНИЗМ",
+		"restart": "ЗАНОВО",
+		"market": "МАГАЗИН",
+		"stage_map": "КАРТА",
+		"main_menu": "ГЛАВНОЕ МЕНЮ",
+		"on": "ВКЛ",
+		"off": "ВЫКЛ",
+		"player_name": "ИМЯ ИГРОКА",
+		"save": "СОХРАНИТЬ",
+		"saved": "СОХРАНЕНО",
+		"language": "ЯЗЫК",
+		"lang_name": "РУССКИЙ",
+		"privacy_policy": "КОНФИДЕНЦИАЛЬНОСТЬ",
+		"privacy_title": "КОНФИДЕНЦИАЛЬНОСТЬ",
+		"privacy_body": "RelicGrid сохраняет прогресс локально на вашем устройстве.\n\n• Личные данные, контакты и геолокация не собираются.\n• Для рекламы и покупок используются только стандартные анонимные ID Google Play.\n\nКонтакт: relicgrid.support@gmail.com",
+		"close": "ЗАКРЫТЬ",
+		"exit_title": "ВЫЙТИ ИЗ ИГРЫ?",
+		"exit_body": "Ваш прогресс сохранён автоматически.",
+		"exit_confirm": "ДА, ВЫЙТИ",
+		"cancel": "ОТМЕНА",
+		"audio_and_play": "ЗВУК И ИГРА"
+	},
+	"ja": {
+		"shop": "ショップ",
+		"stage": "ステージ",
+		"stars_suffix": "スター",
+		"streak": "連続",
+		"days_suffix": "日",
+		"best_prefix": "最高",
+		"league_suffix": "リーグ",
+		"resume_prefix": "つづき  ·  ",
+		"pts_suffix": "点",
+		"adventure_prefix": "アドベンチャー  ·  ",
+		"daily": "デイリー",
+		"endless": "エンドレス",
+		"league": "リーグ",
+		"season_prefix": "シーズン · ",
+		"clan_join": "クラン  ·  参加 / 作成",
+		"clan_prefix": "クラン  ·  ",
+		"endless_title": "エンドレス",
+		"normal": "ノーマル",
+		"special": "スペシャル",
+		"rune_badge": "ルーン ×1.25",
+		"best": "ベスト",
+		"play": "プレイ",
+		"settings": "設定",
+		"resume": "再開",
+		"audio_settings": "サウンド",
+		"gameplay": "ゲームプレイ",
+		"sfx": "効果音",
+		"haptics": "振動",
+		"colorblind": "色覚サポート",
+		"restart": "やり直す",
+		"market": "ショップ",
+		"stage_map": "マップ",
+		"main_menu": "メインメニュー",
+		"on": "ON",
+		"off": "OFF",
+		"player_name": "プレイヤー名",
+		"save": "保存",
+		"saved": "保存済み",
+		"language": "言語",
+		"lang_name": "日本語",
+		"privacy_policy": "プライバシーポリシー",
+		"privacy_title": "プライバシーポリシー",
+		"privacy_body": "RelicGridはゲームの進行状況を端末内にローカル保存します。\n\n• 個人識別情報・連絡先・位置情報は収集しません。\n• 広告および課金はGoogle Playの標準匿名IDのみを使用します。\n\nお問い合わせ: relicgrid.support@gmail.com",
+		"close": "閉じる",
+		"exit_title": "ゲームを終了しますか？",
+		"exit_body": "進行状況は自動保存されています。",
+		"exit_confirm": "終了する",
+		"cancel": "キャンセル",
+		"audio_and_play": "サウンド・設定"
+	},
+	"ko": {
+		"shop": "상점",
+		"stage": "스테이지",
+		"stars_suffix": "별",
+		"streak": "연속",
+		"days_suffix": "일",
+		"best_prefix": "최고",
+		"league_suffix": "리그",
+		"resume_prefix": "이어하기  ·  ",
+		"pts_suffix": "점",
+		"adventure_prefix": "모험  ·  ",
+		"daily": "일일",
+		"endless": "무한",
+		"league": "리그",
+		"season_prefix": "시즌 · ",
+		"clan_join": "클랜  ·  가입 / 생성",
+		"clan_prefix": "클랜  ·  ",
+		"endless_title": "무한 모드",
+		"normal": "일반",
+		"special": "스페셜",
+		"rune_badge": "룬 ×1.25",
+		"best": "최고",
+		"play": "플레이",
+		"settings": "설정",
+		"resume": "계속하기",
+		"audio_settings": "오디오",
+		"gameplay": "게임플레이",
+		"sfx": "효과음",
+		"haptics": "진동",
+		"colorblind": "색약 모드",
+		"restart": "다시 시작",
+		"market": "상점",
+		"stage_map": "맵",
+		"main_menu": "메인 메뉴",
+		"on": "켜짐",
+		"off": "꺼짐",
+		"player_name": "플레이어 이름",
+		"save": "저장",
+		"saved": "저장됨",
+		"language": "언어",
+		"lang_name": "한국어",
+		"privacy_policy": "개인정보 처리방침",
+		"privacy_title": "개인정보 처리방침",
+		"privacy_body": "RelicGrid는 게임 진행 데이터를 기기에 로컬로 저장합니다.\n\n• 개인정보, 연락처, 위치 정보는 수집하지 않습니다.\n• 광고 및 결제는 Google Play 표준 익명 ID만 사용합니다.\n\n문의: relicgrid.support@gmail.com",
+		"close": "닫기",
+		"exit_title": "게임을 종료할까요?",
+		"exit_body": "진행 상황이 자동으로 저장되었습니다.",
+		"exit_confirm": "종료",
+		"cancel": "취소",
+		"audio_and_play": "오디오 & 게임"
+	},
+	"zh": {
+		"shop": "商店",
+		"stage": "关卡",
+		"stars_suffix": "星",
+		"streak": "连胜",
+		"days_suffix": "天",
+		"best_prefix": "最高",
+		"league_suffix": "联赛",
+		"resume_prefix": "继续  ·  ",
+		"pts_suffix": "分",
+		"adventure_prefix": "冒险  ·  ",
+		"daily": "每日",
+		"endless": "无尽",
+		"league": "联赛",
+		"season_prefix": "赛季 · ",
+		"clan_join": "部落  ·  加入 / 创建",
+		"clan_prefix": "部落  ·  ",
+		"endless_title": "无尽模式",
+		"normal": "普通",
+		"special": "特别",
+		"rune_badge": "符文 ×1.25",
+		"best": "最高",
+		"play": "开始",
+		"settings": "设置",
+		"resume": "继续游戏",
+		"audio_settings": "音效",
+		"gameplay": "游戏玩法",
+		"sfx": "音效",
+		"haptics": "震动",
+		"colorblind": "色盲模式",
+		"restart": "重新开始",
+		"market": "商店",
+		"stage_map": "地图",
+		"main_menu": "主菜单",
+		"on": "开",
+		"off": "关",
+		"player_name": "玩家名称",
+		"save": "保存",
+		"saved": "已保存",
+		"language": "语言",
+		"lang_name": "中文",
+		"privacy_policy": "隐私政策",
+		"privacy_title": "隐私政策",
+		"privacy_body": "RelicGrid 仅在您的设备本地保存游戏进度（关卡、分数、金币和设置）。\n\n• 不收集个人身份、通讯录或位置信息。\n• 广告和内购仅使用 Google Play 标准匿名标识符。\n\n联系: relicgrid.support@gmail.com",
+		"close": "关闭",
+		"exit_title": "退出游戏？",
+		"exit_body": "您的进度已自动保存。",
+		"exit_confirm": "确认退出",
+		"cancel": "取消",
+		"audio_and_play": "音效与玩法"
 	}
 }
 
@@ -197,28 +619,38 @@ func _ready() -> void:
 	_setup_fonts()
 
 
+func _detect_device_lang() -> String:
+	var sys_l: String = OS.get_locale_language().to_lower()
+	if LOCALES.has(sys_l):
+		return sys_l
+	return "en"
+
+
 func _load_accessibility_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		colorblind_mode = bool(cfg.get_value("accessibility", "colorblind_mode", false))
 		var saved_lang: String = str(cfg.get_value("general", "lang", ""))
-		if saved_lang in ["tr", "en"]:
-			lang = saved_lang
-		else:
-			lang = "tr" if OS.get_locale_language().to_lower() == "tr" else "en"
+		lang = saved_lang if LOCALES.has(saved_lang) else _detect_device_lang()
 	else:
-		lang = "tr" if OS.get_locale_language().to_lower() == "tr" else "en"
+		lang = _detect_device_lang()
+
+
+const LocaleDataScript := preload("res://scripts/LocaleData.gd")
+
+func localize(txt: String) -> String:
+	return LocaleDataScript.translate_text(txt, lang)
 
 
 func t(key: String) -> String:
-	var tbl: Dictionary = LOCALES.get(lang, LOCALES["tr"])
+	var tbl: Dictionary = LOCALES.get(lang, LOCALES["en"])
 	if tbl.has(key):
 		return str(tbl[key])
-	return str(LOCALES["tr"].get(key, key))
+	return str(LOCALES["en"].get(key, key))
 
 
 func set_language(new_lang: String) -> void:
-	if not (new_lang in ["tr", "en"]) or new_lang == lang:
+	if not LOCALES.has(new_lang) or new_lang == lang:
 		return
 	lang = new_lang
 	var cfg := ConfigFile.new()
@@ -230,7 +662,9 @@ func set_language(new_lang: String) -> void:
 
 
 func toggle_language() -> String:
-	set_language("en" if lang == "tr" else "tr")
+	var idx: int = LANG_ORDER.find(lang)
+	var next_code: String = str(LANG_ORDER[(idx + 1) % LANG_ORDER.size()])
+	set_language(next_code)
 	return lang
 
 
@@ -448,7 +882,7 @@ func make_button(
 			txt_col = Color("#FEE2E2")
 
 	var b := Button.new()
-	b.text = text_val
+	b.text = localize(text_val)
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_size_override("font_size", font_sz)
@@ -537,7 +971,7 @@ func make_label(
 	centered: bool = false
 ) -> Label:
 	var l := Label.new()
-	l.text = txt
+	l.text = localize(txt)
 	l.add_theme_font_size_override("font_size", font_sz)
 	var use_col: Color = get_color("text_main")
 	if typeof(col_key_or_color) == TYPE_COLOR:

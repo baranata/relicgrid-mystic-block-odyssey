@@ -24,6 +24,12 @@ const SAVE_PATH: String = "user://ads.json"
 const TEST_AD_SECONDS: float = 1.5
 const DAILY_SHOP_REWARDED_LIMIT: int = 5
 
+# Google AdMob Yayın Yapılandırması (Android eklentisi kurulduğunda otomatik devreye girer)
+# Canlıya çıkarken kendi AdMob birim kimliklerinizle değiştirin:
+const ADMOB_REWARDED_UNIT_ID: String = "ca-app-pub-3940256099942544/5224354917"
+const ADMOB_INTERSTITIAL_UNIT_ID: String = "ca-app-pub-3940256099942544/1033173712"
+var _admob_singleton: Object = null
+
 # ---------------- AYAR TABLOSU (A/B testinde buradan oynanır) ----------------
 ## Baskı kaynakları
 const PRESSURE_PER_SECOND: float = 1.0
@@ -81,6 +87,14 @@ func _ready() -> void:
 	_load()
 	if _jitter <= 0.0:
 		_roll_jitter()
+	if Engine.has_singleton("PoingGodotAdMob"):
+		_admob_singleton = Engine.get_singleton("PoingGodotAdMob")
+	elif Engine.has_singleton("GodotAdMob"):
+		_admob_singleton = Engine.get_singleton("GodotAdMob")
+
+
+func has_live_admob() -> bool:
+	return _admob_singleton != null
 
 
 # --- ÖDÜLLÜ REKLAM ---

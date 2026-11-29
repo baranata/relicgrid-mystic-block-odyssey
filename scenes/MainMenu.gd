@@ -6,6 +6,8 @@ const DAY_LETTERS: Array = ["P", "S", "Ç", "P", "C", "C", "P"]
 
 const QuestsPanelScript := preload("res://scripts/QuestsPanel.gd")
 const SettingsPanelScript := preload("res://scripts/SettingsPanel.gd")
+const DailyLoginPanelScript := preload("res://scripts/DailyLoginPanel.gd")
+const AchievementsPanelScript := preload("res://scripts/AchievementsPanel.gd")
 
 var _time_acc: float = 0.0
 var _backdrop_canvas: Control
@@ -36,6 +38,20 @@ func _ready() -> void:
 
 	ThemeManager.theme_changed.connect(_on_theme_changed)
 	_rebuild_menu()
+	if GameState.can_claim_daily_login():
+		_open_daily_login_popup.call_deferred()
+
+
+func _open_daily_login_popup() -> void:
+	if _active_overlay != null and is_instance_valid(_active_overlay):
+		return
+	var dl: Control = DailyLoginPanelScript.new()
+	_active_overlay = dl
+	dl.closed.connect(func() -> void:
+		_active_overlay = null
+		_rebuild_menu.call_deferred()
+	)
+	add_child(dl)
 
 
 func _on_theme_changed(_tid: String) -> void:
@@ -100,6 +116,23 @@ func _rebuild_menu() -> void:
 	if quest_left > 0:
 		quest_btn.add_child(_make_badge(quest_left))
 	top_bar.add_child(quest_btn)
+
+	var ach_btn := ThemeManager.make_button("", 24, "stone", 18, "medal")
+	ach_btn.custom_minimum_size = Vector2(70, 72)
+	ach_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		var ap: Control = AchievementsPanelScript.new()
+		_active_overlay = ap
+		ap.closed.connect(func() -> void:
+			_active_overlay = null
+			_rebuild_menu.call_deferred()
+		)
+		add_child(ap)
+	)
+	var ach_left: int = GameState.get_unclaimed_achievement_count()
+	if ach_left > 0:
+		ach_btn.add_child(_make_badge(ach_left))
+	top_bar.add_child(ach_btn)
 
 	var shop_btn := ThemeManager.make_button(ThemeManager.t("shop"), 24, "amber_solid", 18, "shop")
 	shop_btn.custom_minimum_size = Vector2(0, 72)

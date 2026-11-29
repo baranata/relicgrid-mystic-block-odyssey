@@ -59,6 +59,18 @@ func shake(intensity: float, duration: float = 0.22) -> void:
 	_shake_elapsed = 0.0
 
 
+## Büyük kombolarda kısa mikro-duraksama (hit-stop) ile patlama hissini güçlendirir.
+func hit_stop(duration: float = 0.036) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if Engine.time_scale < 0.5:
+		return
+	Engine.time_scale = 0.08
+	get_tree().create_timer(duration, true, false, true).timeout.connect(func() -> void:
+		Engine.time_scale = 1.0
+	)
+
+
 func burst_at(world_pos: Vector2, color: Color, amount: int = 8) -> void:
 	if _fx_layer == null:
 		return

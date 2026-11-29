@@ -33,6 +33,8 @@ var _record_banner_lbl: Label
 var _tutorial_banner: PanelContainer
 var _tutorial_title_lbl: Label
 var _tutorial_tip_lbl: Label
+var _endless_hand_overlay: Control
+var _endless_hand_tween: Tween
 
 var grid_board: GridBoard
 var piece_tray: PieceTray
@@ -511,8 +513,8 @@ func _start_configured_level(clear_save: bool = true) -> void:
 		var tut_tip: String = str(level_config.get("tutorial_tip", ""))
 		_tutorial_banner.visible = (tut_tip != "")
 		if _tutorial_banner.visible:
-			_tutorial_title_lbl.text = str(level_config.get("tutorial_title", "ÖĞRETİCİ"))
-			_tutorial_tip_lbl.text = tut_tip
+			_tutorial_title_lbl.text = ThemeManager.localize(str(level_config.get("tutorial_title", "ÖĞRETİCİ")))
+			_tutorial_tip_lbl.text = ThemeManager.localize(tut_tip)
 
 	grid_board.setup_from_level(level_config)
 	var is_special_mode: bool = (GameState.active_mode == GameState.PlayMode.MODE_SPECIAL_ENDLESS)
@@ -525,6 +527,8 @@ func _start_configured_level(clear_save: bool = true) -> void:
 
 	_sync_economy_ui()
 	_refresh_hud()
+	if (GameState.active_mode == GameState.PlayMode.MODE_NORMAL_ENDLESS or GameState.active_mode == GameState.PlayMode.MODE_SPECIAL_ENDLESS) and not GameState.endless_tutorial_done:
+		call_deferred("_show_endless_hand_tutorial")
 
 
 # --- OTOMATİK KAYIT VE KALDIĞIN YERDEN DEVAM ---
@@ -596,6 +600,8 @@ func _try_resume_saved_run() -> bool:
 	# değerleri geri yüklemek, oyun dışında satın alınan/kazanılanları siliyordu.
 	_sync_economy_ui()
 	_refresh_hud()
+	if (GameState.active_mode == GameState.PlayMode.MODE_NORMAL_ENDLESS or GameState.active_mode == GameState.PlayMode.MODE_SPECIAL_ENDLESS) and not GameState.endless_tutorial_done:
+		call_deferred("_show_endless_hand_tutorial")
 	show_status("Kaldığın yerden devam!", Color("#34D399"))
 	return true
 
@@ -605,7 +611,7 @@ func _try_resume_saved_run() -> bool:
 func show_combo_popup(msg: String, col: Color = Color("#FDE68A")) -> void:
 	if _combo_label == null:
 		return
-	_combo_label.text = msg
+	_combo_label.text = ThemeManager.localize(msg)
 	_combo_label.add_theme_color_override("font_color", col)
 	_combo_label.pivot_offset = _combo_label.size * 0.5
 	_combo_label.scale = Vector2(0.6, 0.6)
@@ -622,7 +628,7 @@ func show_combo_popup(msg: String, col: Color = Color("#FDE68A")) -> void:
 func show_status(msg: String, col: Color = Color("#34D399")) -> void:
 	if _status_label == null:
 		return
-	_status_label.text = msg
+	_status_label.text = ThemeManager.localize(msg)
 	_status_label.add_theme_color_override("font_color", col)
 	_status_label.modulate.a = 1.0
 	if _status_tween != null and _status_tween.is_valid():
@@ -721,7 +727,7 @@ func _update_booster_buttons() -> void:
 
 	if _joker_toggle_btn != null:
 		_joker_toggle_btn.icon = ThemeManager.get_icon("close" if any_active else "joker")
-		_joker_toggle_btn.text = "İPTAL" if any_active else str(total_jokers)
+		_joker_toggle_btn.text = ThemeManager.localize("İPTAL") if any_active else str(total_jokers)
 		_joker_toggle_btn.modulate = Color(1.0, 0.92, 0.60) if any_active else Color.WHITE
 
 	if _btn_hammer != null:
@@ -740,7 +746,8 @@ func _update_booster_buttons() -> void:
 ## Aktifken "kapat" ikonu, yoksa "+" (mağaza), varsa "xN" gösterir.
 func _set_booster_btn(btn: Button, title_txt: String, icon_name: String, count: int, active: bool) -> void:
 	btn.icon = ThemeManager.get_icon("close" if active else icon_name)
-	btn.text = (title_txt + "  ·  İPTAL") if active else (("%s   x%d" % [title_txt, count]) if count > 0 else (title_txt + "   +"))
+	var raw: String = (title_txt + "  ·  İPTAL") if active else (("%s   x%d" % [title_txt, count]) if count > 0 else (title_txt + "   +"))
+	btn.text = ThemeManager.localize(raw)
 
 
 func _on_booster_pressed(booster_id: String) -> void:
@@ -801,6 +808,8 @@ func _on_board_booster_executed(booster_id: String, summary: Dictionary) -> void
 	broken_obstacles += int(summary.get("obstacles_broken", 0))
 	_sync_economy_ui()
 	_refresh_hud()
+	if (GameState.active_mode == GameState.PlayMode.MODE_NORMAL_ENDLESS or GameState.active_mode == GameState.PlayMode.MODE_SPECIAL_ENDLESS) and not GameState.endless_tutorial_done:
+		call_deferred("_show_endless_hand_tutorial")
 	_check_victory_or_moves()
 	if not session_ended:
 		save_current_progress()
@@ -871,7 +880,7 @@ func _add_double_coins_button(coin_amount: int) -> void:
 			GameState.add_coins(coin_amount, true)
 			AudioManager.play_purchase()
 			if is_instance_valid(dbl_btn):
-				dbl_btn.text = "+%d ALTIN ALINDI" % coin_amount
+				dbl_btn.text = ThemeManager.localize("+%d ALTIN ALINDI" % coin_amount)
 				dbl_btn.icon = ThemeManager.get_icon("check")
 		)
 	)
@@ -885,7 +894,7 @@ func _make_share_button(stars: int) -> Button:
 	share_btn.pressed.connect(func() -> void:
 		DisplayServer.clipboard_set(build_daily_share_text(stars))
 		AudioManager.play_ui_click()
-		share_btn.text = "KOPYALANDI · YAPIŞTIR & GÖNDER"
+		share_btn.text = ThemeManager.localize("KOPYALANDI · YAPIŞTIR & GÖNDER")
 		share_btn.icon = ThemeManager.get_icon("check")
 	)
 	return share_btn
@@ -922,7 +931,7 @@ func _update_record_banner() -> void:
 	if not _record_zone_active:
 		return
 	var left: int = _run_initial_best - current_score
-	_record_banner_lbl.text = ("%d puan kaldı" % left) if left > 0 else "REKOR KIRILDI!"
+	_record_banner_lbl.text = ThemeManager.localize(("%d puan kaldı" % left) if left > 0 else "REKOR KIRILDI!")
 
 
 func _grant_booster_reward() -> void:
@@ -941,6 +950,7 @@ func _grant_booster_reward() -> void:
 func _on_piece_placed(summary: Dictionary) -> void:
 	if session_ended:
 		return
+	_dismiss_endless_hand_tutorial()
 
 	_add_score(int(summary.get("score_gained", 0)))
 	broken_obstacles += int(summary.get("obstacles_broken", 0))
@@ -951,6 +961,8 @@ func _on_piece_placed(summary: Dictionary) -> void:
 
 	var lines_c: int = int(summary.get("lines_cleared", 0))
 	var streak_c: int = int(summary.get("streak_count", 0))
+	if lines_c > 0:
+		GameState.record_line_clear_stat(lines_c, maxi(lines_c, streak_c))
 
 	# Tek hamlede 3+ satır temizlemede ekstra güçlendirici ödülü
 	if lines_c >= 3:
@@ -1056,12 +1068,12 @@ func _refresh_hud(_last_combo: float = 1.0, _last_streak_mult: float = 1.0) -> v
 			_progress_bar_canvas.visible = false
 		GameState.PlayMode.MODE_SPECIAL_ENDLESS:
 			_best_val_lbl.text = str(maxi(GameState.best_special_endless, current_score))
-			_title_lbl.text = "ÖZEL ∞"
+			_title_lbl.text = ThemeManager.localize("ÖZEL ∞")
 			_goal_info_lbl.text = ""
 			_progress_bar_canvas.visible = false
 		_:
 			_best_val_lbl.text = str(maxi(_run_initial_best, current_score))
-			_title_lbl.text = str(level_config.get("title", "MACERA"))
+			_title_lbl.text = ThemeManager.localize(str(level_config.get("title", "MACERA")))
 			if target_obstacles > 0:
 				_goal_info_lbl.text = "· %d  |  %d/%d" % [target_score, mini(broken_obstacles, target_obstacles), target_obstacles]
 			else:
@@ -1151,6 +1163,7 @@ func _trigger_stage_clear() -> void:
 		DailyQuests.report("games", 1)
 		_quest_game_counted = true
 	DailyQuests.report("score_game", current_score)
+	GameState.record_game_finished_stat(current_score)
 	if GameState.active_mode == GameState.PlayMode.CAMPAIGN:
 		DailyQuests.report("stage_win", 1)
 
@@ -1220,6 +1233,7 @@ func _trigger_game_over() -> void:
 		DailyQuests.report("games", 1)
 		_quest_game_counted = true
 	DailyQuests.report("score_game", current_score)
+	GameState.record_game_finished_stat(current_score)
 
 	var lp_gain: int = int(res.get("league_gain", 0))
 	var coin_gain: int = int(res.get("coin_gain", 0))
@@ -1338,7 +1352,7 @@ func _open_pause_modal() -> void:
 			var is_active: bool = (str(open_section[0]) == k)
 			var hdr: Button = section_headers[k]
 			var drw: PanelContainer = section_drawers[k]
-			hdr.text = "%s   %s" % [str(section_titles[k]), "▴" if is_active else "▾"]
+			hdr.text = ThemeManager.localize("%s   %s" % [str(section_titles[k]), "▴" if is_active else "▾"])
 			drw.visible = is_active
 			if is_active:
 				_animate_vertical_sequence(drw.get_child(0).get_children())
@@ -1354,6 +1368,13 @@ func _open_pause_modal() -> void:
 	audio_drawer.visible = false
 	var audio_vb := VBoxContainer.new()
 	audio_vb.add_theme_constant_override("separation", 14)
+
+	var mus_btn := _make_setting_toggle_row("MÜZİK", not AudioManager.music_muted)
+	mus_btn.pressed.connect(func() -> void:
+		AudioManager.toggle_music()
+		_update_setting_toggle_row(mus_btn, "MÜZİK", not AudioManager.music_muted)
+	)
+	audio_vb.add_child(mus_btn)
 
 	var snd_btn := _make_setting_toggle_row("SES EFEKTLERİ", not AudioManager.sound_muted)
 	snd_btn.pressed.connect(func() -> void:
@@ -1462,7 +1483,7 @@ func _update_setting_toggle_row(btn: Button, label_txt: String, is_on: bool) -> 
 	for st in ["normal", "hover", "pressed", "disabled"]:
 		btn.add_theme_stylebox_override(st, sample.get_theme_stylebox(st))
 	sample.free()
-	btn.text = "%s   ·   %s" % [label_txt, "AÇIK" if is_on else "KAPALI"]
+	btn.text = ThemeManager.localize("%s   ·   %s" % [label_txt, "AÇIK" if is_on else "KAPALI"])
 	btn.modulate = Color(1.0, 1.0, 1.0, 1.0) if is_on else Color(0.82, 0.86, 0.84, 0.92)
 
 
@@ -1572,3 +1593,72 @@ func _clear_modal_children() -> void:
 func _hide_modal() -> void:
 	_modal_mosaic_strip = null
 	_modal_backdrop.visible = false
+
+
+# --- SONSUZ MOD İLK AÇILIŞ EL REHBERİ ---
+
+func _show_endless_hand_tutorial() -> void:
+	if _endless_hand_overlay != null and is_instance_valid(_endless_hand_overlay):
+		return
+	if session_ended or grid_board == null or piece_tray == null:
+		return
+
+	var overlay := Control.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.z_index = 25
+	add_child(overlay)
+	_endless_hand_overlay = overlay
+
+	# Alt ipucu bandı
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_theme_stylebox_override("panel", ThemeManager.make_card_style(Color(0.06, 0.14, 0.10, 0.92), Color("#F59E0B"), 18, 22, 10))
+	var lbl := ThemeManager.make_label("PARÇAYI TAHTAYA SÜRÜKLE", 19, "gold_light", true)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(lbl)
+	pill.position = Vector2(150, 155)
+	pill.custom_minimum_size = Vector2(420, 48)
+	overlay.add_child(pill)
+
+	# Sürükleyen parlayan dokunuş halkası + işaretçi
+	var hand := Control.new()
+	hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hand.size = Vector2(68, 68)
+	hand.draw.connect(func() -> void:
+		var c := Vector2(34, 34)
+		hand.draw_circle(c, 30.0, Color(0.99, 0.85, 0.25, 0.24))
+		hand.draw_arc(c, 24.0, 0.0, TAU, 32, Color("#FDE047"), 3.5, true)
+		hand.draw_circle(c, 12.0, Color("#FEF9C3"))
+		# Yukarı ok ucu
+		var pts := PackedVector2Array([
+			Vector2(34, 4), Vector2(24, 18), Vector2(44, 18)
+		])
+		hand.draw_colored_polygon(pts, Color("#FDE047"))
+	)
+	hand.queue_redraw()
+	overlay.add_child(hand)
+
+	var vp: Vector2 = get_viewport_rect().size
+	var start_pos := Vector2(vp.x * 0.5 - 34.0, vp.y * 0.80 - 34.0)
+	var end_pos: Vector2 = grid_board.get_board_center_global() - Vector2(34.0, 34.0)
+	hand.position = start_pos
+
+	_endless_hand_tween = create_tween().set_loops()
+	_endless_hand_tween.tween_property(hand, "position", start_pos, 0.05)
+	_endless_hand_tween.tween_property(hand, "modulate:a", 1.0, 0.22)
+	_endless_hand_tween.tween_property(hand, "position", end_pos, 1.05).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_endless_hand_tween.tween_property(hand, "modulate:a", 0.0, 0.30)
+	_endless_hand_tween.tween_interval(0.35)
+
+
+func _dismiss_endless_hand_tutorial() -> void:
+	if not GameState.endless_tutorial_done:
+		GameState.endless_tutorial_done = true
+		GameState.save_game()
+	if _endless_hand_tween != null and _endless_hand_tween.is_valid():
+		_endless_hand_tween.kill()
+		_endless_hand_tween = null
+	if _endless_hand_overlay != null and is_instance_valid(_endless_hand_overlay):
+		_endless_hand_overlay.queue_free()
+		_endless_hand_overlay = null

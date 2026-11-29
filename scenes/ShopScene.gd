@@ -114,9 +114,12 @@ func _rebuild_shop() -> void:
 		var buy_na := ThemeManager.make_button("VIP AÇ", 20, "amber_solid")
 		buy_na.custom_minimum_size = Vector2(150, 56)
 		buy_na.pressed.connect(func() -> void:
-			if GameState.purchase_no_ads():
-				AudioManager.play_sfx("purchase")
+			buy_na.disabled = true
+			BillingManager.purchase_product(BillingManager.SKU_NO_ADS, func(ok: bool) -> void:
+				if ok and GameState.purchase_no_ads():
+					AudioManager.play_sfx("purchase")
 				_rebuild_shop.call_deferred()
+			)
 		)
 		na_hb.add_child(buy_na)
 
@@ -259,9 +262,14 @@ func _make_coin_pack_card(art_name: String, title_txt: String, amount: int, is_a
 		var get_btn := ThemeManager.make_button("AL", 19, "amber_solid", 12, "coin")
 		get_btn.custom_minimum_size = Vector2(0, 50)
 		get_btn.pressed.connect(func() -> void:
-			GameState.add_coins(amount, true)
-			AudioManager.play_purchase()
-			_rebuild_shop.call_deferred()
+			get_btn.disabled = true
+			var sku: String = BillingManager.SKU_COINS_500 if amount <= 600 else (BillingManager.SKU_COINS_1500 if amount <= 2000 else BillingManager.SKU_COINS_5000)
+			BillingManager.purchase_product(sku, func(ok: bool) -> void:
+				if ok:
+					GameState.add_coins(amount, true)
+					AudioManager.play_purchase()
+				_rebuild_shop.call_deferred()
+			)
 		)
 		vb.add_child(get_btn)
 

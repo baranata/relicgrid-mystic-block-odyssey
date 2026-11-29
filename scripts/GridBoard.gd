@@ -932,6 +932,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		if lines_count >= 2 or streak_count >= 3:
 			var shake_amt: float = 5.5 + float(lines_count) * 2.5
 			JuicyEffectsManager.shake(shake_amt, 0.24)
+			JuicyEffectsManager.hit_stop(0.036 if lines_count >= 3 else 0.026)
 		_spawn_floating_text("+%d" % total_gained, anchor_center, COLOR_GOLD_GLOW, 28)
 		if special_runes_cleared > 0:
 			_spawn_floating_text("RÜN +%d" % (special_runes_cleared * 250), anchor_center + Vector2(0, 30), COLOR_GOLD_GLOW, 22)
@@ -1164,8 +1165,11 @@ func _draw() -> void:
 						scale_f = lerpf(0.97, 1.0, (pop_t - 0.78) / 0.22)
 				var tile_rect: Rect2 = _scaled_rect(rect, scale_f)
 				var in_clear_preview: bool = ghost_clear_rows.has(r) or ghost_clear_cols.has(c)
-				var glow_amt: float = (0.55 + 0.45 * gold_wave) if in_clear_preview else float(cell.get("flash_t", 0.0))
-				_draw_occupied_cell(tile_rect, cell, glow_amt, in_clear_preview)
+				if in_clear_preview:
+					tile_rect = _scaled_rect(tile_rect, 1.0 + 0.035 * gold_wave)
+				var glow_amt: float = (0.70 + 0.30 * gold_wave) if in_clear_preview else float(cell.get("flash_t", 0.0))
+				var preview_pal: String = str(ghost_piece.get("palette_id", "")) if (in_clear_preview and ghost_active and ghost_valid and not ghost_piece.is_empty()) else ""
+				_draw_occupied_cell(tile_rect, cell, glow_amt, in_clear_preview, preview_pal)
 
 	# Hayalet Önizleme
 	if ghost_active and ghost_valid and not ghost_piece.is_empty():
@@ -1188,6 +1192,13 @@ func _draw() -> void:
 	for cc in ghost_clear_cols:
 		_draw_line_preview_col(cc, gold_wave)
 
+	# Aktif kombo tahta aurası (x2 zümrüt, x3 altın, x4+ ateş kehribarı)
+	if streak_count >= 2 and active_booster == "":
+		var aura_col: Color = Color("#34D399") if streak_count == 2 else (Color("#FDE047") if streak_count == 3 else Color("#F97316"))
+		var aura_a: float = 0.24 + 0.26 * gold_wave
+		draw_rect(frame_rect.grow(5.0), Color(aura_col.r, aura_col.g, aura_col.b, aura_a * 0.45), false, 8.0)
+		draw_rect(frame_rect.grow(2.5), Color(aura_col.r, aura_col.g, aura_col.b, aura_a), false, 3.0)
+
 	if active_booster != "":
 		draw_rect(frame_rect.grow(3.0), Color(0.98, 0.35, 0.25, 0.45 + 0.45 * gold_wave), false, 3.0)
 		if _booster_hover_cell.x >= 0:
@@ -1202,9 +1213,9 @@ func _draw() -> void:
 						draw_rect(hrect, COLOR_GOLD_GLOW, false, 2.5)
 
 
-func _draw_occupied_cell(rect: Rect2, cell: Dictionary, glow_amt: float, in_preview: bool) -> void:
+func _draw_occupied_cell(rect: Rect2, cell: Dictionary, glow_amt: float, in_preview: bool, preview_pal: String = "") -> void:
 	var obs: int = int(cell["obstacle"])
-	var pal_id: String = str(cell["palette_id"])
+	var pal_id: String = preview_pal if (preview_pal != "" and obs == LevelGenerator.ObstacleType.NONE) else str(cell["palette_id"])
 	var rune_id: int = int(cell["rune_id"])
 	var is_spec: bool = bool(cell.get("special_rune", false))
 

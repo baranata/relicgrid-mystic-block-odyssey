@@ -194,7 +194,7 @@ func _build_browse_or_create_view() -> void:
 		vb.add_child(ThemeManager.make_label("YENİ KLAN KUR (ÜCRETSİZ)", 22, "gold_light", true))
 
 		_name_input = LineEdit.new()
-		_name_input.placeholder_text = "Klan adını yaz (ör. Rün Kartalları)"
+		_name_input.placeholder_text = ThemeManager.localize("Klan adını yaz")
 		_name_input.max_length = 22
 		_name_input.custom_minimum_size = Vector2(0, 54)
 		_name_input.add_theme_font_size_override("font_size", 20)

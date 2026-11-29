@@ -1,6 +1,7 @@
 # Existing rules
 node_modules/
 build/
+archive/
 dist/
 coverage/
 .DS_Store
@@ -13,3 +14,4 @@ coverage/
 export_presets.cfg
 *.tmp
 android/build/
+archive/

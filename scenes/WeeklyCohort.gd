@@ -180,27 +180,27 @@ func _refresh_standings() -> void:
 		var tier_cfg: Dictionary = GameState.LEAGUE_TIERS[_viewing_tier]
 		accent = tier_cfg["accent"]
 		standings = GameState.get_cohort_standings(_viewing_tier)
-		_timer_lbl.text = GameState.get_week_remaining_label()
+		_timer_lbl.text = ThemeManager.localize(GameState.get_week_remaining_label())
 		for i in range(_tier_buttons.size()):
 			_tier_buttons[i].modulate = Color(1, 1, 1, 1.0 if i == _viewing_tier else 0.65)
 		if _viewing_tier == GameState.cohort_tier_index:
 			var my_rank: int = _find_player_rank(standings)
-			_rank_lbl.text = "%s  ·  #%d" % [str(tier_cfg["name"]).to_upper(), my_rank]
+			_rank_lbl.text = ThemeManager.localize("%s  ·  #%d" % [str(tier_cfg["name"]).to_upper(), my_rank])
 			_pts_lbl.text = "%d LP" % GameState.weekly_points
 		else:
-			_rank_lbl.text = str(tier_cfg["name"]).to_upper()
+			_rank_lbl.text = ThemeManager.localize(str(tier_cfg["name"]).to_upper())
 			_pts_lbl.text = "%d+ LP" % int(tier_cfg["min_pts"])
 	elif _scope == LeagueScope.MONTHLY:
 		accent = Color("#34D399")
 		standings = GameState.get_monthly_standings()
-		_timer_lbl.text = GameState.get_month_remaining_label()
-		_rank_lbl.text = "AYLIK  ·  #%d" % _find_player_rank(standings)
+		_timer_lbl.text = ThemeManager.localize(GameState.get_month_remaining_label())
+		_rank_lbl.text = ThemeManager.localize("AYLIK  ·  #%d" % _find_player_rank(standings))
 		_pts_lbl.text = "%d LP" % GameState.monthly_points
 	else:
 		accent = Color("#C084FC")
 		standings = GameState.get_top_league_standings()
-		_timer_lbl.text = "GENEL"
-		_rank_lbl.text = "TOP LİG  ·  #%d" % _find_player_rank(standings)
+		_timer_lbl.text = ThemeManager.localize("GENEL")
+		_rank_lbl.text = ThemeManager.localize("TOP LİG  ·  #%d" % _find_player_rank(standings))
 		_pts_lbl.text = "%d LP" % GameState.all_time_points
 
 	for ch in _rows_vbox.get_children():

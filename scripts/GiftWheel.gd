@@ -122,9 +122,9 @@ func _finish_spin() -> void:
 	_grant(seg)
 	AudioManager.play_new_best()
 	JuicyEffectsManager.burst_at(get_global_transform() * (size * 0.5), Color("#FDE68A"), 24)
-	_title_lbl.text = "KAZANDIN!"
-	_result_lbl.text = _describe(seg)
-	_spin_btn.text = "AL"
+	_title_lbl.text = ThemeManager.localize("KAZANDIN!")
+	_result_lbl.text = ThemeManager.localize(_describe(seg))
+	_spin_btn.text = ThemeManager.localize("AL")
 	_spin_btn.disabled = false
 
 

@@ -120,6 +120,13 @@ func _build_ui() -> void:
 	var prefs_vb := VBoxContainer.new()
 	prefs_vb.add_theme_constant_override("separation", 12)
 
+	var mus_btn := _make_toggle_row(ThemeManager.localize("MÜZİK"), not AudioManager.music_muted)
+	mus_btn.pressed.connect(func() -> void:
+		AudioManager.toggle_music()
+		_update_toggle_row(mus_btn, ThemeManager.localize("MÜZİK"), not AudioManager.music_muted)
+	)
+	prefs_vb.add_child(mus_btn)
+
 	var snd_btn := _make_toggle_row(ThemeManager.t("sfx"), not AudioManager.sound_muted)
 	snd_btn.pressed.connect(func() -> void:
 		AudioManager.toggle_sound()
@@ -154,21 +161,49 @@ func _build_ui() -> void:
 			_animate_sequence(prefs_vb.get_children())
 	)
 
-	# 3) Dil Seçimi (Türkçe / English)
-	var lang_btn := ThemeManager.make_button("%s   ·   %s" % [ThemeManager.t("language"), ThemeManager.t("lang_name")], 24, "gold", 18)
+	# 3) Dil Seçimi (Top 10 Mobil Oyun Dili — açılır 2 sütunlu seçici)
+	var lang_open: Array = [false]
+	var lang_btn := ThemeManager.make_button("%s   ·   %s   ▾" % [ThemeManager.t("language"), ThemeManager.t("lang_name")], 24, "gold", 18)
 	lang_btn.custom_minimum_size = Vector2(0, 78)
-	lang_btn.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		ThemeManager.toggle_language()
-		# Paneli yeni dilde anında yeniden çiz
-		for ch in get_children():
-			remove_child(ch)
-			ch.queue_free()
-		_privacy_overlay = null
-		_build_ui()
-	)
 	vb.add_child(lang_btn)
 	seq_items.append(lang_btn)
+
+	var lang_drawer := _make_inset_box()
+	lang_drawer.visible = false
+	var lang_grid := GridContainer.new()
+	lang_grid.columns = 2
+	lang_grid.add_theme_constant_override("h_separation", 10)
+	lang_grid.add_theme_constant_override("v_separation", 10)
+	for code_var in ThemeManager.LANG_ORDER:
+		var code: String = str(code_var)
+		var is_cur: bool = (code == ThemeManager.lang)
+		var lb := ThemeManager.make_button(str(ThemeManager.LANG_NAMES[code]), 20, "emerald" if is_cur else "stone", 14)
+		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lb.custom_minimum_size = Vector2(0, 56)
+		lb.pressed.connect(func() -> void:
+			AudioManager.play_ui_click()
+			ThemeManager.set_language(code)
+			for ch in get_children():
+				remove_child(ch)
+				ch.queue_free()
+			_privacy_overlay = null
+			_build_ui()
+		)
+		lang_grid.add_child(lb)
+	lang_drawer.add_child(lang_grid)
+	vb.add_child(lang_drawer)
+
+	lang_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		lang_open[0] = not bool(lang_open[0])
+		lang_drawer.visible = bool(lang_open[0])
+		lang_btn.text = "%s   ·   %s   %s" % [ThemeManager.t("language"), ThemeManager.t("lang_name"), "▴" if bool(lang_open[0]) else "▾"]
+		if bool(lang_open[0]):
+			prefs_open[0] = false
+			prefs_drawer.visible = false
+			prefs_btn.text = ThemeManager.t("audio_and_play") + "   ▾"
+			_animate_sequence(lang_grid.get_children())
+	)
 
 	# 4) Gizlilik Politikası
 	var priv_btn := ThemeManager.make_button(ThemeManager.t("privacy_policy"), 23, "stone", 18)

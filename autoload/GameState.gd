@@ -55,6 +55,16 @@ const CLAN_CHEST_GOALS: Array = [
 	{"pts": 15000, "coins": 220, "booster": "bomb", "label": "15K"}
 ]
 
+const LOGIN_REWARDS: Array = [
+	{"type": "coins", "amount": 50, "art": "icon_coin", "label": "50 Altın"},
+	{"type": "coins", "amount": 80, "art": "coin_stack", "label": "80 Altın"},
+	{"type": "booster", "id": "hammer", "amount": 1, "art": "icon_hammer", "label": "Çekiç x1"},
+	{"type": "coins", "amount": 120, "art": "coin_stack", "label": "120 Altın"},
+	{"type": "booster", "id": "rotate", "amount": 2, "art": "icon_rotate", "label": "Döndür x2"},
+	{"type": "coins", "amount": 180, "art": "coin_bag", "label": "180 Altın"},
+	{"type": "chest", "coins": 300, "booster": "bomb", "amount": 1, "art": "coin_chest", "label": "300 Altın + Bomba"}
+]
+
 # Çalışma zamanı oturum seçimi
 var active_mode: PlayMode = PlayMode.CAMPAIGN
 var selected_stage: int = 1
@@ -105,6 +115,56 @@ var clan_rune: int = 0
 var clan_weekly_key: String = ""
 var clan_weekly_contribution: int = 0
 var clan_claimed_chests: Array = []
+
+# 7 Günlük Giriş Ödülü verileri
+var login_streak_day: int = 0 # 0..6
+var last_login_reward_key: String = ""
+
+# Sonsuz mod ilk açılış el rehberi + Ömür boyu istatistikler & Başarımlar
+var endless_tutorial_done: bool = false
+var stat_games_played: int = 0
+var stat_lines_cleared: int = 0
+var stat_max_combo: int = 0
+var stat_total_score: int = 0
+var claimed_achievements: Array = []
+
+const ACHIEVEMENTS: Array = [
+	{"id": "lines_10", "title": "10 satır temizle", "stat": "lines", "target": 10, "coins": 50},
+	{"id": "lines_100", "title": "100 satır temizle", "stat": "lines", "target": 100, "coins": 150},
+	{"id": "combo_3", "title": "3x KOMBO", "stat": "combo", "target": 3, "coins": 80},
+	{"id": "combo_5", "title": "5x KOMBO", "stat": "combo", "target": 5, "coins": 200},
+	{"id": "score_1000", "title": "1000 puan yap", "stat": "best", "target": 1000, "coins": 100},
+	{"id": "score_5000", "title": "5000 puan yap", "stat": "best", "target": 5000, "coins": 250},
+	{"id": "games_10", "title": "10 oyun bitir", "stat": "games", "target": 10, "coins": 100},
+	{"id": "stage_5", "title": "MACERA 5", "stat": "stage", "target": 5, "coins": 150}
+] # "YYYY-MM-DD"
+
+
+func can_claim_daily_login() -> bool:
+	return last_login_reward_key != get_today_key()
+
+
+func claim_daily_login() -> Dictionary:
+	if not can_claim_daily_login():
+		return {}
+	var idx: int = posmod(login_streak_day, LOGIN_REWARDS.size())
+	var rew: Dictionary = LOGIN_REWARDS[idx]
+	match str(rew.get("type", "")):
+		"coins":
+			coins += int(rew.get("amount", 0))
+		"booster":
+			var bid: String = str(rew.get("id", ""))
+			boosters[bid] = get_booster_count(bid) + int(rew.get("amount", 1))
+		"chest":
+			coins += int(rew.get("coins", 0))
+			var cbid: String = str(rew.get("booster", ""))
+			if cbid != "":
+				boosters[cbid] = get_booster_count(cbid) + int(rew.get("amount", 1))
+	last_login_reward_key = get_today_key()
+	login_streak_day = (idx + 1) % LOGIN_REWARDS.size()
+	save_game()
+	state_updated.emit()
+	return rew
 
 
 func _ready() -> void:
@@ -842,7 +902,15 @@ func save_game() -> void:
 		"clan_rune": clan_rune,
 		"clan_weekly_key": clan_weekly_key,
 		"clan_weekly_contribution": clan_weekly_contribution,
-		"clan_claimed_chests": clan_claimed_chests
+		"clan_claimed_chests": clan_claimed_chests,
+		"login_streak_day": login_streak_day,
+		"last_login_reward_key": last_login_reward_key,
+		"endless_tutorial_done": endless_tutorial_done,
+		"stat_games_played": stat_games_played,
+		"stat_lines_cleared": stat_lines_cleared,
+		"stat_max_combo": stat_max_combo,
+		"stat_total_score": stat_total_score,
+		"claimed_achievements": claimed_achievements
 	}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file != null:
@@ -916,6 +984,20 @@ func load_save() -> void:
 	if typeof(raw_chests) == TYPE_ARRAY:
 		for ci in raw_chests:
 			clan_claimed_chests.append(int(ci))
+	login_streak_day = posmod(int(data.get("login_streak_day", 0)), LOGIN_REWARDS.size())
+	last_login_reward_key = str(data.get("last_login_reward_key", ""))
+	endless_tutorial_done = bool(data.get("endless_tutorial_done", false))
+	stat_games_played = maxi(0, int(data.get("stat_games_played", 0)))
+	stat_lines_cleared = maxi(0, int(data.get("stat_lines_cleared", 0)))
+	stat_max_combo = maxi(0, int(data.get("stat_max_combo", 0)))
+	stat_total_score = maxi(0, int(data.get("stat_total_score", 0)))
+	claimed_achievements.clear()
+	var raw_ach: Variant = data.get("claimed_achievements", [])
+	if typeof(raw_ach) == TYPE_ARRAY:
+		for aid in raw_ach:
+			var s: String = str(aid)
+			if s != "" and not claimed_achievements.has(s):
+				claimed_achievements.append(s)
 
 	stage_stars.clear()
 	var raw_stars: Variant = data.get("stage_stars", {})
@@ -935,3 +1017,67 @@ func load_save() -> void:
 			bool(raw_days[0]), bool(raw_days[1]), bool(raw_days[2]),
 			bool(raw_days[3]), bool(raw_days[4]), bool(raw_days[5]), bool(raw_days[6])
 		]
+
+
+# --- ÖMÜR BOYU İSTATİSTİKLER & BAŞARIMLAR ---
+
+func record_line_clear_stat(lines: int, combo: int) -> void:
+	var changed: bool = false
+	if lines > 0:
+		stat_lines_cleared += lines
+		changed = true
+	if combo > stat_max_combo:
+		stat_max_combo = combo
+		changed = true
+	if changed:
+		save_game()
+
+
+func record_game_finished_stat(final_score: int) -> void:
+	stat_games_played += 1
+	stat_total_score += maxi(0, final_score)
+	save_game()
+	state_updated.emit()
+
+
+func get_achievement_progress(ach: Dictionary) -> int:
+	match str(ach.get("stat", "")):
+		"lines": return stat_lines_cleared
+		"combo": return stat_max_combo
+		"best": return maxi(best_normal_endless, best_special_endless)
+		"games": return stat_games_played
+		"stage": return unlocked_stage
+		_: return 0
+
+
+func is_achievement_claimed(ach_id: String) -> bool:
+	return claimed_achievements.has(ach_id)
+
+
+func can_claim_achievement(ach: Dictionary) -> bool:
+	var aid: String = str(ach.get("id", ""))
+	if aid == "" or is_achievement_claimed(aid):
+		return false
+	return get_achievement_progress(ach) >= int(ach.get("target", 1))
+
+
+func claim_achievement(ach_id: String) -> int:
+	for ach in ACHIEVEMENTS:
+		if str(ach["id"]) == ach_id:
+			if not can_claim_achievement(ach):
+				return 0
+			claimed_achievements.append(ach_id)
+			var reward: int = int(ach["coins"])
+			coins += reward
+			save_game()
+			state_updated.emit()
+			return reward
+	return 0
+
+
+func get_unclaimed_achievement_count() -> int:
+	var count: int = 0
+	for ach in ACHIEVEMENTS:
+		if can_claim_achievement(ach):
+			count += 1
+	return count
