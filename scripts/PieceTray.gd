@@ -492,8 +492,13 @@ func _draw() -> void:
 
 	for i in range(SLOT_COUNT):
 		var srect: Rect2 = _get_slot_rect(i)
-		draw_rect(srect, Color(slot_bg.r, slot_bg.g, slot_bg.b, 0.55), true)
-		draw_rect(srect, Color(slot_border.r, slot_border.g, slot_border.b, 0.75 if rotate_mode_active else 0.35), false, 2.4 if rotate_mode_active else 1.4)
+		if bool(td.get("clay", false)):
+			PieceLibrary._round_rect(self, srect, Color(slot_bg.r, slot_bg.g, slot_bg.b, 0.7), 18.0)
+			if rotate_mode_active:
+				draw_rect(srect.grow(-4.0), Color(slot_border.r, slot_border.g, slot_border.b, 0.75), false, 2.4)
+		else:
+			draw_rect(srect, Color(slot_bg.r, slot_bg.g, slot_bg.b, 0.55), true)
+			draw_rect(srect, Color(slot_border.r, slot_border.g, slot_border.b, 0.75 if rotate_mode_active else 0.35), false, 2.4 if rotate_mode_active else 1.4)
 
 		var piece: Dictionary = slots[i]
 		if piece.is_empty() or i == _dragging_slot:

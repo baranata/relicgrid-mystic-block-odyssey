@@ -1170,10 +1170,18 @@ func _draw() -> void:
 		board_origin - Vector2(outer_pad, outer_pad),
 		board_pixel_size + Vector2(outer_pad * 2.0, outer_pad * 2.0)
 	)
-	draw_rect(frame_rect, c_frame_bg, true)
+	var clay: bool = bool(td.get("clay", false))
+	if clay:
+		# Hamur tepsi: yuvarlak köşeli, altında kalın koyu taban
+		var tray_r: Rect2 = frame_rect.grow(6.0)
+		PieceLibrary._round_rect(self, Rect2(tray_r.position + Vector2(0, 6), tray_r.size), c_frame_bg.darkened(0.12), 22.0)
+		PieceLibrary._round_rect(self, tray_r, c_frame_bg, 22.0)
+	else:
+		draw_rect(frame_rect, c_frame_bg, true)
 	# Hafif iç gölge + ince 3px kenarlık (kalın çerçeve ve köşe süsleri kaldırıldı)
-	draw_rect(Rect2(frame_rect.position + Vector2(2.0, 2.0), Vector2(frame_rect.size.x - 4.0, 5.0)), Color(0, 0, 0, 0.28), true)
-	draw_rect(frame_rect, td["border_stone"].lerp(c_frame_border, 0.30), false, 3.0)
+	if not clay:
+		draw_rect(Rect2(frame_rect.position + Vector2(2.0, 2.0), Vector2(frame_rect.size.x - 4.0, 5.0)), Color(0, 0, 0, 0.28), true)
+		draw_rect(frame_rect, td["border_stone"].lerp(c_frame_border, 0.30), false, 3.0)
 
 	var gold_wave: float = 0.5 + 0.5 * sin(_pulse_time * 7.5)
 
@@ -1187,8 +1195,14 @@ func _draw() -> void:
 				continue
 
 			var base_col: Color = c_empty_a if ((r + c) % 2 == 0) else c_empty_b
-			draw_rect(rect, base_col, true)
-			draw_rect(rect, Color(c_stroke.r, c_stroke.g, c_stroke.b, 0.45), false, 1.0)
+			if clay:
+				# Yuvarlak cep: üstte ince gölge (içe basık görünüm)
+				var crad: float = rect.size.x * 0.24
+				PieceLibrary._round_rect(self, rect.grow(-1.0), c_stroke, crad)
+				PieceLibrary._round_rect(self, Rect2(rect.position + Vector2(1.0, 3.0), rect.size - Vector2(2.0, 4.0)), base_col, crad)
+			else:
+				draw_rect(rect, base_col, true)
+				draw_rect(rect, Color(c_stroke.r, c_stroke.g, c_stroke.b, 0.45), false, 1.0)
 
 			if bool(cell["occupied"]):
 				var pop_t: float = float(cell.get("pop_t", 1.0))

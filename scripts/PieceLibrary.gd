@@ -238,12 +238,12 @@ static func create_piece_instance(
 
 ## Pastel tema blok renkleri (aydınlık ve karanlık modda aynı)
 const PASTEL_FILLS: Dictionary = {
-	"jade": Color("#7FD3AE"),
-	"amber": Color("#F4CC5E"),
-	"amethyst": Color("#B99AEA"),
-	"ruby": Color("#F2949F"),
-	"sapphire": Color("#7DBAF0"),
-	"relic_stone": Color("#C9BFAE")
+	"jade": Color("#86D39A"),
+	"amber": Color("#F6CB47"),
+	"amethyst": Color("#B08DE6"),
+	"ruby": Color("#F08A97"),
+	"sapphire": Color("#6FB1EC"),
+	"relic_stone": Color("#CDB79E")
 }
 
 
@@ -255,10 +255,10 @@ static func get_palette(palette_id: String) -> Dictionary:
 		return {
 			"name": base["name"],
 			"fill": f,
-			"highlight": f.lightened(0.45),
-			"shadow": f.darkened(0.22),
+			"highlight": f.lightened(0.42),
+			"shadow": f.darkened(0.24),
 			"inner": f.darkened(0.05),
-			"rune": f.darkened(0.30)
+			"rune": f.darkened(0.28)
 		}
 	if tid == "obsidian_gold":
 		return {
@@ -293,6 +293,9 @@ static func draw_relic_tile(
 	if rect.size.x <= 2.0 or rect.size.y <= 2.0:
 		return
 	var pal: Dictionary = get_palette(palette_id)
+	if bool(ThemeManager.get_theme_data().get("clay", false)):
+		_draw_clay_tile(canvas, rect, pal, palette_id, rune_id, alpha, gold_pulse, is_special_rune)
+		return
 	var c_fill: Color = pal["fill"]
 	var c_hi: Color = pal["highlight"]
 	var c_sh: Color = pal["shadow"]
@@ -335,6 +338,52 @@ static func draw_relic_tile(
 		draw_colorblind_symbol(canvas, rect.get_center() - Vector2(0.0, bevel * 0.2), rect.size.x * 0.22, palette_id, alpha * 0.88)
 	elif rect.size.x >= 22.0:
 		draw_rune_glyph(canvas, rect.get_center() - Vector2(0.0, bevel * 0.2), rect.size.x * 0.20, rune_id, c_rune * Color(1, 1, 1, 0.28))
+
+
+static func _round_rect(canvas: CanvasItem, r: Rect2, col: Color, radius: float) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(int(radius))
+	sb.anti_aliasing = true
+	sb.draw(canvas.get_canvas_item(), r)
+
+
+## Hamur (clay) blok: tombul, yuvarlak köşeli, mat; altta koyu taban, üstte yumuşak ışık,
+## ortada bastırılmış (kabartma) rün.
+static func _draw_clay_tile(canvas: CanvasItem, rect: Rect2, pal: Dictionary, palette_id: String, rune_id: int, alpha: float, gold_pulse: float, is_special_rune: bool) -> void:
+	var sz: float = rect.size.x
+	var rad: float = sz * 0.26
+	var base_h: float = clampf(sz * 0.09, 2.0, 5.0)
+	var c_fill: Color = pal["fill"]
+	var c_sh: Color = pal["shadow"]
+	var c_hi: Color = pal["highlight"]
+	c_fill.a *= alpha
+	c_sh.a *= alpha
+	# Taban (alt koyu kalınlık)
+	_round_rect(canvas, Rect2(rect.position + Vector2(0, base_h), rect.size - Vector2(0, base_h)), c_sh, rad)
+	# Gövde
+	var body := Rect2(rect.position, rect.size - Vector2(0, base_h))
+	_round_rect(canvas, body, c_fill, rad)
+	# Üst yumuşak ışık
+	var hi := Rect2(body.position + Vector2(sz * 0.12, sz * 0.08), Vector2(body.size.x - sz * 0.24, body.size.y * 0.32))
+	_round_rect(canvas, hi, Color(c_hi.r, c_hi.g, c_hi.b, 0.55 * alpha), hi.size.y * 0.5)
+	# Alınabilir satır/ özel parlama
+	if gold_pulse > 0.3 or is_special_rune:
+		var sb := StyleBoxFlat.new()
+		sb.draw_center = false
+		sb.border_color = Color(1.0, 0.86, 0.35, alpha * (0.9 if is_special_rune else gold_pulse))
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(int(rad))
+		sb.anti_aliasing = true
+		sb.draw(canvas.get_canvas_item(), body.grow(-1.0))
+	var center: Vector2 = body.get_center() + Vector2(0, sz * 0.03)
+	if sz >= 16.0 and ThemeManager.colorblind_mode:
+		draw_colorblind_symbol(canvas, center, sz * 0.22, palette_id, alpha * 0.9)
+	elif sz >= 22.0:
+		# Kabartma rün: altta açık, üstte koyu (bastırılmış gibi)
+		var rc: Color = pal["rune"]
+		draw_rune_glyph(canvas, center + Vector2(0, 1.2), sz * 0.21, rune_id, Color(c_hi.r, c_hi.g, c_hi.b, 0.55 * alpha))
+		draw_rune_glyph(canvas, center, sz * 0.21, rune_id, Color(rc.r, rc.g, rc.b, 0.75 * alpha))
 
 
 ## Renk körü modu açıkken her renk paleti için belirgin geometrik sembol çizer:

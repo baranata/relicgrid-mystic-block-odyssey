@@ -7,56 +7,59 @@ signal locale_changed(lang_code: String)
 
 const THEMES: Dictionary = {
 	# Varsayılan ücretsiz tema: aydınlık pastel. Karanlık mod açıkken pastel_dark kullanılır.
+	# Varsayılan ücretsiz tema: hamur (clay) görünümü, aydınlık. Karanlık mod açıkken pastel_dark.
 	"pastel_light": {
 		"id": "pastel_light",
-		"name": "Pastel",
+		"name": "Hamur",
 		"cost": 0,
 		"is_light": true,
-		"shadow_a": 0.10,
-		"bg_deep": Color("#F6F1E7"),
-		"card_bg": Color("#FFFFFF"),
-		"card_dark": Color("#EEE7DA"),
-		"border_gold": Color("#E3A857"),
-		"gold_light": Color("#B5651D"),
-		"border_stone": Color("#E2DACB"),
-		"text_main": Color("#28324E"),
-		"text_dim": Color("#7A8098"),
-		"cell_a": Color("#EFE9DD"),
-		"cell_b": Color("#EAE3D5"),
-		"cell_stroke": Color("#DED6C6"),
-		"void_hole": Color("#E4DCCD"),
-		"accent_secondary": Color("#3E9C77"),
+		"clay": true,
+		"shadow_a": 0.12,
+		"bg_deep": Color("#F8E7D2"),
+		"card_bg": Color("#FFF4E6"),
+		"card_dark": Color("#F0D9BD"),
+		"border_gold": Color("#F0A93B"),
+		"gold_light": Color("#C4622D"),
+		"border_stone": Color("#E8CFAF"),
+		"text_main": Color("#5A3B2E"),
+		"text_dim": Color("#9C7F6C"),
+		"cell_a": Color("#F6E3CB"),
+		"cell_b": Color("#F6E3CB"),
+		"cell_stroke": Color("#E5CBA9"),
+		"void_hole": Color("#EBD4B6"),
+		"accent_secondary": Color("#3F9A5B"),
 		"variants": {
-			"emerald": [Color("#DDF3E8"), Color("#5FB894"), Color("#1F6B4E")],
-			"purple": [Color("#ECE4FA"), Color("#A98BE0"), Color("#4B3384")],
-			"amber_solid": [Color("#FFE8C7"), Color("#E3A857"), Color("#7A4410")],
-			"danger": [Color("#FBE1E1"), Color("#E08A8A"), Color("#8A2D2D")]
+			"emerald": [Color("#9FDDB0"), Color("#6DBF84"), Color("#1F5E33")],
+			"purple": [Color("#C7B0F0"), Color("#9F82DB"), Color("#3E2A78")],
+			"amber_solid": [Color("#F9C85A"), Color("#E3A53A"), Color("#6A3F0A")],
+			"danger": [Color("#F49A9A"), Color("#DB7474"), Color("#6E1F1F")]
 		}
 	},
 	"pastel_dark": {
 		"id": "pastel_dark",
-		"name": "Pastel Gece",
+		"name": "Hamur Gece",
 		"cost": 0,
 		"is_light": false,
+		"clay": true,
 		"shadow_a": 0.35,
-		"bg_deep": Color("#1E2130"),
-		"card_bg": Color("#2A2E40"),
-		"card_dark": Color("#23263A"),
-		"border_gold": Color("#E9B872"),
-		"gold_light": Color("#F4D29C"),
-		"border_stone": Color("#3A3F57"),
-		"text_main": Color("#ECEEF6"),
-		"text_dim": Color("#9AA0BA"),
-		"cell_a": Color("#2A2E42"),
-		"cell_b": Color("#272B3E"),
-		"cell_stroke": Color("#353A52"),
-		"void_hole": Color("#191B27"),
-		"accent_secondary": Color("#8FD9B6"),
+		"bg_deep": Color("#2A2230"),
+		"card_bg": Color("#3A3042"),
+		"card_dark": Color("#322938"),
+		"border_gold": Color("#F0B357"),
+		"gold_light": Color("#FFD58A"),
+		"border_stone": Color("#4B3F55"),
+		"text_main": Color("#F6ECE4"),
+		"text_dim": Color("#B7A6B8"),
+		"cell_a": Color("#3E3447"),
+		"cell_b": Color("#3E3447"),
+		"cell_stroke": Color("#4B3F55"),
+		"void_hole": Color("#221B27"),
+		"accent_secondary": Color("#8FD9A6"),
 		"variants": {
-			"emerald": [Color("#24433A"), Color("#8FD9B6"), Color("#DDF7EA")],
-			"purple": [Color("#342C4D"), Color("#C3A8EE"), Color("#EEE6FF")],
-			"amber_solid": [Color("#4A3A22"), Color("#E9B872"), Color("#FBE9CC")],
-			"danger": [Color("#4A2A2E"), Color("#F09A9A"), Color("#FCE3E3")]
+			"emerald": [Color("#3F6E52"), Color("#86D39A"), Color("#EAFBEF")],
+			"purple": [Color("#54447A"), Color("#B08DE6"), Color("#F1EBFF")],
+			"amber_solid": [Color("#7A5A22"), Color("#F6CB47"), Color("#FFF3D6")],
+			"danger": [Color("#7A3A42"), Color("#F08A97"), Color("#FFE6E9")]
 		}
 	},
 	"emerald_temple": {
@@ -1018,6 +1021,22 @@ func make_button(
 	disabled_sb.border_width_bottom = 3
 	disabled_sb.shadow_size = 0
 
+	# Hamur temasında tombul buton: kenar çizgisi yok, altta aynı rengin koyusu kalın taban
+	if bool(td.get("clay", false)):
+		for sb_var in [normal_sb, hover_sb, pressed_sb, disabled_sb]:
+			var csb: StyleBoxFlat = sb_var
+			var base: Color = csb.bg_color
+			csb.border_color = base.darkened(0.16)
+			csb.border_width_left = 0
+			csb.border_width_right = 0
+			csb.border_width_top = 0
+			csb.set_corner_radius_all(maxi(corner_radius, 18))
+			csb.shadow_color = Color(0, 0, 0, 0.08 if td.get("is_light", false) else 0.25)
+		normal_sb.border_width_bottom = 5
+		hover_sb.border_width_bottom = 5
+		hover_sb.bg_color = normal_sb.bg_color.lightened(0.06)
+		pressed_sb.border_width_bottom = 2
+		disabled_sb.border_width_bottom = 3
 	b.add_theme_stylebox_override("normal", normal_sb)
 	b.add_theme_stylebox_override("hover", hover_sb)
 	b.add_theme_stylebox_override("pressed", pressed_sb)
