@@ -6,6 +6,59 @@ signal theme_changed(theme_id: String)
 signal locale_changed(lang_code: String)
 
 const THEMES: Dictionary = {
+	# Varsayılan ücretsiz tema: aydınlık pastel. Karanlık mod açıkken pastel_dark kullanılır.
+	"pastel_light": {
+		"id": "pastel_light",
+		"name": "Pastel",
+		"cost": 0,
+		"is_light": true,
+		"shadow_a": 0.10,
+		"bg_deep": Color("#F6F1E7"),
+		"card_bg": Color("#FFFFFF"),
+		"card_dark": Color("#EEE7DA"),
+		"border_gold": Color("#E3A857"),
+		"gold_light": Color("#B5651D"),
+		"border_stone": Color("#E2DACB"),
+		"text_main": Color("#28324E"),
+		"text_dim": Color("#7A8098"),
+		"cell_a": Color("#EFE9DD"),
+		"cell_b": Color("#EAE3D5"),
+		"cell_stroke": Color("#DED6C6"),
+		"void_hole": Color("#E4DCCD"),
+		"accent_secondary": Color("#3E9C77"),
+		"variants": {
+			"emerald": [Color("#DDF3E8"), Color("#5FB894"), Color("#1F6B4E")],
+			"purple": [Color("#ECE4FA"), Color("#A98BE0"), Color("#4B3384")],
+			"amber_solid": [Color("#FFE8C7"), Color("#E3A857"), Color("#7A4410")],
+			"danger": [Color("#FBE1E1"), Color("#E08A8A"), Color("#8A2D2D")]
+		}
+	},
+	"pastel_dark": {
+		"id": "pastel_dark",
+		"name": "Pastel Gece",
+		"cost": 0,
+		"is_light": false,
+		"shadow_a": 0.35,
+		"bg_deep": Color("#1E2130"),
+		"card_bg": Color("#2A2E40"),
+		"card_dark": Color("#23263A"),
+		"border_gold": Color("#E9B872"),
+		"gold_light": Color("#F4D29C"),
+		"border_stone": Color("#3A3F57"),
+		"text_main": Color("#ECEEF6"),
+		"text_dim": Color("#9AA0BA"),
+		"cell_a": Color("#2A2E42"),
+		"cell_b": Color("#272B3E"),
+		"cell_stroke": Color("#353A52"),
+		"void_hole": Color("#191B27"),
+		"accent_secondary": Color("#8FD9B6"),
+		"variants": {
+			"emerald": [Color("#24433A"), Color("#8FD9B6"), Color("#DDF7EA")],
+			"purple": [Color("#342C4D"), Color("#C3A8EE"), Color("#EEE6FF")],
+			"amber_solid": [Color("#4A3A22"), Color("#E9B872"), Color("#FBE9CC")],
+			"danger": [Color("#4A2A2E"), Color("#F09A9A"), Color("#FCE3E3")]
+		}
+	},
 	"emerald_temple": {
 		"id": "emerald_temple",
 		"name": "Zümrüt Tapınak",
@@ -62,7 +115,9 @@ const THEMES: Dictionary = {
 	}
 }
 
-const THEME_ORDER: Array = ["emerald_temple", "obsidian_gold", "glacier_rune"]
+## Mağazada gösterilen temalar. pastel_light/pastel_dark karanlık mod ayarına göre seçilir.
+const THEME_ORDER: Array = ["pastel_light", "obsidian_gold", "glacier_rune"]
+const FREE_THEME_IDS: Array = ["pastel_light", "pastel_dark", "emerald_temple", ""]
 
 
 const SETTINGS_PATH: String = "user://settings.cfg"
@@ -607,6 +662,8 @@ const LOCALES: Dictionary = {
 }
 
 var colorblind_mode: bool = false
+## Ücretsiz pastel temanın karanlık hali (Ayarlar > Karanlık mod)
+var dark_mode: bool = false
 var lang: String = "tr"
 var font_body: Font = null
 var font_display: Font = null
@@ -630,6 +687,7 @@ func _load_accessibility_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		colorblind_mode = bool(cfg.get_value("accessibility", "colorblind_mode", false))
+		dark_mode = bool(cfg.get_value("display", "dark_mode", false))
 		var saved_lang: String = str(cfg.get_value("general", "lang", ""))
 		lang = saved_lang if LOCALES.has(saved_lang) else _detect_device_lang()
 	else:
@@ -666,6 +724,21 @@ func toggle_language() -> String:
 	var next_code: String = str(LANG_ORDER[(idx + 1) % LANG_ORDER.size()])
 	set_language(next_code)
 	return lang
+
+
+func toggle_dark_mode() -> bool:
+	dark_mode = not dark_mode
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("display", "dark_mode", dark_mode)
+	cfg.save(SETTINGS_PATH)
+	RenderingServer.set_default_clear_color(get_color("bg_deep"))
+	theme_changed.emit(get_active_theme_id())
+	return dark_mode
+
+
+func is_light_theme() -> bool:
+	return bool(get_theme_data().get("is_light", false))
 
 
 func toggle_colorblind_mode() -> bool:
@@ -776,16 +849,18 @@ func _resolve_color(v: Variant, fallback: Color) -> Color:
 
 func get_active_theme_id() -> String:
 	var tid: String = GameState.active_theme
-	if THEMES.has(tid):
-		return tid
-	return "emerald_temple"
+	if FREE_THEME_IDS.has(tid) or not THEMES.has(tid):
+		return "pastel_dark" if dark_mode else "pastel_light"
+	return tid
 
 
 func get_theme_data(theme_id: String = "") -> Dictionary:
 	var use_id: String = theme_id if theme_id != "" else get_active_theme_id()
+	if use_id in ["pastel_light", "pastel_dark"]:
+		use_id = "pastel_dark" if dark_mode else "pastel_light"
 	if THEMES.has(use_id):
 		return THEMES[use_id]
-	return THEMES["emerald_temple"]
+	return THEMES["pastel_light"]
 
 
 func get_color(key: String) -> Color:
@@ -798,9 +873,9 @@ func get_color(key: String) -> Color:
 func apply_theme(theme_id: String) -> void:
 	if not THEMES.has(theme_id):
 		return
-	GameState.active_theme = theme_id
+	GameState.active_theme = "pastel_light" if FREE_THEME_IDS.has(theme_id) else theme_id
 	GameState.save_game()
-	RenderingServer.set_default_clear_color(THEMES[theme_id]["bg_deep"])
+	RenderingServer.set_default_clear_color(get_color("bg_deep"))
 	theme_changed.emit(theme_id)
 
 
@@ -824,7 +899,7 @@ func make_card_style(
 	sb.border_width_right = 2
 	sb.border_width_bottom = 6
 	sb.set_corner_radius_all(corner_radius)
-	sb.shadow_color = Color(0, 0, 0, 0.42)
+	sb.shadow_color = Color(0, 0, 0, float(td.get("shadow_a", 0.42)))
 	sb.shadow_size = 6
 	sb.shadow_offset = Vector2(0, 4)
 	sb.content_margin_left = pad_h
@@ -880,6 +955,12 @@ func make_button(
 			bg_col = Color("#301F22")
 			border_col = Color("#C97A7A")
 			txt_col = Color("#F2DFDF")
+	# Pastel temalar kendi buton renklerini taşır
+	var tv: Dictionary = td.get("variants", {})
+	if tv.has(variant):
+		bg_col = tv[variant][0]
+		border_col = tv[variant][1]
+		txt_col = tv[variant][2]
 
 	var b := Button.new()
 	b.text = localize(text_val)
@@ -899,7 +980,7 @@ func make_button(
 	normal_sb.border_width_right = 1
 	normal_sb.border_width_bottom = 3
 	normal_sb.set_corner_radius_all(corner_radius)
-	normal_sb.shadow_color = Color(0, 0, 0, 0.20)
+	normal_sb.shadow_color = Color(0, 0, 0, 0.20 * (0.5 if td.get("is_light", false) else 1.0))
 	normal_sb.shadow_size = 3
 	normal_sb.shadow_offset = Vector2(0, 2)
 	var is_icon_only: bool = (b.text == "" and icon_name != "")

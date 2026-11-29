@@ -289,8 +289,8 @@ func _build_layout() -> void:
 
 	_tutorial_banner = PanelContainer.new()
 	var tb_sb := StyleBoxFlat.new()
-	tb_sb.bg_color = Color("#0F2A22")
-	tb_sb.border_color = Color("#34D399")
+	tb_sb.bg_color = ThemeManager.get_color("card_bg")
+	tb_sb.border_color = ThemeManager.get_color("accent_secondary")
 	tb_sb.set_border_width_all(2)
 	tb_sb.set_corner_radius_all(12)
 	tb_sb.content_margin_left = 12
@@ -303,9 +303,9 @@ func _build_layout() -> void:
 	var tb_vb := VBoxContainer.new()
 	tb_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tb_vb.add_theme_constant_override("separation", 1)
-	_tutorial_title_lbl = ThemeManager.make_label("", 13, Color("#6EE7B7"))
+	_tutorial_title_lbl = ThemeManager.make_label("", 14, "accent_secondary")
 	tb_vb.add_child(_tutorial_title_lbl)
-	_tutorial_tip_lbl = ThemeManager.make_label("", 14, "text_main")
+	_tutorial_tip_lbl = ThemeManager.make_label("", 17, "text_main")
 	_tutorial_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tb_vb.add_child(_tutorial_tip_lbl)
 	tb_hb.add_child(tb_vb)
@@ -1660,8 +1660,9 @@ func _show_tutorial_hand(target: Array) -> void:
 	hand.size = Vector2(56, 56)
 	hand.z_index = 25
 	hand.draw.connect(func() -> void:
-		hand.draw_circle(Vector2(28, 28), 24.0, Color(1, 1, 1, 0.18))
-		hand.draw_circle(Vector2(28, 28), 13.0, Color(1, 1, 1, 0.9))
+		var hc: Color = ThemeManager.get_color("border_gold")
+		hand.draw_circle(Vector2(28, 28), 24.0, Color(hc.r, hc.g, hc.b, 0.25))
+		hand.draw_circle(Vector2(28, 28), 13.0, hc)
 	)
 	add_child(hand)
 	_tut_hand = hand
@@ -1715,7 +1716,7 @@ func _show_endless_hand_tutorial() -> void:
 
 	var pill := PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.add_theme_stylebox_override("panel", ThemeManager.make_card_style(Color(0.06, 0.14, 0.10, 0.92), Color("#F59E0B"), 18, 26, 10))
+	pill.add_theme_stylebox_override("panel", ThemeManager.make_card_style(ThemeManager.get_color("card_bg"), ThemeManager.get_color("border_gold"), 18, 26, 10))
 	var lbl := ThemeManager.make_label("PARÇAYI TAHTAYA SÜRÜKLE", 19, "gold_light", true)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(lbl)

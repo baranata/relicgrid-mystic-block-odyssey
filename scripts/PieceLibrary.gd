@@ -236,9 +236,30 @@ static func create_piece_instance(
 	}
 
 
+## Pastel tema blok renkleri (aydınlık ve karanlık modda aynı)
+const PASTEL_FILLS: Dictionary = {
+	"jade": Color("#7FD3AE"),
+	"amber": Color("#F4CC5E"),
+	"amethyst": Color("#B99AEA"),
+	"ruby": Color("#F2949F"),
+	"sapphire": Color("#7DBAF0"),
+	"relic_stone": Color("#C9BFAE")
+}
+
+
 static func get_palette(palette_id: String) -> Dictionary:
 	var base: Dictionary = PALETTES[palette_id] if PALETTES.has(palette_id) else PALETTES["jade"]
-	var tid: String = GameState.active_theme
+	var tid: String = ThemeManager.get_active_theme_id()
+	if tid == "pastel_light" or tid == "pastel_dark":
+		var f: Color = PASTEL_FILLS.get(palette_id, PASTEL_FILLS["jade"])
+		return {
+			"name": base["name"],
+			"fill": f,
+			"highlight": f.lightened(0.45),
+			"shadow": f.darkened(0.22),
+			"inner": f.darkened(0.05),
+			"rune": f.darkened(0.30)
+		}
 	if tid == "obsidian_gold":
 		return {
 			"name": base["name"],

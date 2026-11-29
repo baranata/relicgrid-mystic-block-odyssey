@@ -281,7 +281,7 @@ func _make_theme_card(theme_id: String) -> PanelContainer:
 	var t_data: Dictionary = ThemeManager.get_theme_data(theme_id)
 	var cost: int = int(t_data["cost"])
 	var unlocked: bool = GameState.is_theme_unlocked(theme_id)
-	var equipped: bool = (GameState.active_theme == theme_id)
+	var equipped: bool = (ThemeManager.get_active_theme_id() == theme_id) or (theme_id == "pastel_light" and ThemeManager.get_active_theme_id() == "pastel_dark")
 
 	var card := PanelContainer.new()
 	var border_col: Color = t_data["border_gold"] if equipped else t_data["border_stone"]

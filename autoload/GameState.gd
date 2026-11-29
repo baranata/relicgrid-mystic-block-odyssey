@@ -380,6 +380,9 @@ func grant_lowest_booster(cap: int = 9) -> String:
 
 
 func is_theme_unlocked(theme_id: String) -> bool:
+	# Ücretsiz temalar (pastel) herkese açık
+	if ThemeManager.FREE_THEME_IDS.has(theme_id):
+		return true
 	return unlocked_themes.has(theme_id)
 
 
