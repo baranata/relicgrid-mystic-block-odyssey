@@ -81,7 +81,7 @@ func _process(delta: float) -> void:
 
 func _rebuild_menu() -> void:
 	var main_vbox: VBoxContainer = $SafeMargin/MainVBox
-	main_vbox.add_theme_constant_override("separation", 22)
+	main_vbox.add_theme_constant_override("separation", 16)
 	for ch in main_vbox.get_children():
 		ch.queue_free()
 	if _endless_modal != null and is_instance_valid(_endless_modal):
@@ -91,17 +91,19 @@ func _rebuild_menu() -> void:
 		_exit_modal.queue_free()
 		_exit_modal = null
 
-	# 1) ÜST BAR (Altın + Görevler + Pazar + Ayarlar)
+	# 1) ÜST BAR — Altın oranlı sade & taşmasız üst şerit (60px yükseklik)
 	var top_bar := HBoxContainer.new()
-	top_bar.add_theme_constant_override("separation", 12)
-	top_bar.add_child(ThemeManager.make_coin_pill(GameState.coins, 28)["panel"])
+	top_bar.add_theme_constant_override("separation", 10)
+	var coin_p: PanelContainer = ThemeManager.make_coin_pill(GameState.coins, 22)["panel"]
+	coin_p.custom_minimum_size = Vector2(118, 60)
+	top_bar.add_child(coin_p)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.add_child(spacer)
 
-	var quest_btn := ThemeManager.make_button("", 24, "emerald", 18, "quest")
-	quest_btn.custom_minimum_size = Vector2(74, 72)
+	var quest_btn := ThemeManager.make_button("", 22, "emerald", 16, "quest")
+	quest_btn.custom_minimum_size = Vector2(60, 60)
 	quest_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		var panel: Control = QuestsPanelScript.new()
@@ -117,8 +119,8 @@ func _rebuild_menu() -> void:
 		quest_btn.add_child(_make_badge(quest_left))
 	top_bar.add_child(quest_btn)
 
-	var ach_btn := ThemeManager.make_button("", 24, "stone", 18, "medal")
-	ach_btn.custom_minimum_size = Vector2(70, 72)
+	var ach_btn := ThemeManager.make_button("", 22, "stone", 16, "medal")
+	ach_btn.custom_minimum_size = Vector2(60, 60)
 	ach_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		var ap: Control = AchievementsPanelScript.new()
@@ -134,16 +136,16 @@ func _rebuild_menu() -> void:
 		ach_btn.add_child(_make_badge(ach_left))
 	top_bar.add_child(ach_btn)
 
-	var shop_btn := ThemeManager.make_button(ThemeManager.t("shop"), 24, "amber_solid", 18, "shop")
-	shop_btn.custom_minimum_size = Vector2(0, 72)
+	var shop_btn := ThemeManager.make_button(ThemeManager.t("shop"), 20, "amber_solid", 16, "shop")
+	shop_btn.custom_minimum_size = Vector2(118, 60)
 	shop_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		get_tree().change_scene_to_file("res://scenes/ShopScene.tscn")
 	)
 	top_bar.add_child(shop_btn)
 
-	var settings_btn := ThemeManager.make_button("", 24, "stone", 18, "settings")
-	settings_btn.custom_minimum_size = Vector2(74, 72)
+	var settings_btn := ThemeManager.make_button("", 22, "stone", 16, "settings")
+	settings_btn.custom_minimum_size = Vector2(60, 60)
 	settings_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		var sp: Control = SettingsPanelScript.new()
@@ -157,24 +159,24 @@ func _rebuild_menu() -> void:
 	top_bar.add_child(settings_btn)
 	main_vbox.add_child(top_bar)
 
-	# 2) AMBLEM VE BAŞLIK
+	# 2) AMBLEM VE BAŞLIK (Altın Oran φ = 1.618: dış halka 104px / iç taş 64px)
 	var hero_vb := VBoxContainer.new()
-	hero_vb.add_theme_constant_override("separation", 6)
+	hero_vb.add_theme_constant_override("separation", 4)
 	var crest := Control.new()
-	crest.custom_minimum_size = Vector2(0, 128)
+	crest.custom_minimum_size = Vector2(0, 114)
 	crest.draw.connect(func() -> void:
 		var c: Vector2 = crest.size * 0.5
 		var pulse: float = 0.5 + 0.5 * sin(_time_acc * 2.6)
-		crest.draw_arc(c, 60.0 + pulse * 3.0, 0.0, TAU, 48, Color(0.96, 0.62, 0.04, 0.45), 3.0, true)
-		PieceLibrary.draw_relic_tile(crest, Rect2(c - Vector2(40, 40), Vector2(80, 80)), "jade", 0, 1.0, 0.6, true)
+		crest.draw_arc(c, 52.0 + pulse * 2.5, 0.0, TAU, 48, Color(0.96, 0.62, 0.04, 0.45), 2.8, true)
+		PieceLibrary.draw_relic_tile(crest, Rect2(c - Vector2(32, 32), Vector2(64, 64)), "jade", 0, 1.0, 0.6, true)
 	)
 	hero_vb.add_child(crest)
-	hero_vb.add_child(ThemeManager.make_title("RELICGRID", 72, "gold_light"))
+	hero_vb.add_child(ThemeManager.make_title("RELICGRID", 64, "gold_light"))
 	main_vbox.add_child(hero_vb)
 
-	# 3) 3 İSTATİSTİK KUTUSU
+	# 3) 3 İSTATİSTİK KUTUSU (Eşit 1/3 genişlik)
 	var stats_row := HBoxContainer.new()
-	stats_row.add_theme_constant_override("separation", 16)
+	stats_row.add_theme_constant_override("separation", 12)
 	var league_info: Dictionary = GameState.get_current_league_info()
 	stats_row.add_child(_make_stat_pill(ThemeManager.t("stage"), "%d" % GameState.unlocked_stage, "%d %s" % [GameState.get_total_stars(), ThemeManager.t("stars_suffix")], ThemeManager.get_color("gold_light")))
 	stats_row.add_child(_make_stat_pill(ThemeManager.t("streak"), "%d %s" % [GameState.daily_streak, ThemeManager.t("days_suffix")], "%s %d" % [ThemeManager.t("best_prefix"), GameState.best_daily_streak], Color("#34D399")))
@@ -184,16 +186,16 @@ func _rebuild_menu() -> void:
 	# 4) 7 GÜNLÜK MOZAİK RÜN ŞERİDİ
 	var mosaic_card := _make_flat_card()
 	_mosaic_strip = Control.new()
-	_mosaic_strip.custom_minimum_size = Vector2(0, 90)
+	_mosaic_strip.custom_minimum_size = Vector2(0, 76)
 	_mosaic_strip.draw.connect(_draw_weekly_mosaic_strip)
 	mosaic_card.add_child(_mosaic_strip)
 	main_vbox.add_child(mosaic_card)
 
-	# 5) ANA MOD BUTONLARI: tek ana buton (Devam) + Kampanya + 2x2 ızgara
+	# 5) ANA MOD BUTONLARI: Altın oranlı hiyerarşi (94px ana / 82px ikincil / 62px klan)
 	var btn_box := VBoxContainer.new()
 	btn_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	btn_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_box.add_theme_constant_override("separation", 16)
+	btn_box.add_theme_constant_override("separation", 14)
 
 	var saved: Dictionary = BoardSaveManager.get_latest_run()
 	var has_resume: bool = false
@@ -201,8 +203,8 @@ func _rebuild_menu() -> void:
 		var is_stale_daily: bool = int(saved.get("mode", -1)) == GameState.PlayMode.DAILY_MOSAIC and str(saved.get("day_key", "")) != GameState.get_today_key()
 		has_resume = not is_stale_daily
 	if has_resume:
-		var btn_resume := ThemeManager.make_button("%s%d %s" % [ThemeManager.t("resume_prefix"), int(saved.get("score", 0)), ThemeManager.t("pts_suffix")], 34, "emerald", 20, "play")
-		btn_resume.custom_minimum_size = Vector2(0, 112)
+		var btn_resume := ThemeManager.make_button("%s%d %s" % [ThemeManager.t("resume_prefix"), int(saved.get("score", 0)), ThemeManager.t("pts_suffix")], 30, "emerald", 18, "play")
+		btn_resume.custom_minimum_size = Vector2(0, 94)
 		btn_resume.pressed.connect(func() -> void:
 			AudioManager.play_pickup()
 			GameState.active_mode = int(saved.get("mode", 0)) as GameState.PlayMode
@@ -211,8 +213,8 @@ func _rebuild_menu() -> void:
 		)
 		btn_box.add_child(btn_resume)
 
-	var btn_camp := ThemeManager.make_button("%s%d/100" % [ThemeManager.t("adventure_prefix"), GameState.unlocked_stage], 32, "gold", 20, "sword")
-	btn_camp.custom_minimum_size = Vector2(0, 100 if has_resume else 112)
+	var btn_camp := ThemeManager.make_button("%s%d/100" % [ThemeManager.t("adventure_prefix"), GameState.unlocked_stage], 28, "gold", 18, "sword")
+	btn_camp.custom_minimum_size = Vector2(0, 88 if has_resume else 96)
 	btn_camp.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		GameState.campaign_page = int((GameState.unlocked_stage - 1) / 20)
@@ -222,8 +224,8 @@ func _rebuild_menu() -> void:
 
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 16)
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
 
 	var daily_done: bool = GameState.is_daily_completed_today()
 	grid.add_child(_make_mode_button(ThemeManager.t("daily"), "check" if daily_done else "sun", "amber_solid", func() -> void:
@@ -246,8 +248,8 @@ func _rebuild_menu() -> void:
 	btn_box.add_child(grid)
 
 	var clan_txt: String = ("%s%s" % [ThemeManager.t("clan_prefix"), GameState.clan_name]) if GameState.is_in_clan() else ThemeManager.t("clan_join")
-	var btn_clan := ThemeManager.make_button(clan_txt, 24, "stone", 18, "trophy")
-	btn_clan.custom_minimum_size = Vector2(0, 72)
+	var btn_clan := ThemeManager.make_button(clan_txt, 22, "stone", 16, "trophy")
+	btn_clan.custom_minimum_size = Vector2(0, 62)
 	btn_clan.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		get_tree().change_scene_to_file("res://scenes/ClanScene.tscn")
@@ -257,8 +259,8 @@ func _rebuild_menu() -> void:
 
 	# 6) REKLAM YER TUTUCU (NO ADS alındığında kalıcı olarak gizlenir)
 	if not GameState.no_ads:
-		var ad_bar := ThemeManager.make_button("REKLAM  ·  NO ADS", 20, "stone", 12, "noads")
-		ad_bar.custom_minimum_size = Vector2(0, 64)
+		var ad_bar := ThemeManager.make_button("REKLAM  ·  NO ADS", 18, "stone", 12, "noads")
+		ad_bar.custom_minimum_size = Vector2(0, 56)
 		ad_bar.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
 			get_tree().change_scene_to_file("res://scenes/ShopScene.tscn")
@@ -270,9 +272,11 @@ func _rebuild_menu() -> void:
 
 
 func _make_mode_button(txt: String, icon_name: String, variant: String, on_press: Callable) -> Button:
-	var b := ThemeManager.make_button(txt, 28, variant, 20, icon_name)
-	b.custom_minimum_size = Vector2(0, 92)
+	var b := ThemeManager.make_button(txt, 24, variant, 18, icon_name)
+	b.custom_minimum_size = Vector2(0, 82)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.clip_text = true
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		on_press.call()
@@ -285,17 +289,17 @@ func _make_badge(n: int) -> Control:
 	var badge := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("#DC2626")
-	sb.set_corner_radius_all(18)
+	sb.set_corner_radius_all(14)
 	sb.border_color = ThemeManager.get_color("bg_deep")
-	sb.set_border_width_all(3)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
+	sb.set_border_width_all(2)
+	sb.content_margin_left = 7
+	sb.content_margin_right = 7
 	badge.add_theme_stylebox_override("panel", sb)
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.add_child(ThemeManager.make_label(str(n), 20, Color.WHITE, true))
+	badge.add_child(ThemeManager.make_label(str(n), 15, Color.WHITE, true))
 	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	badge.offset_left = -30
-	badge.offset_top = -14
+	badge.offset_left = -20
+	badge.offset_top = -10
 	return badge
 
 
@@ -476,10 +480,18 @@ func _make_stat_pill(caption: String, big_num: String, sub_num: String, accent: 
 	var p := _make_flat_card()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 0)
-	vb.add_child(ThemeManager.make_label(caption, 18, "text_dim", true))
-	vb.add_child(ThemeManager.make_label(big_num, 38, accent, true))
-	vb.add_child(ThemeManager.make_label(sub_num, 20, "text_main", true))
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 2)
+	var cap_lbl := ThemeManager.make_label(caption, 15, "text_dim", true)
+	cap_lbl.clip_text = true
+	cap_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var num_lbl := ThemeManager.make_label(big_num, 32, accent, true)
+	var sub_lbl := ThemeManager.make_label(sub_num, 16, "text_main", true)
+	sub_lbl.clip_text = true
+	sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	vb.add_child(cap_lbl)
+	vb.add_child(num_lbl)
+	vb.add_child(sub_lbl)
 	p.add_child(vb)
 	return p
 

@@ -902,8 +902,9 @@ func make_button(
 	normal_sb.shadow_color = Color(0, 0, 0, 0.40)
 	normal_sb.shadow_size = 5
 	normal_sb.shadow_offset = Vector2(0, 3)
-	normal_sb.content_margin_left = 14
-	normal_sb.content_margin_right = 14
+	var is_icon_only: bool = (b.text == "" and icon_name != "")
+	normal_sb.content_margin_left = 8 if is_icon_only else 14
+	normal_sb.content_margin_right = 8 if is_icon_only else 14
 	normal_sb.content_margin_top = 8
 	normal_sb.content_margin_bottom = 11
 
@@ -930,11 +931,17 @@ func make_button(
 	b.add_theme_stylebox_override("pressed", pressed_sb)
 	b.add_theme_stylebox_override("disabled", disabled_sb)
 
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if icon_name != "":
 		b.icon = get_icon(icon_name)
 		var is_art: bool = is_full_color_icon(icon_name)
-		b.add_theme_constant_override("icon_max_width", int(font_sz * (1.45 if is_art else 1.15)))
-		b.add_theme_constant_override("h_separation", 8)
+		b.add_theme_constant_override("icon_max_width", int(font_sz * (1.45 if is_art else 1.22)))
+		if b.text == "":
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.add_theme_constant_override("h_separation", 0)
+		else:
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.add_theme_constant_override("h_separation", 8)
 		var icon_col: Color = Color.WHITE if is_art else (border_col if variant in ["emerald", "purple"] else txt_col)
 		for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 			b.add_theme_color_override(state, icon_col)

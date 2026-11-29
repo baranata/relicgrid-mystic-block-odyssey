@@ -95,7 +95,7 @@ func _setup_music_player() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_music_player = AudioStreamPlayer.new()
-	_music_player.volume_db = -14.5
+	_music_player.volume_db = -11.5
 	if bgm_music == null and ResourceLoader.exists("res://assets/audio/temple_bgm.wav"):
 		bgm_music = load("res://assets/audio/temple_bgm.wav")
 	if bgm_music is AudioStreamWAV:

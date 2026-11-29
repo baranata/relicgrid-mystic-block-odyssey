@@ -1610,16 +1610,21 @@ func _show_endless_hand_tutorial() -> void:
 	add_child(overlay)
 	_endless_hand_overlay = overlay
 
-	# Alt ipucu bandı
+	# Alt ipucu bandı (tüm ekran oranlarında tam ortalı)
+	var top_center := CenterContainer.new()
+	top_center.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top_center.offset_top = 148
+	top_center.offset_bottom = 204
+	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(top_center)
+
 	var pill := PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.add_theme_stylebox_override("panel", ThemeManager.make_card_style(Color(0.06, 0.14, 0.10, 0.92), Color("#F59E0B"), 18, 22, 10))
+	pill.add_theme_stylebox_override("panel", ThemeManager.make_card_style(Color(0.06, 0.14, 0.10, 0.92), Color("#F59E0B"), 18, 26, 10))
 	var lbl := ThemeManager.make_label("PARÇAYI TAHTAYA SÜRÜKLE", 19, "gold_light", true)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(lbl)
-	pill.position = Vector2(150, 155)
-	pill.custom_minimum_size = Vector2(420, 48)
-	overlay.add_child(pill)
+	top_center.add_child(pill)
 
 	# Sürükleyen parlayan dokunuş halkası + işaretçi
 	var hand := Control.new()
