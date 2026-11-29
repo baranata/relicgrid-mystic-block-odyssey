@@ -67,7 +67,7 @@ func _on_theme_changed(_tid: String) -> void:
 
 func _process(delta: float) -> void:
 	_pulse_time += delta
-	var needs_redraw: bool = ghost_active or (active_booster != "")
+	var needs_redraw: bool = ghost_active or (active_booster != "") or not tutorial_cells.is_empty()
 
 	for r in range(rows):
 		if r >= cells.size():
@@ -90,6 +90,43 @@ func _process(delta: float) -> void:
 
 	if needs_redraw:
 		queue_redraw()
+
+
+## Öğretici: boş değilse parça sadece bu hücrelere bırakılabilir ve bu hücreler parlar.
+var tutorial_cells: Array[Vector2i] = []
+
+
+func set_tutorial_cells(list: Array) -> void:
+	tutorial_cells.clear()
+	for p in list:
+		tutorial_cells.append(Vector2i(int(p[0]), int(p[1])))
+	queue_redraw()
+
+
+## Öğretici adımı için tahtaya hazır blok koyar. list: [[sütun, satır], ...]
+func add_tutorial_blocks(list: Array, pal: String = "jade") -> void:
+	for p in list:
+		var c: int = int(p[0])
+		var r: int = int(p[1])
+		if not _in_bounds(r, c) or not bool(cells[r][c]["active"]):
+			continue
+		var cell: Dictionary = _make_empty_cell(true)
+		cell["occupied"] = true
+		cell["palette_id"] = pal
+		cell["rune_id"] = (c + r) % 6
+		cell["pop_t"] = 0.0
+		cells[r][c] = cell
+	queue_redraw()
+
+
+func _fits_tutorial(piece_data: Dictionary, anchor: Vector2i) -> bool:
+	if tutorial_cells.is_empty():
+		return true
+	for off in piece_data["cells"]:
+		var v: Vector2i = off
+		if not tutorial_cells.has(Vector2i(anchor.x + v.x, anchor.y + v.y)):
+			return false
+	return true
 
 
 func setup_from_level(config: Dictionary) -> void:
@@ -601,16 +638,17 @@ func update_hover_preview(piece_data: Dictionary, global_visual_center: Vector2)
 	var exact_x: float = (local_top_left.x - board_origin.x) / step
 	var exact_y: float = (local_top_left.y - board_origin.y) / step
 	var best_anchor := Vector2i(int(round(exact_x)), int(round(exact_y)))
-	var valid: bool = can_place_piece(piece_data, best_anchor)
+	var valid: bool = can_place_piece(piece_data, best_anchor) and _fits_tutorial(piece_data, best_anchor)
 
 	if not valid:
-		var best_dist: float = 0.44
+		# Parmak tam hizada değilse en yakın uygun yere yapıştır (Block Blast gibi affedici)
+		var best_dist: float = 0.75 if tutorial_cells.is_empty() else 1.6
 		for dy in [-1, 0, 1]:
 			for dx in [-1, 0, 1]:
 				if dx == 0 and dy == 0:
 					continue
 				var cand := Vector2i(best_anchor.x + dx, best_anchor.y + dy)
-				if can_place_piece(piece_data, cand):
+				if can_place_piece(piece_data, cand) and _fits_tutorial(piece_data, cand):
 					var dist: float = Vector2(exact_x - float(cand.x), exact_y - float(cand.y)).length()
 					if dist < best_dist:
 						best_dist = dist
@@ -1211,6 +1249,15 @@ func _draw() -> void:
 						var hrect: Rect2 = get_cell_rect(tr, tc)
 						draw_rect(hrect, Color(0.98, 0.35, 0.20, 0.30 + 0.20 * gold_wave), true)
 						draw_rect(hrect, COLOR_GOLD_GLOW, false, 2.5)
+
+	# Öğretici: parçanın gideceği boşluk yavaşça parlar
+	if not tutorial_cells.is_empty():
+		var tw: float = 0.5 + 0.5 * sin(_pulse_time * 3.0)
+		for tcell in tutorial_cells:
+			if _in_bounds(tcell.y, tcell.x) and not bool(cells[tcell.y][tcell.x]["occupied"]):
+				var trect: Rect2 = get_cell_rect(tcell.y, tcell.x)
+				draw_rect(trect, Color(0.99, 0.85, 0.30, 0.18 + 0.22 * tw), true)
+				draw_rect(trect, Color(0.99, 0.85, 0.30, 0.85), false, 3.0)
 
 
 func _draw_occupied_cell(rect: Rect2, cell: Dictionary, glow_amt: float, in_preview: bool, preview_pal: String = "") -> void:

@@ -33,6 +33,11 @@ var _record_banner_lbl: Label
 var _tutorial_banner: PanelContainer
 var _tutorial_title_lbl: Label
 var _tutorial_tip_lbl: Label
+## Adımlı öğretici: -1 = yok/bitti
+var _tut_steps: Array = []
+var _tut_step: int = -1
+var _tut_hand: Control = null
+var _tut_hand_tween: Tween = null
 var _endless_hand_overlay: Control
 var _endless_hand_tween: Tween
 
@@ -527,6 +532,10 @@ func _start_configured_level(clear_save: bool = true) -> void:
 
 	_sync_economy_ui()
 	_refresh_hud()
+	_tut_steps = level_config.get("tutorial_steps", [])
+	_tut_step = -1
+	if not _tut_steps.is_empty():
+		_start_tutorial_step.call_deferred(0)
 	if (GameState.active_mode == GameState.PlayMode.MODE_NORMAL_ENDLESS or GameState.active_mode == GameState.PlayMode.MODE_SPECIAL_ENDLESS) and not GameState.endless_tutorial_done:
 		call_deferred("_show_endless_hand_tutorial")
 
@@ -954,6 +963,9 @@ func _on_piece_placed(summary: Dictionary) -> void:
 
 	_add_score(int(summary.get("score_gained", 0)))
 	broken_obstacles += int(summary.get("obstacles_broken", 0))
+	if _tut_step >= 0:
+		# Ertelenir: bu hamlenin puanı/bonusu ve tepsi dolumu bittikten sonra çalışsın
+		_advance_tutorial.call_deferred(int(summary.get("lines_cleared", 0)))
 
 	var gained_coins: int = int(summary.get("coins_gained", 0))
 	if gained_coins > 0:
@@ -993,7 +1005,7 @@ func _on_piece_placed(summary: Dictionary) -> void:
 		float(summary.get("streak_mult", 1.0))
 	)
 	_check_victory_or_moves()
-	if not session_ended:
+	if not session_ended and _tut_step < 0:
 		save_current_progress()
 		# Tepsi bittiyse bu bir doğal ara: baskı eşiği geçildiyse geçiş reklamı +
 		# Hediye Çarkı. Rekor Bölgesi'nde ya da büyük kombodan hemen sonra çıkmaz.
@@ -1040,7 +1052,7 @@ func _check_victory_or_moves() -> void:
 		GameState.PlayMode.MODE_NORMAL_ENDLESS,
 		GameState.PlayMode.MODE_SPECIAL_ENDLESS
 	]
-	if not is_endless:
+	if not is_endless and _tut_step < 0:
 		if current_score >= target_score and broken_obstacles >= target_obstacles:
 			_trigger_stage_clear()
 			return
@@ -1597,6 +1609,85 @@ func _clear_modal_children() -> void:
 func _hide_modal() -> void:
 	_modal_mosaic_strip = null
 	_modal_backdrop.visible = false
+
+
+# --- ADIMLI ÖĞRETİCİ (Bölüm 1) ---
+
+func _start_tutorial_step(idx: int) -> void:
+	if session_ended or idx >= _tut_steps.size():
+		return
+	_tut_step = idx
+	var st: Dictionary = _tut_steps[idx]
+	grid_board.add_tutorial_blocks(st.get("cells", []), "jade")
+	grid_board.set_tutorial_cells(st.get("target", []))
+	piece_tray.set_scripted_piece(str(st.get("piece", "mono_1")))
+	_tutorial_banner.visible = true
+	_tutorial_title_lbl.text = ThemeManager.localize("ÖĞRETİCİ") + " · %d / %d" % [idx + 1, _tut_steps.size()]
+	_tutorial_tip_lbl.text = ThemeManager.localize(str(st.get("tip", "")))
+	_show_tutorial_hand(st.get("target", []))
+
+
+func _advance_tutorial(lines: int) -> void:
+	if session_ended or _tut_step < 0:
+		return
+	var st: Dictionary = _tut_steps[_tut_step]
+	if lines < int(st.get("need_lines", 1)):
+		return
+	_hide_tutorial_hand()
+	if _tut_step + 1 < _tut_steps.size():
+		_start_tutorial_step(_tut_step + 1)
+		return
+	# Rehber bitti: serbest oyun
+	_tut_step = -1
+	grid_board.set_tutorial_cells([])
+	# Rehber puanları (her adımda tahta boşaldığı için büyük bonuslar) sayılmaz: serbest oyun 0'dan başlar
+	current_score = 0
+	displayed_score = 0.0
+	grid_board.restore_combo_state(0, 0)
+	_score_val_lbl.text = "0"
+	_next_booster_score = 1500
+	_refresh_hud()
+	_tutorial_title_lbl.text = ThemeManager.localize("ŞİMDİ SEN OYNA")
+	_tutorial_tip_lbl.text = ThemeManager.localize("Parçalar tahtaya sığmazsa oyun biter, tahtayı boş tutmaya çalış.") + " " + ThemeManager.localize("Hedef") + ": %d" % target_score
+
+
+func _show_tutorial_hand(target: Array) -> void:
+	_hide_tutorial_hand()
+	if target.is_empty():
+		return
+	var hand := Control.new()
+	hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hand.size = Vector2(56, 56)
+	hand.z_index = 25
+	hand.draw.connect(func() -> void:
+		hand.draw_circle(Vector2(28, 28), 24.0, Color(1, 1, 1, 0.18))
+		hand.draw_circle(Vector2(28, 28), 13.0, Color(1, 1, 1, 0.9))
+	)
+	add_child(hand)
+	_tut_hand = hand
+	var tgt := Vector2.ZERO
+	for p in target:
+		tgt += grid_board.get_cell_global_center(int(p[1]), int(p[0]))
+	tgt /= float(target.size())
+	var start: Vector2 = piece_tray.get_slot_center_global(1) - hand.size * 0.5
+	var end: Vector2 = tgt - hand.size * 0.5
+	hand.position = start
+	_tut_hand_tween = create_tween().set_loops()
+	_tut_hand_tween.tween_property(hand, "modulate:a", 1.0, 0.2)
+	_tut_hand_tween.tween_interval(0.25)
+	_tut_hand_tween.tween_property(hand, "position", end, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_tut_hand_tween.tween_property(hand, "modulate:a", 0.0, 0.3)
+	_tut_hand_tween.tween_property(hand, "position", start, 0.01)
+	_tut_hand_tween.tween_interval(0.3)
+
+
+func _hide_tutorial_hand() -> void:
+	if _tut_hand_tween != null and _tut_hand_tween.is_valid():
+		_tut_hand_tween.kill()
+	_tut_hand_tween = null
+	if _tut_hand != null and is_instance_valid(_tut_hand):
+		_tut_hand.queue_free()
+	_tut_hand = null
 
 
 # --- SONSUZ MOD İLK AÇILIŞ EL REHBERİ ---

@@ -45,7 +45,13 @@ const EXACT: Dictionary = {
 		"HEDİYE ÇARKI": "GIFT WHEEL", "Reklam için teşekkürler. Çevir, kazan.": "Thanks for watching. Spin to win!",
 		"ÇEVİR": "SPIN", "KAZANDIN!": "YOU WON!", "GENEL": "ALL-TIME",
 		"YENİ KLAN KUR (ÜCRETSİZ)": "CREATE NEW CLAN (FREE)", "AMBLEM RENGİ": "EMBLEM COLOR",
-		"KLANI KUR": "CREATE CLAN", "ÖĞRETİCİ": "TUTORIAL", "ÖZEL ∞": "SPECIAL ∞",
+		"KLANI KUR": "CREATE CLAN", "ÖĞRETİCİ": "TUTORIAL",
+		"Aşağıdaki parçayı parmağınla tut ve tahtada parlayan boşluğa sürükle. Satır dolunca temizlenir.": "Hold the piece below and drag it to the glowing gap. A full row clears.",
+		"Harika! Şimdi kareyi koyup iki satırı aynı anda doldur. Buna KOMBO denir, daha çok puan verir.": "Great! Now place the square to fill two rows at once. That's a COMBO and scores more.",
+		"Sütunlar da temizlenir. Dikey parçayı parlayan yere koy.": "Columns clear too. Put the vertical piece in the glowing spot.",
+		"ŞİMDİ SEN OYNA": "YOUR TURN",
+		"Parçalar tahtaya sığmazsa oyun biter, tahtayı boş tutmaya çalış.": "If no piece fits, the game ends. Keep the board clear.",
+		"Hedef": "Goal", "ÖZEL ∞": "SPECIAL ∞",
 		"REKLAM  ·  NO ADS": "AD  ·  NO ADS", "GÜNLÜK ÖDÜL": "DAILY REWARD", "KAPAT": "CLOSE"
 	},
 	"es": {

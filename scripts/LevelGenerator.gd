@@ -134,11 +134,10 @@ static func _generate_tutorial_stage(stage: int) -> Dictionary:
 	match stage:
 		1:
 			# Bölüm 1: Temel sürükle-bırak ve satır temizleme
-			tut_title = "ÖĞRETİCİ 1 · SATIR TEMİZLE"
-			tut_tip = "Parçayı sürükle ve 3. satırı doldurarak ilk temizlemeni yap!"
-			for c in [0, 1, 2, 5, 6, 7]:
-				initial_cells.append(_make_cell(c, 3, ObstacleType.NONE, "jade", c % 6))
-			target_score = 150
+			# Adım adım rehber (GameScene yürütür), sonra serbest oyun
+			tut_title = "ÖĞRETİCİ"
+			tut_tip = ""
+			target_score = 500
 			max_shape_tier = 0
 		2:
 			# Bölüm 2: Kombo ve çoklu satır temizleme
@@ -147,7 +146,7 @@ static func _generate_tutorial_stage(stage: int) -> Dictionary:
 			for c in [0, 1, 2, 6, 7]:
 				initial_cells.append(_make_cell(c, 3, ObstacleType.NONE, "amber", c % 6))
 				initial_cells.append(_make_cell(c, 4, ObstacleType.NONE, "sapphire", (c + 2) % 6))
-			target_score = 260
+			target_score = 600
 			max_shape_tier = 0
 		3:
 			# Bölüm 3: Çatlak Taşlar (bitişik temizlemeyle kırılır)
@@ -157,7 +156,7 @@ static func _generate_tutorial_stage(stage: int) -> Dictionary:
 			initial_cells.append(_make_cell(4, 4, ObstacleType.CRACKED_STONE, "relic_stone", 1, 1))
 			for c in [0, 1, 6, 7]:
 				initial_cells.append(_make_cell(c, 2, ObstacleType.NONE, "jade", c % 6))
-			target_score = 280
+			target_score = 650
 			max_shape_tier = 0
 		4:
 			# Bölüm 4: Buzlu Kalıntılar (2 katman: önce çözülür, sonra kırılır)
@@ -167,7 +166,7 @@ static func _generate_tutorial_stage(stage: int) -> Dictionary:
 			initial_cells.append(_make_cell(5, 4, ObstacleType.FROZEN_RELIC, "amethyst", 3, 1, 1))
 			for c in [0, 1, 6, 7]:
 				initial_cells.append(_make_cell(c, 3, ObstacleType.NONE, "jade", c % 6))
-			target_score = 320
+			target_score = 700
 			max_shape_tier = 1
 		5:
 			# Bölüm 5: Bomba / Lanetli Mühür (sayaç 0 olmadan temizle)
@@ -177,7 +176,7 @@ static func _generate_tutorial_stage(stage: int) -> Dictionary:
 			initial_cells.append(_make_cell(2, 5, ObstacleType.CRACKED_STONE, "relic_stone", 1, 1))
 			for c in [0, 1, 6, 7]:
 				initial_cells.append(_make_cell(c, 3, ObstacleType.NONE, "amber", c % 6))
-			target_score = 360
+			target_score = 750
 			max_shape_tier = 1
 		_:
 			# Bölüm 6: Güçlendiriciler (Çekiç, Döndür, Yenile, 3x3 Bomba)
@@ -186,7 +185,7 @@ static func _generate_tutorial_stage(stage: int) -> Dictionary:
 			initial_cells.append(_make_cell(3, 3, ObstacleType.CRACKED_STONE, "relic_stone", 0, 2))
 			initial_cells.append(_make_cell(4, 4, ObstacleType.FROZEN_RELIC, "sapphire", 2, 1, 1))
 			initial_cells.append(_make_cell(2, 2, ObstacleType.CRACKED_STONE, "relic_stone", 1, 1))
-			target_score = 400
+			target_score = 800
 			max_shape_tier = 1
 
 	var target_obs: int = 0
@@ -205,6 +204,7 @@ static func _generate_tutorial_stage(stage: int) -> Dictionary:
 		"title": "MACERA %d" % stage,
 		"tutorial_title": tut_title,
 		"tutorial_tip": tut_tip,
+		"tutorial_steps": _tutorial_steps() if stage == 1 else [],
 		"arch": ArchType.CLASSIC_8X8,
 		"arch_name": get_architecture_name(ArchType.CLASSIC_8X8),
 		"biome_name": get_biome_name_for_stage(stage),
@@ -218,6 +218,31 @@ static func _generate_tutorial_stage(stage: int) -> Dictionary:
 		"piece_seed": int(stage) * 747796405 + 98765,
 		"max_shape_tier": max_shape_tier
 	}
+
+
+## Bölüm 1 rehberi: her adımda tahtaya hazır bloklar konur, tepsiye tek parça verilir,
+## parçanın gideceği yer parlar. cells/target: [sütun, satır]. need_lines: adımı bitiren satır sayısı.
+static func _tutorial_steps() -> Array:
+	var row7: Array = []
+	var rows67: Array = []
+	for c in [0, 1, 2, 5, 6, 7]:
+		row7.append([c, 7])
+		rows67.append([c, 6])
+		rows67.append([c, 7])
+	return [
+		{
+			"tip": "Aşağıdaki parçayı parmağınla tut ve tahtada parlayan boşluğa sürükle. Satır dolunca temizlenir.",
+			"cells": row7, "piece": "duo_h", "target": [[3, 7], [4, 7]], "need_lines": 1
+		},
+		{
+			"tip": "Harika! Şimdi kareyi koyup iki satırı aynı anda doldur. Buna KOMBO denir, daha çok puan verir.",
+			"cells": rows67, "piece": "sq_2x2", "target": [[3, 6], [4, 6], [3, 7], [4, 7]], "need_lines": 2
+		},
+		{
+			"tip": "Sütunlar da temizlenir. Dikey parçayı parlayan yere koy.",
+			"cells": [[7, 0], [7, 1], [7, 2], [7, 6], [7, 7]], "piece": "trio_v", "target": [[7, 3], [7, 4], [7, 5]], "need_lines": 1
+		}
+	]
 
 
 static func generate_campaign_level(stage_num: int) -> Dictionary:

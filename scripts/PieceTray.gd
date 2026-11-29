@@ -10,7 +10,10 @@ signal piece_rotated
 signal symmetric_rotate_rejected
 
 const SLOT_COUNT: int = 3
-const TOUCH_LIFT_OFFSET := Vector2(0.0, -96.0)
+## Parça parmaktan biraz daha hızlı gider: tahtanın üstüne ulaşmak için parmağı çok kaydırmak gerekmez.
+const DRAG_SENSITIVITY: float = 1.25
+## Parçanın alt kenarı ile parmak arasındaki boşluk (hücre cinsinden).
+const LIFT_GAP_CELLS: float = 0.9
 
 @export var lift_only_on_touch: bool = true
 
@@ -29,6 +32,7 @@ var _interaction_locked: bool = false
 var _dragging_slot: int = -1
 var _is_touch_drag: bool = false
 var _drag_pointer_global: Vector2 = Vector2.ZERO
+var _grab_pointer_start: Vector2 = Vector2.ZERO
 var _drag_scale: float = 1.0
 var _drag_lift_t: float = 0.0
 var _drag_tween: Tween = null
@@ -295,11 +299,34 @@ func _find_closest_hit_slot(local_pos: Vector2) -> int:
 
 func _get_active_lift_offset() -> Vector2:
 	var cell_sz: float = grid_board.cell_size if (grid_board != null and grid_board.cell_size > 10.0) else 64.0
-	# Parmağın parçayı kapatmaması için ~1.75 hücre yukarısında konumlandır
-	var full_lift := Vector2(0.0, -(cell_sz * 1.75))
-	if lift_only_on_touch and not _is_touch_drag:
+	var gap: float = grid_board.cell_gap if grid_board != null else 2.0
+	if lift_only_on_touch and not _is_touch_drag and not OS.has_feature("mobile"):
 		return Vector2.ZERO
-	return full_lift * _drag_lift_t
+	# Parça parmağın üstünde durur: alt kenarı parmaktan LIFT_GAP_CELLS hücre yukarıda,
+	# böylece parmak parçayı ve altındaki boşluğu kapatmaz. Uzun parça daha yukarı kalkar.
+	var piece_h: float = cell_sz
+	if _dragging_slot >= 0 and not slots[_dragging_slot].is_empty():
+		piece_h = float(slots[_dragging_slot]["height"]) * (cell_sz + gap) - gap
+	return Vector2(0.0, -(piece_h * 0.5 + cell_sz * LIFT_GAP_CELLS)) * _drag_lift_t
+
+
+## Sürüklenen parçanın ekrandaki merkezi: parmak hareketi DRAG_SENSITIVITY ile büyütülür.
+func _get_drag_visual_global() -> Vector2:
+	return _grab_pointer_start + (_drag_pointer_global - _grab_pointer_start) * DRAG_SENSITIVITY + _get_active_lift_offset()
+
+
+## Öğretici: tepsiye ortaya tek, belirli bir parça koyar.
+func set_scripted_piece(shape_id: String) -> void:
+	slots = [{}, {}, {}]
+	var shape: Dictionary = PieceLibrary.get_shape_by_id(shape_id)
+	if not shape.is_empty():
+		slots[1] = PieceLibrary.create_piece_instance(shape, _rng)
+		_slot_spawn_scales[1] = 0.15
+	queue_redraw()
+
+
+func get_slot_center_global(slot_idx: int) -> Vector2:
+	return get_global_transform() * _get_slot_rect(slot_idx).get_center()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -389,6 +416,7 @@ func _try_begin_drag(local_pos: Vector2, global_pos: Vector2, is_touch: bool) ->
 	_is_touch_drag = is_touch
 	_return_anim_slot = -1
 	_drag_pointer_global = global_pos
+	_grab_pointer_start = global_pos
 	_drag_scale = 0.0
 	_drag_lift_t = 0.0
 	if _drag_tween != null and _drag_tween.is_valid():
@@ -406,7 +434,7 @@ func _update_drag(global_pointer: Vector2) -> void:
 	_drag_pointer_global = global_pointer
 	if grid_board != null and _dragging_slot >= 0:
 		var piece: Dictionary = slots[_dragging_slot]
-		grid_board.update_hover_preview(piece, _drag_pointer_global + _get_active_lift_offset())
+		grid_board.update_hover_preview(piece, _get_drag_visual_global())
 	queue_redraw()
 
 
@@ -416,14 +444,14 @@ func _finish_drag(global_pointer: Vector2) -> void:
 	_drag_pointer_global = global_pointer
 	var slot_idx: int = _dragging_slot
 	var piece: Dictionary = slots[slot_idx]
-	var lift: Vector2 = _get_active_lift_offset()
+	var visual: Vector2 = _get_drag_visual_global()
 	_dragging_slot = -1
 
 	var placed_ok: bool = false
 	var summary: Dictionary = {}
 
 	if grid_board != null and not piece.is_empty():
-		var hover: Dictionary = grid_board.update_hover_preview(piece, _drag_pointer_global + lift)
+		var hover: Dictionary = grid_board.update_hover_preview(piece, visual)
 		grid_board.clear_ghost_preview()
 		if bool(hover.get("valid", false)):
 			var anchor: Vector2i = hover["anchor"]
@@ -443,7 +471,7 @@ func _finish_drag(global_pointer: Vector2) -> void:
 	else:
 		AudioManager.play_invalid()
 		_return_anim_slot = slot_idx
-		_return_anim_pos = get_global_transform().affine_inverse() * (_drag_pointer_global + lift)
+		_return_anim_pos = get_global_transform().affine_inverse() * visual
 		_return_anim_t = 0.0
 		queue_redraw()
 
@@ -496,7 +524,7 @@ func _draw() -> void:
 		var target_gap: float = grid_board.cell_gap if grid_board != null else 2.0
 		var start_cell: float = target_cell * 0.52
 		var cur_cell: float = lerpf(start_cell, target_cell, _drag_scale)
-		var local_visual_center: Vector2 = get_global_transform().affine_inverse() * (_drag_pointer_global + _get_active_lift_offset())
+		var local_visual_center: Vector2 = get_global_transform().affine_inverse() * _get_drag_visual_global()
 
 		_draw_piece_centered(dpiece, local_visual_center + Vector2(0, 10), cur_cell, target_gap, 0.25, true, pulse)
 		_draw_piece_centered(dpiece, local_visual_center, cur_cell, target_gap, 0.96, false, pulse)
