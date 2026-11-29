@@ -1,0 +1,260 @@
+extends Control
+## Ana Menü Ayarlar paneli: Oyuncu Adı, Ses & Oynanış akordeonu,
+## Dil (Türkçe / English) ve Gizlilik Politikası penceresi.
+
+signal closed
+
+var _privacy_overlay: ColorRect = null
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	z_index = 42
+	_build_ui()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _privacy_overlay != null and is_instance_valid(_privacy_overlay) and _privacy_overlay.visible:
+			_privacy_overlay.visible = false
+		else:
+			_close_panel()
+
+
+func _close_panel() -> void:
+	AudioManager.play_ui_click()
+	closed.emit()
+	queue_free()
+
+
+func _build_ui() -> void:
+	var bg := ColorRect.new()
+	bg.color = Color(0.02, 0.05, 0.04, 0.92)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	var dialog := ThemeManager.make_card_panel(true, 28, 26)
+	dialog.custom_minimum_size = Vector2(640, 0)
+	center.add_child(dialog)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 18)
+	dialog.add_child(vb)
+
+	var seq_items: Array[Control] = []
+
+	# Başlık + kapatma
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 12)
+	var title := ThemeManager.make_title(ThemeManager.t("settings"), 42, "gold_light", false)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(title)
+
+	var close_btn := ThemeManager.make_button("", 24, "stone", 16, "close")
+	close_btn.custom_minimum_size = Vector2(64, 64)
+	close_btn.pressed.connect(_close_panel)
+	header.add_child(close_btn)
+	vb.add_child(header)
+	seq_items.append(header)
+
+	# 1) Oyuncu Adı (Lig & Klan profili)
+	var name_card := _make_inset_box()
+	var name_vb := VBoxContainer.new()
+	name_vb.add_theme_constant_override("separation", 10)
+	name_vb.add_child(ThemeManager.make_label(ThemeManager.t("player_name"), 18, "text_dim"))
+
+	var name_hb := HBoxContainer.new()
+	name_hb.add_theme_constant_override("separation", 10)
+	var name_edit := LineEdit.new()
+	name_edit.text = GameState.player_callsign
+	name_edit.max_length = 18
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_edit.custom_minimum_size = Vector2(0, 62)
+	name_edit.add_theme_font_size_override("font_size", 24)
+	var le_sb := StyleBoxFlat.new()
+	le_sb.bg_color = ThemeManager.get_color("bg_deep")
+	le_sb.border_color = ThemeManager.get_color("border_stone")
+	le_sb.set_border_width_all(2)
+	le_sb.set_corner_radius_all(14)
+	le_sb.content_margin_left = 14
+	le_sb.content_margin_right = 14
+	name_edit.add_theme_stylebox_override("normal", le_sb)
+	var le_focus: StyleBoxFlat = le_sb.duplicate()
+	le_focus.border_color = ThemeManager.get_color("border_gold")
+	name_edit.add_theme_stylebox_override("focus", le_focus)
+	name_hb.add_child(name_edit)
+
+	var save_btn := ThemeManager.make_button(ThemeManager.t("save"), 20, "emerald", 14)
+	save_btn.custom_minimum_size = Vector2(142, 62)
+	save_btn.pressed.connect(func() -> void:
+		var clean: String = name_edit.text.strip_edges()
+		if clean.length() >= 2:
+			GameState.player_callsign = clean
+			GameState.save_game()
+			AudioManager.play_purchase()
+			save_btn.text = ThemeManager.t("saved")
+		else:
+			AudioManager.play_invalid()
+	)
+	name_hb.add_child(save_btn)
+	name_vb.add_child(name_hb)
+	name_card.add_child(name_vb)
+	vb.add_child(name_card)
+	seq_items.append(name_card)
+
+	# 2) Açılır Akordeon: SES & OYNANIŞ
+	var prefs_open: Array = [false]
+	var prefs_btn := ThemeManager.make_button(ThemeManager.t("audio_and_play") + "   ▾", 25, "stone", 18, "sound")
+	prefs_btn.custom_minimum_size = Vector2(0, 80)
+	vb.add_child(prefs_btn)
+	seq_items.append(prefs_btn)
+
+	var prefs_drawer := _make_inset_box()
+	prefs_drawer.visible = false
+	var prefs_vb := VBoxContainer.new()
+	prefs_vb.add_theme_constant_override("separation", 12)
+
+	var snd_btn := _make_toggle_row(ThemeManager.t("sfx"), not AudioManager.sound_muted)
+	snd_btn.pressed.connect(func() -> void:
+		AudioManager.toggle_sound()
+		_update_toggle_row(snd_btn, ThemeManager.t("sfx"), not AudioManager.sound_muted)
+	)
+	prefs_vb.add_child(snd_btn)
+
+	var hap_btn := _make_toggle_row(ThemeManager.t("haptics"), not AudioManager.haptics_muted)
+	hap_btn.pressed.connect(func() -> void:
+		AudioManager.toggle_haptics()
+		_update_toggle_row(hap_btn, ThemeManager.t("haptics"), not AudioManager.haptics_muted)
+	)
+	prefs_vb.add_child(hap_btn)
+
+	var cb_btn := _make_toggle_row(ThemeManager.t("colorblind"), ThemeManager.colorblind_mode)
+	cb_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		var cb_on: bool = ThemeManager.toggle_colorblind_mode()
+		_update_toggle_row(cb_btn, ThemeManager.t("colorblind"), cb_on)
+	)
+	prefs_vb.add_child(cb_btn)
+
+	prefs_drawer.add_child(prefs_vb)
+	vb.add_child(prefs_drawer)
+
+	prefs_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		prefs_open[0] = not bool(prefs_open[0])
+		prefs_drawer.visible = bool(prefs_open[0])
+		prefs_btn.text = ThemeManager.t("audio_and_play") + ("   ▴" if bool(prefs_open[0]) else "   ▾")
+		if bool(prefs_open[0]):
+			_animate_sequence(prefs_vb.get_children())
+	)
+
+	# 3) Dil Seçimi (Türkçe / English)
+	var lang_btn := ThemeManager.make_button("%s   ·   %s" % [ThemeManager.t("language"), ThemeManager.t("lang_name")], 24, "gold", 18)
+	lang_btn.custom_minimum_size = Vector2(0, 78)
+	lang_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		ThemeManager.toggle_language()
+		# Paneli yeni dilde anında yeniden çiz
+		for ch in get_children():
+			remove_child(ch)
+			ch.queue_free()
+		_privacy_overlay = null
+		_build_ui()
+	)
+	vb.add_child(lang_btn)
+	seq_items.append(lang_btn)
+
+	# 4) Gizlilik Politikası
+	var priv_btn := ThemeManager.make_button(ThemeManager.t("privacy_policy"), 23, "stone", 18)
+	priv_btn.custom_minimum_size = Vector2(0, 74)
+	priv_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_show_privacy_modal()
+	)
+	vb.add_child(priv_btn)
+	seq_items.append(priv_btn)
+
+	_animate_sequence(seq_items)
+
+
+func _show_privacy_modal() -> void:
+	if _privacy_overlay != null and is_instance_valid(_privacy_overlay):
+		_privacy_overlay.visible = true
+		return
+	_privacy_overlay = ColorRect.new()
+	_privacy_overlay.color = Color(0.01, 0.03, 0.02, 0.94)
+	_privacy_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_privacy_overlay.z_index = 45
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_privacy_overlay.add_child(center)
+
+	var card := ThemeManager.make_card_panel(true, 26, 24)
+	card.custom_minimum_size = Vector2(630, 0)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 18)
+
+	vb.add_child(ThemeManager.make_title(ThemeManager.t("privacy_title"), 34, "gold_light", true))
+
+	var body := ThemeManager.make_label(ThemeManager.t("privacy_body"), 20, "text_main")
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(body)
+
+	var ok_btn := ThemeManager.make_button(ThemeManager.t("close"), 24, "gold", 16)
+	ok_btn.custom_minimum_size = Vector2(0, 72)
+	ok_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_privacy_overlay.visible = false
+	)
+	vb.add_child(ok_btn)
+	card.add_child(vb)
+	center.add_child(card)
+	add_child(_privacy_overlay)
+
+
+func _make_inset_box() -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = ThemeManager.get_color("card_dark")
+	sb.border_color = ThemeManager.get_color("border_stone")
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(18)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 12
+	p.add_theme_stylebox_override("panel", sb)
+	return p
+
+
+func _make_toggle_row(label_txt: String, is_on: bool) -> Button:
+	var btn := ThemeManager.make_button("", 23, "emerald" if is_on else "stone", 16)
+	btn.custom_minimum_size = Vector2(0, 70)
+	_update_toggle_row(btn, label_txt, is_on)
+	return btn
+
+
+func _update_toggle_row(btn: Button, label_txt: String, is_on: bool) -> void:
+	var sample := ThemeManager.make_button("", 23, "emerald" if is_on else "stone", 16)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		btn.add_theme_stylebox_override(st, sample.get_theme_stylebox(st))
+	sample.free()
+	btn.text = "%s   ·   %s" % [label_txt, ThemeManager.t("on") if is_on else ThemeManager.t("off")]
+
+
+func _animate_sequence(items: Array) -> void:
+	for i in range(items.size()):
+		var ctrl := items[i] as Control
+		if ctrl == null or not is_instance_valid(ctrl):
+			continue
+		ctrl.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_interval(float(i) * 0.045)
+		tw.tween_property(ctrl, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

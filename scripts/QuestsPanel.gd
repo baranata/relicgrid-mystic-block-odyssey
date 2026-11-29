@@ -68,6 +68,13 @@ func _ready() -> void:
 	_rebuild()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		AudioManager.play_ui_click()
+		closed.emit()
+		queue_free()
+
+
 func _rebuild() -> void:
 	if not is_instance_valid(_list_vb):
 		return

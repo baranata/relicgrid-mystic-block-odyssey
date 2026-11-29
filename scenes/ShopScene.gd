@@ -23,6 +23,16 @@ func _ready() -> void:
 	_rebuild_shop()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		AudioManager.play_sfx("ui_click")
+		if is_overlay:
+			shop_closed.emit()
+			queue_free()
+		else:
+			get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+
+
 func _on_theme_changed(_tid: String) -> void:
 	_rebuild_shop.call_deferred()
 

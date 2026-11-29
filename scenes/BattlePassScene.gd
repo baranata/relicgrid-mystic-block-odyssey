@@ -46,6 +46,12 @@ func _ready() -> void:
 	_scroll_to_current_tier.call_deferred(true)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		AudioManager.play_ui_click()
+		get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+
+
 func _process(delta: float) -> void:
 	_time_acc += delta
 	if _bg_canvas != null and is_instance_valid(_bg_canvas):

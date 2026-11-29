@@ -5,12 +5,14 @@ extends Control
 const DAY_LETTERS: Array = ["P", "S", "Ç", "P", "C", "C", "P"]
 
 const QuestsPanelScript := preload("res://scripts/QuestsPanel.gd")
+const SettingsPanelScript := preload("res://scripts/SettingsPanel.gd")
 
 var _time_acc: float = 0.0
 var _backdrop_canvas: Control
 var _mosaic_strip: Control
 var _endless_modal: ColorRect
-var _sound_btn: Button
+var _exit_modal: ColorRect
+var _active_overlay: Control = null
 
 
 func _ready() -> void:
@@ -40,6 +42,19 @@ func _on_theme_changed(_tid: String) -> void:
 	_rebuild_menu.call_deferred()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _active_overlay != null and is_instance_valid(_active_overlay):
+			return
+		if _endless_modal != null and is_instance_valid(_endless_modal) and _endless_modal.visible:
+			AudioManager.play_ui_click()
+			_endless_modal.visible = false
+			return
+		if _exit_modal != null and is_instance_valid(_exit_modal):
+			AudioManager.play_ui_click()
+			_exit_modal.visible = not _exit_modal.visible
+
+
 func _process(delta: float) -> void:
 	_time_acc += delta
 	if _backdrop_canvas != null:
@@ -56,8 +71,11 @@ func _rebuild_menu() -> void:
 	if _endless_modal != null and is_instance_valid(_endless_modal):
 		_endless_modal.queue_free()
 		_endless_modal = null
+	if _exit_modal != null and is_instance_valid(_exit_modal):
+		_exit_modal.queue_free()
+		_exit_modal = null
 
-	# 1) ÜST BAR (Altın + Pazar + Ses)
+	# 1) ÜST BAR (Altın + Görevler + Pazar + Ayarlar)
 	var top_bar := HBoxContainer.new()
 	top_bar.add_theme_constant_override("separation", 12)
 	top_bar.add_child(ThemeManager.make_coin_pill(GameState.coins, 28)["panel"])
@@ -67,11 +85,15 @@ func _rebuild_menu() -> void:
 	top_bar.add_child(spacer)
 
 	var quest_btn := ThemeManager.make_button("", 24, "emerald", 18, "quest")
-	quest_btn.custom_minimum_size = Vector2(76, 72)
+	quest_btn.custom_minimum_size = Vector2(74, 72)
 	quest_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		var panel: Control = QuestsPanelScript.new()
-		panel.closed.connect(func() -> void: _rebuild_menu.call_deferred())
+		_active_overlay = panel
+		panel.closed.connect(func() -> void:
+			_active_overlay = null
+			_rebuild_menu.call_deferred()
+		)
 		add_child(panel)
 	)
 	var quest_left: int = DailyQuests.get_claimable_count()
@@ -79,7 +101,7 @@ func _rebuild_menu() -> void:
 		quest_btn.add_child(_make_badge(quest_left))
 	top_bar.add_child(quest_btn)
 
-	var shop_btn := ThemeManager.make_button("Pazar", 24, "amber_solid", 18, "shop")
+	var shop_btn := ThemeManager.make_button(ThemeManager.t("shop"), 24, "amber_solid", 18, "shop")
 	shop_btn.custom_minimum_size = Vector2(0, 72)
 	shop_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -87,13 +109,19 @@ func _rebuild_menu() -> void:
 	)
 	top_bar.add_child(shop_btn)
 
-	_sound_btn = ThemeManager.make_button("", 24, "stone", 18, "mute" if AudioManager.sound_muted else "sound")
-	_sound_btn.custom_minimum_size = Vector2(76, 72)
-	_sound_btn.pressed.connect(func() -> void:
-		var on: bool = AudioManager.toggle_sound()
-		_sound_btn.icon = ThemeManager.get_icon("sound" if on else "mute")
+	var settings_btn := ThemeManager.make_button("", 24, "stone", 18, "settings")
+	settings_btn.custom_minimum_size = Vector2(74, 72)
+	settings_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		var sp: Control = SettingsPanelScript.new()
+		_active_overlay = sp
+		sp.closed.connect(func() -> void:
+			_active_overlay = null
+			_rebuild_menu.call_deferred()
+		)
+		add_child(sp)
 	)
-	top_bar.add_child(_sound_btn)
+	top_bar.add_child(settings_btn)
 	main_vbox.add_child(top_bar)
 
 	# 2) AMBLEM VE BAŞLIK
@@ -115,9 +143,9 @@ func _rebuild_menu() -> void:
 	var stats_row := HBoxContainer.new()
 	stats_row.add_theme_constant_override("separation", 16)
 	var league_info: Dictionary = GameState.get_current_league_info()
-	stats_row.add_child(_make_stat_pill("BÖLÜM", "%d" % GameState.unlocked_stage, "%d yıldız" % GameState.get_total_stars(), ThemeManager.get_color("gold_light")))
-	stats_row.add_child(_make_stat_pill("SERİ", "%d gün" % GameState.daily_streak, "en iyi %d" % GameState.best_daily_streak, Color("#34D399")))
-	stats_row.add_child(_make_stat_pill("%s LİG" % str(league_info["name"]).to_upper(), _league_rank_text(), "%d LP" % GameState.weekly_points, league_info["accent"]))
+	stats_row.add_child(_make_stat_pill(ThemeManager.t("stage"), "%d" % GameState.unlocked_stage, "%d %s" % [GameState.get_total_stars(), ThemeManager.t("stars_suffix")], ThemeManager.get_color("gold_light")))
+	stats_row.add_child(_make_stat_pill(ThemeManager.t("streak"), "%d %s" % [GameState.daily_streak, ThemeManager.t("days_suffix")], "%s %d" % [ThemeManager.t("best_prefix"), GameState.best_daily_streak], Color("#34D399")))
+	stats_row.add_child(_make_stat_pill("%s %s" % [str(league_info["name"]).to_upper(), ThemeManager.t("league_suffix")], _league_rank_text(), "%d LP" % GameState.weekly_points, league_info["accent"]))
 	main_vbox.add_child(stats_row)
 
 	# 4) 7 GÜNLÜK MOZAİK RÜN ŞERİDİ
@@ -140,7 +168,7 @@ func _rebuild_menu() -> void:
 		var is_stale_daily: bool = int(saved.get("mode", -1)) == GameState.PlayMode.DAILY_MOSAIC and str(saved.get("day_key", "")) != GameState.get_today_key()
 		has_resume = not is_stale_daily
 	if has_resume:
-		var btn_resume := ThemeManager.make_button("DEVAM ET  ·  %d puan" % int(saved.get("score", 0)), 34, "emerald", 20, "play")
+		var btn_resume := ThemeManager.make_button("%s%d %s" % [ThemeManager.t("resume_prefix"), int(saved.get("score", 0)), ThemeManager.t("pts_suffix")], 34, "emerald", 20, "play")
 		btn_resume.custom_minimum_size = Vector2(0, 112)
 		btn_resume.pressed.connect(func() -> void:
 			AudioManager.play_pickup()
@@ -150,7 +178,7 @@ func _rebuild_menu() -> void:
 		)
 		btn_box.add_child(btn_resume)
 
-	var btn_camp := ThemeManager.make_button("MACERA  ·  %d/100" % GameState.unlocked_stage, 32, "gold", 20, "sword")
+	var btn_camp := ThemeManager.make_button("%s%d/100" % [ThemeManager.t("adventure_prefix"), GameState.unlocked_stage], 32, "gold", 20, "sword")
 	btn_camp.custom_minimum_size = Vector2(0, 100 if has_resume else 112)
 	btn_camp.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -165,18 +193,18 @@ func _rebuild_menu() -> void:
 	grid.add_theme_constant_override("v_separation", 16)
 
 	var daily_done: bool = GameState.is_daily_completed_today()
-	grid.add_child(_make_mode_button("Günlük", "check" if daily_done else "sun", "amber_solid", func() -> void:
+	grid.add_child(_make_mode_button(ThemeManager.t("daily"), "check" if daily_done else "sun", "amber_solid", func() -> void:
 		GameState.active_mode = GameState.PlayMode.DAILY_MOSAIC
 		get_tree().change_scene_to_file("res://scenes/GameScene.tscn")
 	))
-	grid.add_child(_make_mode_button("Sonsuz", "infinity", "emerald", func() -> void:
+	grid.add_child(_make_mode_button(ThemeManager.t("endless"), "infinity", "emerald", func() -> void:
 		_endless_modal.visible = true
 	))
-	grid.add_child(_make_mode_button("Lig", "trophy", "purple", func() -> void:
+	grid.add_child(_make_mode_button(ThemeManager.t("league"), "trophy", "purple", func() -> void:
 		get_tree().change_scene_to_file("res://scenes/WeeklyCohort.tscn")
 	))
 	var claimable: int = BattlePass.get_claimable_count()
-	var pass_btn := _make_mode_button("Sezon · %d" % BattlePass.get_tier(), "medal", "gold", func() -> void:
+	var pass_btn := _make_mode_button("%s%d" % [ThemeManager.t("season_prefix"), BattlePass.get_tier()], "medal", "gold", func() -> void:
 		get_tree().change_scene_to_file("res://scenes/BattlePassScene.tscn")
 	)
 	if claimable > 0:
@@ -184,7 +212,7 @@ func _rebuild_menu() -> void:
 	grid.add_child(pass_btn)
 	btn_box.add_child(grid)
 
-	var clan_txt: String = ("KLAN  ·  %s" % GameState.clan_name) if GameState.is_in_clan() else "KLAN  ·  KATIL / KUR"
+	var clan_txt: String = ("%s%s" % [ThemeManager.t("clan_prefix"), GameState.clan_name]) if GameState.is_in_clan() else ThemeManager.t("clan_join")
 	var btn_clan := ThemeManager.make_button(clan_txt, 24, "stone", 18, "trophy")
 	btn_clan.custom_minimum_size = Vector2(0, 72)
 	btn_clan.pressed.connect(func() -> void:
@@ -205,6 +233,7 @@ func _rebuild_menu() -> void:
 		main_vbox.add_child(ad_bar)
 
 	_build_endless_selector_modal()
+	_build_exit_confirm_modal()
 
 
 func _make_mode_button(txt: String, icon_name: String, variant: String, on_press: Callable) -> Button:
@@ -324,6 +353,52 @@ func _build_endless_selector_modal() -> void:
 	dialog.add_child(vb)
 	center.add_child(dialog)
 	add_child(_endless_modal)
+
+
+func _build_exit_confirm_modal() -> void:
+	_exit_modal = ColorRect.new()
+	_exit_modal.color = Color(0.02, 0.05, 0.04, 0.90)
+	_exit_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_exit_modal.z_index = 45
+	_exit_modal.visible = false
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_exit_modal.add_child(center)
+
+	var dialog := ThemeManager.make_card_panel(true, 28, 24)
+	dialog.custom_minimum_size = Vector2(580, 0)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 18)
+
+	vb.add_child(ThemeManager.make_title(ThemeManager.t("exit_title"), 38, "gold_light", true))
+	vb.add_child(ThemeManager.make_label(ThemeManager.t("exit_body"), 21, "text_dim", true))
+
+	var btn_hb := HBoxContainer.new()
+	btn_hb.add_theme_constant_override("separation", 14)
+
+	var cancel_btn := ThemeManager.make_button(ThemeManager.t("cancel"), 23, "stone", 16)
+	cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cancel_btn.custom_minimum_size = Vector2(0, 74)
+	cancel_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_exit_modal.visible = false
+	)
+	btn_hb.add_child(cancel_btn)
+
+	var quit_btn := ThemeManager.make_button(ThemeManager.t("exit_confirm"), 23, "danger", 16)
+	quit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quit_btn.custom_minimum_size = Vector2(0, 74)
+	quit_btn.pressed.connect(func() -> void:
+		GameState.save_game()
+		get_tree().quit()
+	)
+	btn_hb.add_child(quit_btn)
+	vb.add_child(btn_hb)
+
+	dialog.add_child(vb)
+	center.add_child(dialog)
+	add_child(_exit_modal)
 
 
 func _make_endless_mode_card(

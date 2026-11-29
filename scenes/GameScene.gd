@@ -126,6 +126,18 @@ func _notification(what: int) -> void:
 		if not session_ended and grid_board != null and piece_tray != null:
 			save_current_progress()
 		AdManager.note_session_interrupted()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _joker_drawer_open:
+			_set_joker_drawer_open(false)
+			return
+		# Açık mağaza katmanı varsa önce onu kapat
+		for ch in get_children():
+			if ch.has_signal("shop_closed"):
+				ch.emit_signal("shop_closed")
+				ch.queue_free()
+				return
+		if not session_ended:
+			toggle_pause()
 
 
 func _process(delta: float) -> void:

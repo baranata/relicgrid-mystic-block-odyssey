@@ -3,6 +3,7 @@ extends Node
 ## ve dinamik oyun temaları (Zümrüt Tapınak, Obsidyen Altın, Buzul Rünü) yöneticisi.
 
 signal theme_changed(theme_id: String)
+signal locale_changed(lang_code: String)
 
 const THEMES: Dictionary = {
 	"emerald_temple": {
@@ -78,7 +79,113 @@ const ART_ICONS: Dictionary = {
 const FONT_BODY_PATH: String = "res://assets/fonts/Rubik-Variable.ttf"
 const FONT_DISPLAY_PATH: String = "res://assets/fonts/Cinzel-Variable.ttf"
 
+const LOCALES: Dictionary = {
+	"tr": {
+		"shop": "Pazar",
+		"stage": "BÖLÜM",
+		"stars_suffix": "yıldız",
+		"streak": "SERİ",
+		"days_suffix": "gün",
+		"best_prefix": "en iyi",
+		"league_suffix": "LİG",
+		"resume_prefix": "DEVAM ET  ·  ",
+		"pts_suffix": "puan",
+		"adventure_prefix": "MACERA  ·  ",
+		"daily": "Günlük",
+		"endless": "Sonsuz",
+		"league": "Lig",
+		"season_prefix": "Sezon · ",
+		"clan_join": "KLAN  ·  KATIL / KUR",
+		"clan_prefix": "KLAN  ·  ",
+		"endless_title": "SONSUZ MOD",
+		"normal": "NORMAL",
+		"special": "ÖZEL",
+		"rune_badge": "RÜN ×1.25",
+		"best": "EN İYİ",
+		"play": "OYNA",
+		"settings": "AYARLAR",
+		"resume": "DEVAM ET",
+		"audio_settings": "SES AYARLARI",
+		"gameplay": "OYNANIŞ",
+		"sfx": "SES EFEKTLERİ",
+		"haptics": "TİTREŞİM",
+		"colorblind": "RENK KÖRÜ MODU",
+		"restart": "YENİDEN BAŞLA",
+		"market": "PAZAR",
+		"stage_map": "BÖLÜM HARİTASI",
+		"main_menu": "ANA MENÜ",
+		"on": "AÇIK",
+		"off": "KAPALI",
+		"player_name": "OYUNCU ADI",
+		"save": "KAYDET",
+		"saved": "KAYDEDİLDİ",
+		"language": "DİL",
+		"lang_name": "TÜRKÇE",
+		"privacy_policy": "GİZLİLİK POLİTİKASI",
+		"privacy_title": "GİZLİLİK POLİTİKASI",
+		"privacy_body": "RelicGrid: Mystic Block Odyssey, oyun ilerlemeni (bölüm, skor, altın ve ayarlar) cihazında yerel olarak saklar.\n\n• Kişisel kimlik, rehber veya konum verisi toplanmaz.\n• Reklam ve satın alma hizmetleri etkinleştirildiğinde yalnızca Google Play / reklam ağı standart anonim tanımlayıcıları kullanılır.\n• İstediğin zaman cihaz ayarlarından uygulama verilerini silebilirsin.\n\nİletişim: relicgrid.support@gmail.com",
+		"close": "KAPAT",
+		"exit_title": "OYUNDAN ÇIK?",
+		"exit_body": "İlerlemen otomatik olarak kaydedildi.",
+		"exit_confirm": "EVET, ÇIK",
+		"cancel": "İPTAL",
+		"audio_and_play": "SES & OYNANIŞ"
+	},
+	"en": {
+		"shop": "Shop",
+		"stage": "STAGE",
+		"stars_suffix": "stars",
+		"streak": "STREAK",
+		"days_suffix": "days",
+		"best_prefix": "best",
+		"league_suffix": "LEAGUE",
+		"resume_prefix": "RESUME  ·  ",
+		"pts_suffix": "pts",
+		"adventure_prefix": "ADVENTURE  ·  ",
+		"daily": "Daily",
+		"endless": "Endless",
+		"league": "League",
+		"season_prefix": "Season · ",
+		"clan_join": "CLAN  ·  JOIN / CREATE",
+		"clan_prefix": "CLAN  ·  ",
+		"endless_title": "ENDLESS MODE",
+		"normal": "NORMAL",
+		"special": "SPECIAL",
+		"rune_badge": "RUNE ×1.25",
+		"best": "BEST",
+		"play": "PLAY",
+		"settings": "SETTINGS",
+		"resume": "RESUME",
+		"audio_settings": "AUDIO SETTINGS",
+		"gameplay": "GAMEPLAY",
+		"sfx": "SOUND EFFECTS",
+		"haptics": "VIBRATION",
+		"colorblind": "COLORBLIND MODE",
+		"restart": "RESTART",
+		"market": "SHOP",
+		"stage_map": "STAGE MAP",
+		"main_menu": "MAIN MENU",
+		"on": "ON",
+		"off": "OFF",
+		"player_name": "PLAYER NAME",
+		"save": "SAVE",
+		"saved": "SAVED",
+		"language": "LANGUAGE",
+		"lang_name": "ENGLISH",
+		"privacy_policy": "PRIVACY POLICY",
+		"privacy_title": "PRIVACY POLICY",
+		"privacy_body": "RelicGrid: Mystic Block Odyssey stores your game progress (stages, scores, coins, and settings) locally on your device.\n\n• We do not collect personal identity, contacts, or location data.\n• When ads or in-app purchases are enabled, only standard anonymous Google Play / ad network identifiers are used.\n• You can clear all local app data anytime from your device settings.\n\nContact: relicgrid.support@gmail.com",
+		"close": "CLOSE",
+		"exit_title": "EXIT GAME?",
+		"exit_body": "Your progress is saved automatically.",
+		"exit_confirm": "YES, EXIT",
+		"cancel": "CANCEL",
+		"audio_and_play": "AUDIO & GAMEPLAY"
+	}
+}
+
 var colorblind_mode: bool = false
+var lang: String = "tr"
 var font_body: Font = null
 var font_display: Font = null
 var _icon_cache: Dictionary = {}
@@ -94,6 +201,37 @@ func _load_accessibility_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		colorblind_mode = bool(cfg.get_value("accessibility", "colorblind_mode", false))
+		var saved_lang: String = str(cfg.get_value("general", "lang", ""))
+		if saved_lang in ["tr", "en"]:
+			lang = saved_lang
+		else:
+			lang = "tr" if OS.get_locale_language().to_lower() == "tr" else "en"
+	else:
+		lang = "tr" if OS.get_locale_language().to_lower() == "tr" else "en"
+
+
+func t(key: String) -> String:
+	var tbl: Dictionary = LOCALES.get(lang, LOCALES["tr"])
+	if tbl.has(key):
+		return str(tbl[key])
+	return str(LOCALES["tr"].get(key, key))
+
+
+func set_language(new_lang: String) -> void:
+	if not (new_lang in ["tr", "en"]) or new_lang == lang:
+		return
+	lang = new_lang
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("general", "lang", lang)
+	cfg.save(SETTINGS_PATH)
+	locale_changed.emit(lang)
+	theme_changed.emit(GameState.active_theme)
+
+
+func toggle_language() -> String:
+	set_language("en" if lang == "tr" else "tr")
+	return lang
 
 
 func toggle_colorblind_mode() -> bool:
