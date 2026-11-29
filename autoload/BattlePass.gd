@@ -8,7 +8,7 @@ signal pass_updated
 const SAVE_PATH: String = "user://battle_pass.json"
 const SEASON_LENGTH_DAYS: int = 28
 const SEASON_EPOCH_DAY: int = 20780 # 2026-11-23 -> Sezon 1 başlangıcı
-const TIER_COUNT: int = 30
+const TIER_COUNT: int = 100
 const XP_PER_TIER: int = 300
 
 ## Ödül tipleri: "coins" (amount), "booster" (id, amount), "theme" (id)
@@ -119,14 +119,37 @@ func add_bonus_xp(amount: int) -> void:
 
 # --- ÖDÜLLER ---
 
-## Ücretsiz yolda özel ödül tanımlı olmayan kademeler artan altın verir.
+## Ücretsiz ve Premium yollarda 1..100 arası kademe ödüllerini döndürür.
 func get_reward(tier: int, is_premium_track: bool) -> Dictionary:
 	if is_premium_track:
 		if PREMIUM_REWARDS.has(tier):
 			return PREMIUM_REWARDS[tier]
+		if tier == 100:
+			return {"type": "coins", "amount": 3000}
+		if tier == 75:
+			return {"type": "coins", "amount": 1500}
+		if tier == 50:
+			return {"type": "coins", "amount": 1000}
+		if tier > 30 and tier % 3 == 0:
+			var cycle_p: Array = ["bomb", "hammer", "rotate", "refresh"]
+			var bid_p: String = str(cycle_p[(tier / 3) % cycle_p.size()])
+			var amt_p: int = 2 if tier < 60 else (3 if tier < 90 else 4)
+			return {"type": "booster", "id": bid_p, "amount": amt_p}
 		return {"type": "coins", "amount": 60 + tier * 5}
+
 	if FREE_REWARDS.has(tier):
 		return FREE_REWARDS[tier]
+	if tier == 100:
+		return {"type": "coins", "amount": 1500}
+	if tier == 75:
+		return {"type": "coins", "amount": 750}
+	if tier == 50:
+		return {"type": "coins", "amount": 500}
+	if tier > 30 and tier % 5 == 0:
+		var cycle_f: Array = ["hammer", "refresh", "rotate", "bomb"]
+		var bid_f: String = str(cycle_f[(tier / 5) % cycle_f.size()])
+		var amt_f: int = 1 if tier < 55 else (2 if tier < 85 else 3)
+		return {"type": "booster", "id": bid_f, "amount": amt_f}
 	return {"type": "coins", "amount": 30 + tier * 3}
 
 

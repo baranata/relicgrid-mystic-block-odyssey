@@ -1,17 +1,25 @@
 extends Control
-## Sezon (Battle Pass) ekranı: Zümrüt tapınak taş duvarı, parlayan rünler,
-## aşağıdan yukarı tırmanan sarmaşık-halat, taş/ahşap ödül tabletleri ve
-## kilitli Premium zincir-kilit görselleriyle interaktif sezon yolu.
+## Sezon (Battle Pass) ekranı: 100 kademeli, boyalı zümrüt taş duvar,
+## sarmaşık-halat tırmanış yolu, yosunlu taş / koyu ahşap ödül tabletleri,
+## zincirli kilitli Premium kartlar ve 60 FPS görünüm-kırpma (viewport culling).
 
 const BOOSTER_NAMES: Dictionary = {"hammer": "Çekiç", "rotate": "Döndür", "refresh": "Yenile", "bomb": "Bomba"}
 const BOOSTER_ICON: Dictionary = {"hammer": "hammer", "rotate": "rotate", "refresh": "refresh", "bomb": "bomb"}
 
-const ROW_H: float = 152.0
+const ROW_H: float = 148.0
 const TOP_PAD: float = 96.0
 const BOTTOM_PAD: float = 104.0
-const SWAY_X: float = 16.0
-const CARD_W: float = 248.0
+const SWAY_X: float = 14.0
+const CARD_W: float = 250.0
 const CARD_H: float = 98.0
+
+var _tex_wall: Texture2D
+var _tex_card_stone: Texture2D
+var _tex_card_stone_gold: Texture2D
+var _tex_card_wood: Texture2D
+var _tex_padlock_chains: Texture2D
+var _tex_coin_stack: Texture2D
+var _tex_coin_bag: Texture2D
 
 var _bg_canvas: Control
 var _tier_lbl: Label
@@ -25,7 +33,7 @@ var _toast_tween: Tween = null
 
 var _time_acc: float = 0.0
 var _claimable_nodes: Array = []   # [{btn: Button, base_y: float, phase: float}]
-var _card_overlays: Array = []     # [Control] — canlı parıltı/halka çizimi için
+var _card_overlays: Array = []     # [{ov: Control, y: float}]
 var _free_btns: Dictionary = {}    # {tier: Button}
 var _prem_btns: Dictionary = {}    # {tier: Button}
 var _summit_lbl: Label = null
@@ -33,6 +41,8 @@ var _initial_scroll_done: bool = false
 
 
 func _ready() -> void:
+	_load_bp_textures()
+
 	_bg_canvas = Control.new()
 	_bg_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_bg_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -44,6 +54,20 @@ func _ready() -> void:
 	BattlePass.pass_updated.connect(_on_pass_updated)
 	_refresh()
 	_scroll_to_current_tier.call_deferred(true)
+
+
+func _load_bp_textures() -> void:
+	_tex_wall = _safe_load_tex("res://assets/art/bp/bp_wall_tile.png")
+	_tex_card_stone = _safe_load_tex("res://assets/art/bp/bp_card_stone.png")
+	_tex_card_stone_gold = _safe_load_tex("res://assets/art/bp/bp_card_stone_gold.png")
+	_tex_card_wood = _safe_load_tex("res://assets/art/bp/bp_card_wood.png")
+	_tex_padlock_chains = _safe_load_tex("res://assets/art/bp/bp_padlock_chains.png")
+	_tex_coin_stack = ThemeManager.get_art("coin_stack")
+	_tex_coin_bag = ThemeManager.get_art("coin_bag")
+
+
+func _safe_load_tex(path: String) -> Texture2D:
+	return load(path) if ResourceLoader.exists(path) else null
 
 
 func _notification(what: int) -> void:
@@ -60,18 +84,27 @@ func _process(delta: float) -> void:
 		_track_canvas.queue_redraw()
 	if _xp_bar_canvas != null and is_instance_valid(_xp_bar_canvas):
 		_xp_bar_canvas.queue_redraw()
+	if _premium_btn != null and is_instance_valid(_premium_btn) and _premium_btn.get_child_count() > 0:
+		(_premium_btn.get_child(0) as Control).queue_redraw()
 
-	for ov in _card_overlays:
-		if is_instance_valid(ov):
-			ov.queue_redraw()
+	var vis_top: float = float(_scroll.scroll_vertical) - 180.0
+	var vis_bot: float = float(_scroll.scroll_vertical) + _scroll.size.y + 180.0
 
-	# Alınabilir ödüller hafifçe süzülür ve nefes alır
+	for entry in _card_overlays:
+		var ey: float = float(entry["y"])
+		if ey >= vis_top and ey <= vis_bot:
+			var ov: Control = entry["ov"]
+			if is_instance_valid(ov):
+				ov.queue_redraw()
+
 	for entry in _claimable_nodes:
+		var base_y: float = float(entry["base_y"])
+		if base_y < vis_top or base_y > vis_bot:
+			continue
 		var btn: Button = entry["btn"]
 		if not is_instance_valid(btn):
 			continue
 		var phase: float = float(entry["phase"])
-		var base_y: float = float(entry["base_y"])
 		btn.position.y = base_y + sin(_time_acc * 3.2 + phase) * 3.0
 		var s: float = 1.0 + 0.022 * (0.5 + 0.5 * sin(_time_acc * 4.0 + phase))
 		btn.pivot_offset = btn.size * 0.5
@@ -82,7 +115,7 @@ func _build_ui() -> void:
 	var main_vbox: VBoxContainer = $SafeMargin/MainVBox
 	main_vbox.add_theme_constant_override("separation", 10)
 
-	# 1) Üst Bar (Taş Geri Butonu | Altın SEZON Başlığı | Süre Hapı)
+	# 1) Üst Bar
 	var top_bar := HBoxContainer.new()
 	top_bar.add_theme_constant_override("separation", 10)
 
@@ -125,7 +158,6 @@ func _build_ui() -> void:
 	prog_hb.add_child(_xp_lbl)
 	prog_vb.add_child(prog_hb)
 
-	# Parlayan uçlu altın XP çubuğu
 	_xp_bar_canvas = Control.new()
 	_xp_bar_canvas.custom_minimum_size = Vector2(0, 18)
 	_xp_bar_canvas.draw.connect(_draw_glowing_xp_bar)
@@ -137,6 +169,17 @@ func _build_ui() -> void:
 	_premium_btn = _make_rune_gold_button("PREMIUM AÇ", 21)
 	_premium_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_premium_btn.custom_minimum_size = Vector2(0, 56)
+	var prem_shimmer := Control.new()
+	prem_shimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	prem_shimmer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prem_shimmer.draw.connect(func() -> void:
+		var sz: Vector2 = prem_shimmer.size
+		var p: float = 0.5 + 0.5 * sin(_time_acc * 3.0)
+		prem_shimmer.draw_rect(Rect2(Vector2(3, 3), sz - Vector2(6, 6)), Color(0.99, 0.86, 0.35, 0.14 + 0.16 * p), false, 2.5)
+		PieceLibrary.draw_rune_glyph(prem_shimmer, Vector2(sz.x - 24.0, sz.y * 0.5), 7.5, 0, Color(0.99, 0.88, 0.45, 0.45 + 0.30 * p))
+		PieceLibrary.draw_rune_glyph(prem_shimmer, Vector2(sz.x - 46.0, sz.y * 0.5), 6.5, 2, Color(0.99, 0.88, 0.45, 0.35 + 0.25 * p))
+	)
+	_premium_btn.add_child(prem_shimmer)
 	_premium_btn.pressed.connect(func() -> void:
 		if BattlePass.purchase_premium():
 			AudioManager.play_purchase()
@@ -170,13 +213,16 @@ func _build_ui() -> void:
 	head.add_child(h2)
 	main_vbox.add_child(head)
 
-	# 4) Aşağıdan Yukarı Tırmanan Sarmaşık-Halat Yolu
+	# 4) 100 Kademeli Tırmanış Yolu
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	_scroll.follow_focus = false
 
 	_track_canvas = Control.new()
 	_track_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_track_canvas.mouse_filter = Control.MOUSE_FILTER_PASS
 	_track_canvas.custom_minimum_size = Vector2(660, TOP_PAD + float(BattlePass.TIER_COUNT) * ROW_H + BOTTOM_PAD)
 	_track_canvas.draw.connect(_draw_rope_track)
 	_track_canvas.resized.connect(_layout_track_nodes)
@@ -219,6 +265,21 @@ func _make_stone_slab_style(bg_col: Color, border_col: Color, radius: int, pad_h
 	return sb
 
 
+func _make_tex_card_style(tex: Texture2D, tint: Color = Color.WHITE) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.modulate_color = tint
+	sb.texture_margin_left = 18
+	sb.texture_margin_right = 18
+	sb.texture_margin_top = 14
+	sb.texture_margin_bottom = 14
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	return sb
+
+
 func _make_moss_stone_button(txt: String, font_sz: int, icon_name: String = "") -> Button:
 	var b := ThemeManager.make_button(txt, font_sz, "stone", 16, icon_name)
 	var normal_sb := _make_stone_slab_style(Color("#24392F"), Color("#4B6858"), 16, 12, 8)
@@ -252,69 +313,52 @@ func _make_rune_gold_button(txt: String, font_sz: int) -> Button:
 	return b
 
 
-# --- ARKA PLAN: ZÜMRÜT TAŞ DUVAR + PARLAYAN RÜNLER ---
+# --- ARKA PLAN: BOYALI ZÜMRÜT TAŞ DUVAR + PARLAYAN VEKTÖR RÜNLER ---
 
 func _draw_stone_wall_backdrop() -> void:
 	var sz: Vector2 = _bg_canvas.size
-	_bg_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color("#0A1A14"), true)
+	_bg_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color("#081611"), true)
 
-	# Taş blok duvar örgüsü
-	var brick_h: float = 96.0
-	var brick_w: float = 160.0
-	var rows: int = int(ceil(sz.y / brick_h)) + 1
-	var cols: int = int(ceil(sz.x / brick_w)) + 2
-	for r in range(rows):
-		var x_off: float = -brick_w * 0.5 if (r % 2 == 1) else 0.0
-		var y: float = float(r) * brick_h
-		for c in range(cols):
-			var x: float = x_off + float(c) * brick_w
-			var seed_v: int = (r * 31 + c * 17) % 5
-			var tone: float = 0.02 * float(seed_v)
-			var block_col := Color(0.06 + tone * 0.5, 0.14 + tone, 0.11 + tone * 0.7, 1.0)
-			var rect := Rect2(Vector2(x + 3.0, y + 3.0), Vector2(brick_w - 6.0, brick_h - 6.0))
-			_bg_canvas.draw_rect(rect, block_col, true)
-			# Üst hafif taş pahı
-			_bg_canvas.draw_line(
-				Vector2(rect.position.x + 2.0, rect.position.y + 1.0),
-				Vector2(rect.end.x - 2.0, rect.position.y + 1.0),
-				Color(0.22, 0.42, 0.34, 0.22), 1.5
-			)
-			# Alt gölge derzi
-			_bg_canvas.draw_line(
-				Vector2(rect.position.x, rect.end.y),
-				Vector2(rect.end.x, rect.end.y),
-				Color(0.02, 0.06, 0.04, 0.70), 2.0
-			)
+	if _tex_wall != null:
+		var tw: float = sz.x
+		var th: float = tw * (float(_tex_wall.get_height()) / maxf(1.0, float(_tex_wall.get_width())))
+		var y: float = 0.0
+		while y < sz.y:
+			_bg_canvas.draw_texture_rect(_tex_wall, Rect2(Vector2(0.0, y), Vector2(tw, th)), false)
+			y += th
 
-	# Kenar vinyeti (orta yolu öne çıkarır)
-	_bg_canvas.draw_rect(Rect2(Vector2(0, 0), Vector2(28, sz.y)), Color(0.02, 0.05, 0.04, 0.45), true)
-	_bg_canvas.draw_rect(Rect2(Vector2(sz.x - 28, 0), Vector2(28, sz.y)), Color(0.02, 0.05, 0.04, 0.45), true)
-
-	# Hafifçe parlayıp sönen camgöbeği vektör rünler (her cihazda eksiksiz çizilir)
-	for i in range(18):
-		var rx: float = fmod(float(i * 197 + 63), maxf(100.0, sz.x - 80.0)) + 40.0
-		var ry: float = fmod(float(i * 149 + 220), maxf(200.0, sz.y - 260.0)) + 210.0
-		var glow: float = 0.24 + 0.36 * (0.5 + 0.5 * sin(_time_acc * 1.9 + float(i) * 1.15))
-		PieceLibrary.draw_rune_glyph(_bg_canvas, Vector2(rx, ry), 11.0, i, Color(0.24, 0.96, 0.84, glow))
+	# Parlayıp sönen camgöbeği vektör rünler (orta sarmaşık çevresinde)
+	for i in range(16):
+		var side: float = -1.0 if (i % 2 == 0) else 1.0
+		var rx: float = sz.x * 0.5 + side * (58.0 + fmod(float(i * 37), 95.0))
+		var ry: float = fmod(float(i * 127 + 220), maxf(220.0, sz.y - 260.0)) + 210.0
+		var glow: float = 0.28 + 0.42 * (0.5 + 0.5 * sin(_time_acc * 1.9 + float(i) * 1.15))
+		PieceLibrary.draw_rune_glyph(_bg_canvas, Vector2(rx, ry), 11.0, i, Color(0.24, 0.98, 0.86, glow))
 
 
 func _draw_glowing_xp_bar() -> void:
 	var sz: Vector2 = _xp_bar_canvas.size
 	var r_bg := Rect2(Vector2.ZERO, sz)
-	_xp_bar_canvas.draw_rect(r_bg, Color("#0A1410"), true)
-	_xp_bar_canvas.draw_rect(r_bg, Color("#3B4D43"), false, 2.0)
+	# Boş kısım: koyu orman yeşili oyma taş yuva
+	_xp_bar_canvas.draw_rect(r_bg, Color("#071C13"), true)
+	_xp_bar_canvas.draw_rect(r_bg, Color("#3F6350"), false, 2.2)
 
 	var ratio: float = 1.0 if BattlePass.get_tier() >= BattlePass.TIER_COUNT else clampf(float(BattlePass.get_xp_into_tier()) / float(BattlePass.XP_PER_TIER), 0.0, 1.0)
 	var fill_w: float = maxf(8.0, (sz.x - 4.0) * ratio)
 	if ratio > 0.005:
+		# Dolu kısım: canlı elektrik/büyü yeşili + üst parlama
 		var r_fill := Rect2(Vector2(2.0, 2.0), Vector2(fill_w, sz.y - 4.0))
-		_xp_bar_canvas.draw_rect(r_fill, Color("#D97706"), true)
-		_xp_bar_canvas.draw_rect(Rect2(Vector2(2.0, 2.0), Vector2(fill_w, (sz.y - 4.0) * 0.48)), Color("#FBBF24"), true)
-		# Parlayan sıcak uç
+		_xp_bar_canvas.draw_rect(r_fill, Color("#10B981"), true)
+		_xp_bar_canvas.draw_rect(Rect2(Vector2(2.0, 2.0), Vector2(fill_w, (sz.y - 4.0) * 0.48)), Color("#4ADE80"), true)
+		# Parlayan enerji ucu
 		var tip := Vector2(2.0 + fill_w, sz.y * 0.5)
 		var pulse: float = 0.5 + 0.5 * sin(_time_acc * 4.5)
-		_xp_bar_canvas.draw_circle(tip, 12.0 + pulse * 3.0, Color(0.99, 0.78, 0.22, 0.35))
-		_xp_bar_canvas.draw_circle(tip, 6.0, Color(1.0, 0.97, 0.82, 0.92))
+		_xp_bar_canvas.draw_circle(tip, 12.0 + pulse * 3.0, Color(0.28, 0.96, 0.62, 0.36))
+		_xp_bar_canvas.draw_circle(tip, 5.5, Color(0.86, 1.0, 0.90, 0.95))
+
+	# Taş yuvanın iki ucunda küçük antik rün süslemesi
+	PieceLibrary.draw_rune_glyph(_xp_bar_canvas, Vector2(12.0, sz.y * 0.5), 4.8, 1, Color(0.95, 0.86, 0.48, 0.45))
+	PieceLibrary.draw_rune_glyph(_xp_bar_canvas, Vector2(sz.x - 12.0, sz.y * 0.5), 4.8, 4, Color(0.95, 0.86, 0.48, 0.45))
 
 
 # --- GÜNCELLEME & KART YERLEŞİMİ ---
@@ -362,7 +406,6 @@ func _rebuild_track_nodes() -> void:
 	_prem_btns.clear()
 	_summit_lbl = null
 
-	# remove_child + queue_free: isim çakışması ve kaybolma bug'ını tamamen önler
 	for ch in _track_canvas.get_children():
 		_track_canvas.remove_child(ch)
 		ch.queue_free()
@@ -370,8 +413,8 @@ func _rebuild_track_nodes() -> void:
 	var total_h: float = TOP_PAD + float(BattlePass.TIER_COUNT) * ROW_H + BOTTOM_PAD
 	_track_canvas.custom_minimum_size = Vector2(660, total_h)
 
-	_summit_lbl = ThemeManager.make_title("★  SEZON ZİRVESİ  ★", 24, "gold_light", true)
-	_summit_lbl.size = Vector2(400, 36)
+	_summit_lbl = ThemeManager.make_title("★  SEZON ZİRVESİ · 100  ★", 24, "gold_light", true)
+	_summit_lbl.size = Vector2(440, 36)
 	_track_canvas.add_child(_summit_lbl)
 
 	for t in range(1, BattlePass.TIER_COUNT + 1):
@@ -421,75 +464,86 @@ func _create_reward_card(t: int, is_premium_track: bool) -> Button:
 	var claimable: bool = BattlePass.can_claim(t, is_premium_track)
 	var locked_premium: bool = is_premium_track and not BattlePass.premium
 
-	var icon_name: String = "check" if claimed else _reward_icon(reward)
-	var display_txt: String = ("AL · " + label) if claimable else label
-
 	var btn := Button.new()
-	btn.text = display_txt
+	btn.text = ("AL · " + label) if claimable else label
 	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.clip_text = true
-	btn.add_theme_font_size_override("font_size", 20 if claimable else 19)
+	btn.add_theme_font_size_override("font_size", 19)
 
-	# Kart gövdesi: Sol = Yosunlu Taş Tablet, Sağ = Koyu Ahşap Levha
-	var bg_col: Color
-	var border_col: Color
-	var txt_col: Color = Color("#F3EFE6")
-
+	# Boyalı taş / ahşap doku stili
+	var base_tex: Texture2D
 	if claimable:
-		bg_col = Color("#3F3112")
-		border_col = Color("#FDE047")
-		txt_col = Color("#FEF9C3")
-	elif claimed:
-		bg_col = Color("#162B22")
-		border_col = Color("#34D399")
-		txt_col = Color("#D1FAE5")
+		base_tex = _tex_card_stone_gold
 	elif is_premium_track:
-		bg_col = Color("#291A12")
-		border_col = Color("#4E3524")
-		txt_col = Color("#D8C5B0") if not locked_premium else Color("#B5A28E")
+		base_tex = _tex_card_wood
 	else:
-		bg_col = Color("#23362C")
-		border_col = Color("#466153")
-		txt_col = Color("#E7E5DC")
+		base_tex = _tex_card_stone
 
-	var sb := _make_stone_slab_style(bg_col, border_col, 14, 14, 10)
-	if claimable:
-		sb.shadow_color = Color(0.98, 0.75, 0.14, 0.55)
-		sb.shadow_size = 14
-		sb.shadow_offset = Vector2(0, 0)
-	var hover_sb: StyleBoxFlat = sb.duplicate()
-	hover_sb.bg_color = bg_col.lightened(0.08)
-	var pressed_sb: StyleBoxFlat = sb.duplicate()
-	pressed_sb.bg_color = bg_col.darkened(0.08)
-	pressed_sb.border_width_bottom = 3
+	var reached: bool = t <= BattlePass.get_tier()
+	var reachable_locked_prem: bool = locked_premium and reached
+	var future_locked: bool = (not reached) and (not claimable)
 
-	btn.add_theme_stylebox_override("normal", sb)
-	btn.add_theme_stylebox_override("hover", hover_sb)
-	btn.add_theme_stylebox_override("pressed", pressed_sb)
+	if base_tex != null:
+		var tint: Color = Color(0.84, 1.0, 0.92, 0.88) if claimed else (Color(1.08, 1.02, 0.92, 1.0) if reachable_locked_prem else (Color(0.82, 0.86, 0.84, 0.86) if future_locked else Color.WHITE))
+		var sb := _make_tex_card_style(base_tex, tint)
+		var hover_sb: StyleBoxTexture = sb.duplicate()
+		hover_sb.modulate_color = tint.lightened(0.08)
+		var pressed_sb: StyleBoxTexture = sb.duplicate()
+		pressed_sb.modulate_color = tint.darkened(0.10)
+		btn.add_theme_stylebox_override("normal", sb)
+		btn.add_theme_stylebox_override("hover", hover_sb)
+		btn.add_theme_stylebox_override("pressed", pressed_sb)
+	else:
+		var fallback := _make_stone_slab_style(Color("#291A12") if is_premium_track else Color("#23362C"), Color("#FDE047") if claimable else Color("#466153"), 14, 14, 10)
+		btn.add_theme_stylebox_override("normal", fallback)
+
+	var txt_col: Color = Color("#FEF9C3") if claimable else (Color("#D1FAE5") if claimed else (Color("#F3DEC2") if reachable_locked_prem else (Color("#B9A692") if is_premium_track else Color("#D4D8D0"))))
 	btn.add_theme_color_override("font_color", txt_col)
 	btn.add_theme_color_override("font_hover_color", Color("#FEF08A"))
 	btn.add_theme_color_override("font_pressed_color", Color("#FEF08A"))
 
-	btn.icon = ThemeManager.get_icon(icon_name)
-	btn.add_theme_constant_override("icon_max_width", 36 if ThemeManager.is_full_color_icon(icon_name) else 30)
+	# İkon seçimi: Coin için altın yığını / kesesi, güçlendirici için tam renkli ikon
+	var icon_tex: Texture2D = null
+	var is_color_art: bool = true
+	if claimed:
+		icon_tex = ThemeManager.get_icon("check")
+		is_color_art = false
+	elif str(reward.get("type", "")) == "coins":
+		var amt: int = int(reward.get("amount", 0))
+		icon_tex = _tex_coin_bag if (amt >= 85 or claimable) else _tex_coin_stack
+		if icon_tex == null:
+			icon_tex = ThemeManager.get_icon("coin")
+	else:
+		var ic_name: String = _reward_icon(reward)
+		icon_tex = ThemeManager.get_icon(ic_name)
+		is_color_art = ThemeManager.is_full_color_icon(ic_name)
+
+	btn.icon = icon_tex
+	btn.add_theme_constant_override("icon_max_width", 42 if is_color_art else 30)
 	btn.add_theme_constant_override("h_separation", 10)
-	var icon_col: Color = Color.WHITE if ThemeManager.is_full_color_icon(icon_name) else (Color("#4ADE80") if claimed else Color("#D6D3C9"))
+	var icon_col: Color
+	if is_color_art:
+		icon_col = Color(1.0, 1.0, 1.0, 0.72 if (locked_premium and not reachable_locked_prem) else (0.90 if reachable_locked_prem else 1.0))
+	else:
+		icon_col = Color("#4ADE80") if claimed else Color("#D6D3C9")
 	for st in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 		btn.add_theme_color_override(st, icon_col)
 
 	ThemeManager.attach_press_tween(btn)
 
-	# Kart üzeri özel sanatsal detay katmanı (yosun, ahşap damarı, zincir-kilit, yeşil rün halkası, altın kıvılcımlar)
+	# Üst katman: Alındı zümrüt rün halkası, Alınabilir altın+yeşil enerji, Kilitli/Açık olmayan yerlerde zincir + asma kilit
+	var is_chained: bool = locked_premium or (not reached)
 	var overlay := Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.draw.connect(func() -> void:
-		_draw_card_art_overlay(overlay, t, is_premium_track, claimed, claimable, locked_premium)
+		_draw_card_art_overlay(overlay, t, is_premium_track, claimed, claimable, is_chained, reachable_locked_prem)
 	)
 	btn.add_child(overlay)
-	if claimable or claimed:
-		_card_overlays.append(overlay)
+	if claimable or claimed or reachable_locked_prem:
+		_card_overlays.append({"ov": overlay, "y": _get_tier_knot(t).y})
 
 	btn.pressed.connect(func() -> void:
 		if BattlePass.can_claim(t, is_premium_track):
@@ -511,80 +565,70 @@ func _create_reward_card(t: int, is_premium_track: bool) -> Button:
 	return btn
 
 
-func _draw_card_art_overlay(ov: Control, t: int, is_premium: bool, claimed: bool, claimable: bool, locked_premium: bool) -> void:
+func _draw_card_art_overlay(ov: Control, t: int, is_premium: bool, claimed: bool, claimable: bool, locked_premium: bool, reachable_locked_prem: bool) -> void:
 	var sz: Vector2 = ov.size
-	var font: Font = ThemeManager.font_display if ThemeManager.font_display != null else ThemeDB.fallback_font
 
-	if is_premium:
-		# Ahşap yatay damar çizgileri
-		for line_i in range(1, 4):
-			var ly: float = sz.y * (float(line_i) * 0.25)
-			ov.draw_line(Vector2(8.0, ly), Vector2(sz.x - 8.0, ly), Color(0.08, 0.04, 0.02, 0.35), 1.5)
-	else:
-		# Sol üstte hafif yosun kümesi (taş tablet hissi)
-		ov.draw_rect(Rect2(Vector2(16.0, 2.0), Vector2(46.0, 5.0)), Color(0.28, 0.52, 0.24, 0.65), true)
-		ov.draw_rect(Rect2(Vector2(24.0, 6.0), Vector2(24.0, 3.0)), Color(0.22, 0.44, 0.19, 0.50), true)
-		# Sağ kenarda silik oyma vektör rünler
-		var r_col: Color = Color(0.99, 0.85, 0.35, 0.65) if claimable else (Color(0.20, 0.90, 0.65, 0.50) if claimed else Color(0.75, 0.82, 0.72, 0.24))
-		PieceLibrary.draw_rune_glyph(ov, Vector2(sz.x - 16.0, 28.0), 6.5, t, r_col)
-		PieceLibrary.draw_rune_glyph(ov, Vector2(sz.x - 16.0, sz.y - 26.0), 6.5, t + 3, r_col)
+	if not is_premium:
+		var r_col: Color = Color(0.99, 0.85, 0.35, 0.78) if claimable else (Color(0.20, 0.94, 0.66, 0.55) if claimed else Color(0.75, 0.82, 0.72, 0.16))
+		PieceLibrary.draw_rune_glyph(ov, Vector2(sz.x - 18.0, 28.0), 6.2, t, r_col)
+		PieceLibrary.draw_rune_glyph(ov, Vector2(sz.x - 18.0, sz.y - 26.0), 6.2, t + 3, r_col)
 
-	# ALINDI: Parlayan zümrüt rün çemberi
 	if claimed:
 		var c: Vector2 = sz * 0.5
 		var p: float = 0.5 + 0.5 * sin(_time_acc * 2.8 + float(t))
-		ov.draw_arc(c, 33.0, 0.0, TAU, 36, Color(0.18, 0.92, 0.62, 0.25 + 0.18 * p), 5.0, true)
-		ov.draw_arc(c, 33.0, 0.0, TAU, 36, Color(0.42, 0.98, 0.76, 0.55), 2.0, true)
+		ov.draw_arc(c, 32.0, 0.0, TAU, 36, Color(0.18, 0.92, 0.62, 0.25 + 0.18 * p), 5.0, true)
+		ov.draw_arc(c, 32.0, 0.0, TAU, 36, Color(0.42, 0.98, 0.76, 0.58), 2.0, true)
 
-	# ALINABİLİR: Altın dış parıltı + uçuşan kıvılcımlar
 	if claimable:
+		# Altın + büyü yeşili çift rünik enerji çerçevesi + uçuşan kıvılcımlar
 		var p: float = 0.5 + 0.5 * sin(_time_acc * 4.5 + float(t))
-		ov.draw_rect(Rect2(Vector2(2, 2), sz - Vector2(4, 4)), Color(0.99, 0.88, 0.35, 0.35 + 0.30 * p), false, 3.0)
+		ov.draw_rect(Rect2(Vector2(2, 2), sz - Vector2(4, 4)), Color(0.20, 0.95, 0.62, 0.22 + 0.18 * p), false, 5.0)
+		ov.draw_rect(Rect2(Vector2(5, 5), sz - Vector2(10, 10)), Color(0.99, 0.88, 0.35, 0.45 + 0.32 * p), false, 3.0)
 		for s in range(6):
 			var ang: float = _time_acc * 1.4 + float(s) * (TAU / 6.0)
 			var sx: float = sz.x * 0.5 + cos(ang) * (sz.x * 0.44)
 			var sy: float = sz.y * 0.5 + sin(ang * 1.3) * (sz.y * 0.40)
 			var alpha: float = 0.45 + 0.55 * (0.5 + 0.5 * sin(_time_acc * 5.0 + float(s) * 2.1))
-			ov.draw_circle(Vector2(sx, sy), 3.2, Color(1.0, 0.95, 0.60, alpha))
+			var sp_col: Color = Color(0.40, 1.0, 0.72, alpha) if (s % 2 == 0) else Color(1.0, 0.95, 0.60, alpha)
+			ov.draw_circle(Vector2(sx, sy), 3.2, sp_col)
 
-	# KİLİTLİ PREMIUM: Çapraz paslı zincirler + ortada pirinç asma kilit
 	if locked_premium:
+		# Premium açılınca hemen alınabilecek kademe: sıcak sarı/turuncu dış parıltı
+		if reachable_locked_prem:
+			var wp: float = 0.5 + 0.5 * sin(_time_acc * 3.4 + float(t))
+			ov.draw_rect(Rect2(Vector2(3, 3), sz - Vector2(6, 6)), Color(0.98, 0.62, 0.14, 0.32 + 0.28 * wp), false, 3.5)
+
 		var p_tl := Vector2(10.0, 10.0)
 		var p_tr := Vector2(sz.x - 10.0, 10.0)
 		var p_bl := Vector2(10.0, sz.y - 10.0)
 		var p_br := Vector2(sz.x - 10.0, sz.y - 10.0)
 		_draw_chain_line(ov, p_tl, p_br)
 		_draw_chain_line(ov, p_bl, p_tr)
-
-		# Merkezde pirinç asma kilit
-		var mc: Vector2 = sz * 0.5
-		ov.draw_arc(mc + Vector2(0, -10), 9.0, PI, TAU, 16, Color("#9A7B4F"), 3.5, true)
-		ov.draw_rect(Rect2(mc + Vector2(-13, -10), Vector2(26, 22)), Color("#3B2814"), true)
-		ov.draw_rect(Rect2(mc + Vector2(-11, -8), Vector2(22, 18)), Color("#B88940"), true)
-		ov.draw_rect(Rect2(mc + Vector2(-13, -10), Vector2(26, 22)), Color("#E5C07B"), false, 1.8)
-		ov.draw_circle(mc + Vector2(0, -1), 3.0, Color("#24170B"))
-		ov.draw_line(mc + Vector2(0, 0), mc + Vector2(0, 6), Color("#24170B"), 2.2)
+		if _tex_padlock_chains != null:
+			var lock_sz := Vector2(72.0, 68.0) if is_premium else Vector2(56.0, 52.0)
+			ov.draw_texture_rect(_tex_padlock_chains, Rect2(sz * 0.5 - lock_sz * 0.5, lock_sz), false, Color(1, 1, 1, 0.96 if is_premium else 0.85))
+		else:
+			var lock_ic := ThemeManager.get_icon("lock")
+			if lock_ic != null:
+				ov.draw_texture_rect(lock_ic, Rect2(Vector2(sz.x - 32.0, 10.0), Vector2(20, 20)), false, Color("#D6B588"))
 
 
 func _draw_chain_line(ov: Control, a: Vector2, b: Vector2) -> void:
-	var dir: Vector2 = b - a
-	var dist: float = dir.length()
-	var steps: int = maxi(4, int(dist / 16.0))
-	ov.draw_line(a, b, Color(0.05, 0.03, 0.02, 0.72), 9.0, true)
+	var dist: float = (b - a).length()
+	var steps: int = maxi(5, int(dist / 15.0))
+	ov.draw_line(a, b, Color(0.05, 0.03, 0.02, 0.72), 8.5, true)
 	for i in range(steps):
-		var u0: float = float(i) / float(steps)
-		var u1: float = float(i + 1) / float(steps)
-		var p0: Vector2 = a.lerp(b, u0)
-		var p1: Vector2 = a.lerp(b, u1)
-		var col: Color = Color("#6E4E37") if (i % 2 == 0) else Color("#4A3322")
-		ov.draw_line(p0, p1, col, 5.2 if (i % 2 == 0) else 3.4, true)
-		ov.draw_circle(p0.lerp(p1, 0.5), 2.0, Color(0.75, 0.56, 0.38, 0.55))
+		var p0: Vector2 = a.lerp(b, float(i) / float(steps))
+		var p1: Vector2 = a.lerp(b, float(i + 1) / float(steps))
+		var col: Color = Color("#745238") if (i % 2 == 0) else Color("#4A3322")
+		ov.draw_line(p0, p1, col, 4.8 if (i % 2 == 0) else 3.2, true)
 
 
-# --- ORTA YOL: SARMAŞIKLI HALAT + YEŞİL YAPRAKLAR + DÖNEN RÜN HALKASI ---
+# --- ORTA YOL: 100 KADEMELİ VE GÖRÜNÜM-KIRPMALI SARMAŞIK HALAT (60 FPS) ---
 
 func _draw_rope_track() -> void:
 	var w: float = maxf(660.0, _track_canvas.size.x)
+	var total_h: float = _track_canvas.custom_minimum_size.y
 	var card_w: float = minf(CARD_W, (w - 134.0) * 0.5)
 	var cur_tier: int = BattlePass.get_tier()
 	var frac: float = float(BattlePass.get_xp_into_tier()) / float(BattlePass.XP_PER_TIER)
@@ -592,90 +636,119 @@ func _draw_rope_track() -> void:
 		frac = 0.0
 	var exact_tier: float = clampf(float(cur_tier) + frac, 0.0, float(BattlePass.TIER_COUNT))
 
-	# 1) Düğüm noktaları (aşağıdan yukarı: Kademe 0 taban -> Kademe 30)
-	var knots: PackedVector2Array = PackedVector2Array()
-	knots.append(_get_tier_knot(1) + Vector2(0.0, 56.0))
-	for t in range(1, BattlePass.TIER_COUNT + 1):
-		knots.append(_get_tier_knot(t))
+	# Görünür ekran aralığını hesapla (sadece ekrandaki ~10 kademeyi çiz!)
+	var vis_top: float = float(_scroll.scroll_vertical) - 220.0
+	var vis_bot: float = float(_scroll.scroll_vertical) + maxf(900.0, _scroll.size.y) + 220.0
+	var min_t: int = clampi(int(floor((total_h - BOTTOM_PAD - vis_bot) / ROW_H)), 1, BattlePass.TIER_COUNT)
+	var max_t: int = clampi(int(ceil((total_h - BOTTOM_PAD - vis_top) / ROW_H)) + 1, 1, BattlePass.TIER_COUNT)
 
-	var rope_pts: PackedVector2Array = PackedVector2Array()
-	var seg_samples: int = 10
-	for i in range(knots.size() - 1):
-		var a: Vector2 = knots[i]
-		var b: Vector2 = knots[i + 1]
-		var mid_y: float = (a.y + b.y) * 0.5
-		var c1 := Vector2(a.x, mid_y)
-		var c2 := Vector2(b.x, mid_y)
-		for s in range(seg_samples):
-			rope_pts.append(_cubic_bezier(a, c1, c2, b, float(s) / float(seg_samples)))
-	rope_pts.append(knots[knots.size() - 1])
+	# 1) Görünür segment düğümleri
+	var seg_knots: PackedVector2Array = PackedVector2Array()
+	var seg_tiers: Array[int] = []
+	if min_t == 1:
+		seg_knots.append(_get_tier_knot(1) + Vector2(0.0, 56.0))
+		seg_tiers.append(0)
+	for t in range(min_t, max_t + 1):
+		seg_knots.append(_get_tier_knot(t))
+		seg_tiers.append(t)
 
-	# 2) İki örülü organik sarmaşık/kök gövdesi + minik yeşil yapraklar
-	var strand_a := PackedVector2Array()
-	var strand_b := PackedVector2Array()
-	for i in range(rope_pts.size()):
-		var p: Vector2 = rope_pts[i]
-		var wave: float = sin(float(i) * 0.38) * 7.5
-		strand_a.append(p + Vector2(wave, 0.0))
-		strand_b.append(p - Vector2(wave * 0.85, 0.0))
+	if seg_knots.size() >= 2:
+		var rope_pts := PackedVector2Array()
+		var rope_t_vals: Array[float] = []
+		var seg_samples: int = 8
+		for i in range(seg_knots.size() - 1):
+			var a: Vector2 = seg_knots[i]
+			var b: Vector2 = seg_knots[i + 1]
+			var ta: float = float(seg_tiers[i])
+			var tb: float = float(seg_tiers[i + 1])
+			var mid_y: float = (a.y + b.y) * 0.5
+			var c1 := Vector2(a.x, mid_y)
+			var c2 := Vector2(b.x, mid_y)
+			for s in range(seg_samples):
+				var u: float = float(s) / float(seg_samples)
+				rope_pts.append(_cubic_bezier(a, c1, c2, b, u))
+				rope_t_vals.append(lerpf(ta, tb, u))
+		rope_pts.append(seg_knots[seg_knots.size() - 1])
+		rope_t_vals.append(float(seg_tiers[seg_tiers.size() - 1]))
 
-	_track_canvas.draw_polyline(rope_pts, Color(0.02, 0.05, 0.03, 0.85), 22.0, true)
-	_track_canvas.draw_polyline(strand_a, Color("#3B2818"), 11.0, true)
-	_track_canvas.draw_polyline(strand_a, Color("#5C4026"), 5.5, true)
-	_track_canvas.draw_polyline(strand_b, Color("#2F2014"), 9.5, true)
-	_track_canvas.draw_polyline(strand_b, Color("#4D3621"), 4.2, true)
+		# İki örülü organik sarmaşık gövdesi + yapraklar
+		var strand_a := PackedVector2Array()
+		var strand_b := PackedVector2Array()
+		for i in range(rope_pts.size()):
+			var p: Vector2 = rope_pts[i]
+			var wave: float = sin(rope_t_vals[i] * 3.1) * 7.5
+			strand_a.append(p + Vector2(wave, 0.0))
+			strand_b.append(p - Vector2(wave * 0.85, 0.0))
 
-	# Sarmaşık yaprakları (hafif rüzgarla sallanan)
-	for i in range(3, rope_pts.size() - 2, 4):
-		var p: Vector2 = rope_pts[i]
-		var side: float = 1.0 if ((i / 4) % 2 == 0) else -1.0
-		var sway: float = sin(_time_acc * 2.2 + float(i) * 0.4) * 2.2
-		var leaf_tip: Vector2 = p + Vector2(side * (13.0 + sway), -5.0)
-		var leaf_mid: Vector2 = p + Vector2(side * 7.0, 2.0)
-		_track_canvas.draw_line(p + Vector2(side * 4.0, 0.0), leaf_tip, Color("#3E7C35"), 4.5, true)
-		_track_canvas.draw_circle(leaf_mid, 3.5, Color("#5CA844"))
+		_track_canvas.draw_polyline(rope_pts, Color(0.02, 0.05, 0.03, 0.88), 22.0, true)
+		_track_canvas.draw_polyline(strand_a, Color("#3B2818"), 11.0, true)
+		_track_canvas.draw_polyline(strand_a, Color("#5E4127"), 5.5, true)
+		_track_canvas.draw_polyline(strand_b, Color("#2F2014"), 9.5, true)
+		_track_canvas.draw_polyline(strand_b, Color("#4D3621"), 4.2, true)
 
-	# 3) Tırmanılmış canlı zümrüt -> altın enerji akışı
-	var total_segs: float = float(knots.size() - 1)
-	var active_ratio: float = clampf(exact_tier / total_segs, 0.0, 1.0)
-	if active_ratio > 0.001:
-		var max_f: float = active_ratio * float(rope_pts.size() - 1)
-		var max_i: int = int(floor(max_f))
+		# Sarmaşık yaprakları (açılan yolda parlayan büyü yeşili, kilitli yolda koyu hareketsiz orman yeşili)
+		for i in range(2, rope_pts.size() - 2, 3):
+			var p: Vector2 = rope_pts[i]
+			var is_lit_leaf: bool = rope_t_vals[i] <= exact_tier
+			var side: float = 1.0 if ((int(rope_t_vals[i] * 10.0)) % 2 == 0) else -1.0
+			var sway: float = (sin(_time_acc * 2.4 + rope_t_vals[i] * 2.4) * 2.2) if is_lit_leaf else 0.0
+			var stem_c: Color = Color("#34D399") if is_lit_leaf else Color("#284A26")
+			var tip_c: Color = Color("#6EE7B7") if is_lit_leaf else Color("#376332")
+			_track_canvas.draw_line(p + Vector2(side * 4.0, 0.0), p + Vector2(side * (13.0 + sway), -5.0), stem_c, 4.5, true)
+			_track_canvas.draw_circle(p + Vector2(side * 7.0, 2.0), 3.5, tip_c)
+
+		# Tırmanılmış parlak elektrik yeşili -> altın enerji akışı + mistik şimşekler
 		var lit_pts := PackedVector2Array()
-		for i in range(max_i + 1):
-			lit_pts.append(rope_pts[i])
-		var tip_pos: Vector2 = rope_pts[max_i]
-		if max_i < rope_pts.size() - 1:
-			tip_pos = rope_pts[max_i].lerp(rope_pts[max_i + 1], max_f - float(max_i))
-			lit_pts.append(tip_pos)
+		var tip_pos := Vector2.ZERO
+		var tip_visible: bool = false
+		for i in range(rope_pts.size()):
+			if rope_t_vals[i] <= exact_tier:
+				lit_pts.append(rope_pts[i])
+			elif i > 0 and rope_t_vals[i - 1] < exact_tier:
+				var denom: float = maxf(0.0001, rope_t_vals[i] - rope_t_vals[i - 1])
+				var k: float = (exact_tier - rope_t_vals[i - 1]) / denom
+				tip_pos = rope_pts[i - 1].lerp(rope_pts[i], k)
+				lit_pts.append(tip_pos)
+				tip_visible = true
+				break
 
 		if lit_pts.size() >= 2:
-			_track_canvas.draw_polyline(lit_pts, Color(0.20, 0.90, 0.62, 0.30), 18.0, true)
-			_track_canvas.draw_polyline(lit_pts, Color("#34D399"), 7.5, true)
+			_track_canvas.draw_polyline(lit_pts, Color(0.16, 0.94, 0.58, 0.34), 20.0, true)
+			_track_canvas.draw_polyline(lit_pts, Color("#34D399"), 7.8, true)
 			_track_canvas.draw_polyline(lit_pts, Color("#FEF08A"), 3.2, true)
 
-			# Yukarı akan enerji kıvılcımları
-			var bead_count: int = maxi(3, int(exact_tier * 1.6))
-			for b in range(bead_count):
-				var phase: float = fmod(_time_acc * 0.45 + float(b) / float(bead_count), 1.0)
+			# Mistik şimşek kıvılcımları (enerji hattı boyunca zikzak)
+			var arc_step: int = maxi(4, lit_pts.size() / 6)
+			for i in range(1, lit_pts.size() - 2, arc_step):
+				var p_a: Vector2 = lit_pts[i]
+				var p_b: Vector2 = lit_pts[mini(i + 2, lit_pts.size() - 1)]
+				var zig: float = sin(_time_acc * 14.0 + float(i) * 3.7) * 10.0
+				var mid_z: Vector2 = p_a.lerp(p_b, 0.5) + Vector2(zig, 0.0)
+				_track_canvas.draw_line(p_a, mid_z, Color(0.55, 1.0, 0.78, 0.78), 2.2, true)
+				_track_canvas.draw_line(mid_z, p_b, Color(1.0, 0.95, 0.55, 0.82), 1.8, true)
+
+			for b in range(5):
+				var phase: float = fmod(_time_acc * 0.55 + float(b) / 5.0, 1.0)
 				var idx_f: float = phase * float(lit_pts.size() - 1)
 				var bi: int = clampi(int(idx_f), 0, lit_pts.size() - 2)
 				var bpos: Vector2 = lit_pts[bi].lerp(lit_pts[bi + 1], idx_f - float(bi))
-				_track_canvas.draw_circle(bpos, 6.0, Color(0.99, 0.92, 0.52, 0.55))
+				_track_canvas.draw_circle(bpos, 5.8, Color(0.99, 0.92, 0.52, 0.55))
 				_track_canvas.draw_circle(bpos, 2.8, Color(1.0, 0.99, 0.88, 0.95))
 
-		var tip_pulse: float = 0.5 + 0.5 * sin(_time_acc * 4.8)
-		_track_canvas.draw_circle(tip_pos, 14.0 + tip_pulse * 5.0, Color(0.98, 0.78, 0.22, 0.34))
-		_track_canvas.draw_circle(tip_pos, 7.5, Color("#FEF08A"))
+		if tip_visible:
+			var tip_pulse: float = 0.5 + 0.5 * sin(_time_acc * 4.8)
+			_track_canvas.draw_circle(tip_pos, 14.0 + tip_pulse * 5.0, Color(0.98, 0.78, 0.22, 0.36))
+			_track_canvas.draw_circle(tip_pos, 7.5, Color("#FEF08A"))
 
-	# 4) Her kademenin sol/sağ bağları ve taş madalyonu
+	# 2) Görünür kademelerin yan bağları ve 4 durumlu oyma taş madalyonları
 	var font: Font = ThemeManager.font_display if ThemeManager.font_display != null else ThemeDB.fallback_font
 	var pulse_global: float = 0.5 + 0.5 * sin(_time_acc * 4.0)
 
-	for t in range(1, BattlePass.TIER_COUNT + 1):
+	for t in range(min_t, max_t + 1):
 		var knot: Vector2 = _get_tier_knot(t)
-		var reached: bool = t <= cur_tier
-		var is_current: bool = (t == maxi(1, cur_tier))
+		var is_completed: bool = t < cur_tier
+		var is_active: bool = (t == cur_tier and cur_tier > 0) or (cur_tier == 0 and t == 1)
+		var is_next: bool = (t == cur_tier + 1 and cur_tier > 0)
 		var is_milestone: bool = (t % 5 == 0)
 
 		var left_anchor := Vector2(6.0 + card_w, knot.y)
@@ -690,37 +763,34 @@ func _draw_rope_track() -> void:
 
 		var rad: float = 31.0 if is_milestone else 27.0
 
-		# Mevcut kademede dönen altın vektör rün halkası!
-		if (is_current and cur_tier > 0) or (cur_tier == 0 and t == 1):
-			_track_canvas.draw_circle(knot, rad + 15.0, Color(0.98, 0.76, 0.16, 0.16 + 0.10 * pulse_global))
-			_track_canvas.draw_arc(knot, rad + 11.0, 0.0, TAU, 40, Color(0.99, 0.86, 0.38, 0.45), 2.0, true)
+		if is_active:
+			# Aktif kademe: dışa doğru yayılan dairesel yeşil ve sarı ışık dalgaları + dönen rünler
+			var wave1: float = fmod(_time_acc * 0.75, 1.0)
+			var wave2: float = fmod(_time_acc * 0.75 + 0.5, 1.0)
+			_track_canvas.draw_arc(knot, rad + 6.0 + wave1 * 24.0, 0.0, TAU, 36, Color(0.24, 0.96, 0.62, (1.0 - wave1) * 0.55), 3.0, true)
+			_track_canvas.draw_arc(knot, rad + 6.0 + wave2 * 24.0, 0.0, TAU, 36, Color(0.99, 0.85, 0.30, (1.0 - wave2) * 0.55), 2.5, true)
+			_track_canvas.draw_circle(knot, rad + 14.0, Color(0.98, 0.76, 0.16, 0.18 + 0.10 * pulse_global))
 			for r_i in range(6):
 				var ang: float = _time_acc * 0.65 + float(r_i) * (TAU / 6.0)
 				var rp: Vector2 = knot + Vector2(cos(ang), sin(ang)) * (rad + 14.0)
-				PieceLibrary.draw_rune_glyph(_track_canvas, rp, 5.2, t + r_i, Color(0.99, 0.90, 0.48, 0.90))
-		elif reached:
-			_track_canvas.draw_arc(knot, rad + 4.0, 0.0, TAU, 32, Color(0.20, 0.88, 0.60, 0.35), 3.0, true)
+				PieceLibrary.draw_rune_glyph(_track_canvas, rp, 5.2, t + r_i, Color(0.99, 0.90, 0.48, 0.92))
+		elif is_completed:
+			# Tamamlanan kademeler: parlak altın sarısı rünik halka
+			_track_canvas.draw_arc(knot, rad + 5.0, 0.0, TAU, 36, Color(0.98, 0.78, 0.22, 0.52), 3.2, true)
+		elif is_next:
+			# Bir sonraki kademe (hedefe yakınlık): hafif sarımsı rünik aydınlatma
+			_track_canvas.draw_arc(knot, rad + 4.5, 0.0, TAU, 32, Color(0.95, 0.82, 0.36, 0.28 + 0.14 * pulse_global), 2.4, true)
 
-		# Oyma taş madalyon
-		var fill_c: Color
-		var rim_c: Color
-		if is_current and cur_tier > 0:
-			fill_c = Color("#5A4218")
-			rim_c = Color("#FDE047")
-		elif reached:
-			fill_c = Color("#1F3B2E")
-			rim_c = Color("#34D399")
-		else:
-			fill_c = Color("#24332C")
-			rim_c = Color("#4B6156")
+		var fill_c: Color = Color("#5A4218") if is_active else (Color("#273A26") if is_completed else (Color("#28352A") if is_next else Color("#1D2A24")))
+		var rim_c: Color = Color("#FDE047") if (is_active or is_completed) else (Color("#C8A951") if is_next else Color("#3E5248"))
 
-		_track_canvas.draw_circle(knot + Vector2(0, 3), rad + 2.0, Color(0, 0, 0, 0.55))
+		_track_canvas.draw_circle(knot + Vector2(0, 3), rad + 2.0, Color(0, 0, 0, 0.58))
 		_track_canvas.draw_circle(knot, rad, fill_c)
-		_track_canvas.draw_arc(knot, rad, 0.0, TAU, 36, rim_c, 3.6 if reached else 2.4, true)
+		_track_canvas.draw_arc(knot, rad, 0.0, TAU, 36, rim_c, 3.8 if (is_active or is_completed) else 2.2, true)
 
 		if font != null:
-			var fsz: int = 23 if is_milestone else 21
-			var txt_col: Color = Color("#FEF9C3") if (is_current and cur_tier > 0) else (Color("#E2F8EE") if reached else Color("#9EB2A7"))
+			var fsz: int = 19 if t >= 100 else (23 if is_milestone else 21)
+			var txt_col: Color = Color("#FEF9C3") if (is_active or is_completed) else (Color("#E8D9A8") if is_next else Color("#80948A"))
 			_track_canvas.draw_string(
 				font,
 				Vector2(knot.x - rad, knot.y + float(fsz) * 0.36),
@@ -740,7 +810,7 @@ func _draw_tether(from_pt: Vector2, to_pt: Vector2, col: Color, highlight: bool)
 		var u: float = float(i) / 8.0
 		pts.append((1.0 - u) * (1.0 - u) * from_pt + 2.0 * (1.0 - u) * u * mid + u * u * to_pt)
 	if highlight:
-		_track_canvas.draw_polyline(pts, Color(0.99, 0.80, 0.20, 0.35), 11.0, true)
+		_track_canvas.draw_polyline(pts, Color(0.99, 0.80, 0.20, 0.36), 11.0, true)
 	_track_canvas.draw_polyline(pts, Color(0, 0, 0, 0.50), 5.5, true)
 	_track_canvas.draw_polyline(pts, col, 3.8 if highlight else 2.4, true)
 
