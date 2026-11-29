@@ -6,7 +6,7 @@ extends Control
 const ROW_H: float = 132.0
 const TOP_PAD: float = 120.0
 const BOTTOM_PAD: float = 110.0
-const NODE_D: float = 84.0
+const NODE_D: float = 88.0
 const CUR_D: float = 100.0
 const STAGES_PER_BIOME: int = 20
 
@@ -197,6 +197,48 @@ func _biome_idx(st: int) -> int:
 	return clampi((st - 1) / STAGES_PER_BIOME, 0, BIOME_GROUND.size() - 1)
 
 
+func _path_x(y: float) -> float:
+	var total_h: float = _map.custom_minimum_size.y
+	var f: float = (total_h - BOTTOM_PAD - y) / ROW_H + 1.0
+	var st: int = clampi(int(floor(f)), 1, GameState.MAX_CAMPAIGN_STAGE)
+	if f <= 1.0:
+		return _node_center(1).x
+	if st >= GameState.MAX_CAMPAIGN_STAGE:
+		return _node_center(GameState.MAX_CAMPAIGN_STAGE).x
+	var u: float = clampf(f - float(st), 0.0, 1.0)
+	return lerpf(_node_center(st).x, _node_center(st + 1).x, u * u * (3.0 - 2.0 * u))
+
+
+## Bir bölüm satırındaki süsler (yoldan ve düğmeden uzak, her açılışta aynı yerde).
+func _row_decor(st: int) -> Array:
+	var w: float = _map.size.x
+	var rng := RandomNumberGenerator.new()
+	rng.seed = st * 92821 + 17
+	var c: Vector2 = _node_center(st)
+	var kinds: Array = ["tree", "tree", "bush", "bush", "rock", "flowers", "flowers", "column", "tree", "bush"]
+	var out: Array = []
+	for k in range(6):
+		var x: float = rng.randf_range(28.0, w - 28.0)
+		var y: float = c.y + rng.randf_range(-ROW_H * 0.5, ROW_H * 0.5)
+		var kind: String = kinds[rng.randi_range(0, kinds.size() - 1)]
+		if st % 7 == 3 and k == 0:
+			kind = "arch"
+		# Ağaçlar yukarı doğru uzar: hem tabanı hem tepesi yoldan ve düğmelerden uzak olmalı
+		var top_y: float = y - 60.0
+		if absf(x - _path_x(y)) < 80.0 or absf(x - _path_x(top_y)) < 80.0:
+			continue
+		var near_node: bool = false
+		for nst in [st - 1, st, st + 1]:
+			if nst >= 1 and nst <= GameState.MAX_CAMPAIGN_STAGE:
+				var nc: Vector2 = _node_center(nst)
+				if Vector2(x, y).distance_to(nc) < 95.0 or Vector2(x, top_y).distance_to(nc) < 95.0:
+					near_node = true
+		if near_node:
+			continue
+		out.append({"kind": kind, "pos": Vector2(x, y), "s": rng.randf_range(0.85, 1.2), "seed": st * 10 + k})
+	return out
+
+
 func _draw_map() -> void:
 	var w: float = _map.size.x
 	var total_h: float = _map.custom_minimum_size.y
@@ -208,63 +250,93 @@ func _draw_map() -> void:
 	var min_st: int = clampi(int((total_h - BOTTOM_PAD - bot) / ROW_H), 1, GameState.MAX_CAMPAIGN_STAGE)
 	var max_st: int = clampi(int((total_h - BOTTOM_PAD - top) / ROW_H) + 2, 1, GameState.MAX_CAMPAIGN_STAGE)
 
-	# Zemin: her bölümün satırı kendi bölgesinin renginde
+	# 1) Zemin (her satır kendi bölgesinin renginde, satır satır çok hafif ton farkı)
 	for st in range(min_st, max_st + 1):
 		var g: Color = BIOME_GROUND[_biome_idx(st)][1 if _dark else 0]
 		var cy: float = _node_center(st).y
-		_map.draw_rect(Rect2(Vector2(0, cy - ROW_H * 0.5), Vector2(w, ROW_H + 1)), g, true)
+		_map.draw_rect(Rect2(Vector2(0, cy - ROW_H * 0.5), Vector2(w, ROW_H + 1)), g.lightened(0.02 if st % 2 == 0 else 0.0), true)
 	if min_st == 1:
-		var g0: Color = BIOME_GROUND[0][1 if _dark else 0]
-		_map.draw_rect(Rect2(Vector2(0, _node_center(1).y + ROW_H * 0.5 - 1), Vector2(w, BOTTOM_PAD + 4)), g0, true)
+		_map.draw_rect(Rect2(Vector2(0, _node_center(1).y + ROW_H * 0.5 - 1), Vector2(w, BOTTOM_PAD + 4)), BIOME_GROUND[0][1 if _dark else 0], true)
 	if max_st == GameState.MAX_CAMPAIGN_STAGE:
-		var gl: Color = BIOME_GROUND[_biome_idx(max_st)][1 if _dark else 0]
-		_map.draw_rect(Rect2(Vector2(0, 0), Vector2(w, TOP_PAD)), gl, true)
+		_map.draw_rect(Rect2(Vector2(0, 0), Vector2(w, TOP_PAD)), BIOME_GROUND[_biome_idx(max_st)][1 if _dark else 0], true)
 
-	# Tepeler, ağaçlar, sütunlar (yolun uzağındaki kenarlara)
+	# 2) Arkadaki tombul tepeler (kenarlarda, yarısı ekran dışında)
 	for st in range(min_st, max_st + 1):
-		var c: Vector2 = _node_center(st)
-		var g: Color = BIOME_GROUND[_biome_idx(st)][1 if _dark else 0]
-		var side: float = -1.0 if c.x > w * 0.5 else 1.0
-		var hx: float = w * 0.5 + side * w * 0.36
-		ClayArt.hill(_map, Vector2(hx, c.y + 40), w * 0.42, 46.0 + float(st % 3) * 10.0, g.darkened(0.07))
-		var deco: int = (st * 7) % 5
-		var dx: float = w * 0.5 + side * w * (0.30 + float(st % 4) * 0.04)
-		if deco == 0 or deco == 3:
-			ClayArt.tree(_map, Vector2(dx, c.y + 30), 46.0, _dark)
-		elif deco == 1:
-			ClayArt.column(_map, Vector2(dx, c.y + 34), 52.0, _dark)
-		elif deco == 2:
-			ClayArt.tree(_map, Vector2(dx - 22, c.y + 32), 34.0, _dark)
-			ClayArt.tree(_map, Vector2(dx + 18, c.y + 26), 40.0, _dark)
+		var g2: Color = BIOME_GROUND[_biome_idx(st)][1 if _dark else 0].darkened(0.06)
+		var cy2: float = _node_center(st).y
+		var left_side: bool = (st % 2 == 0)
+		var hx: float = -30.0 if left_side else w + 30.0
+		ClayArt.hill(_map, Vector2(hx, cy2 + 10.0), w * 0.62, 58.0 + float(st % 3) * 12.0, g2)
 
-	# Yol: kalın kum rengi şerit (gölge + dolgu)
+	# 3) Yol: gölge + koyu kenar + kum dolgu + ortada açık şerit + kenarda çakıllar
 	var pts := PackedVector2Array()
-	var from_st: int = maxi(1, min_st - 1)
-	var to_st: int = mini(GameState.MAX_CAMPAIGN_STAGE, max_st + 1)
-	for st in range(from_st, to_st):
-		var a: Vector2 = _node_center(st)
-		var b: Vector2 = _node_center(st + 1)
-		for k in range(10):
-			var u: float = float(k) / 10.0
-			var m: float = lerpf(a.y, b.y, u)
-			var x: float = lerpf(a.x, b.x, u * u * (3.0 - 2.0 * u))
-			pts.append(Vector2(x, m))
-	pts.append(_node_center(to_st))
-	var path_col: Color = Color("#F1DDB8") if not _dark else Color("#6B5A48")
+	var y0: float = minf(total_h, bot)
+	var y1: float = maxf(0.0, top)
+	var y: float = y0
+	while y >= y1:
+		pts.append(Vector2(_path_x(y), y))
+		y -= 12.0
+	var path_col: Color = Color("#F3E1BF") if not _dark else Color("#6B5A48")
 	if pts.size() >= 2:
-		_map.draw_polyline(pts, path_col.darkened(0.14), 40.0, true)
-		_map.draw_polyline(PackedVector2Array(Array(pts).map(func(p: Vector2) -> Vector2: return p - Vector2(0, 4))), path_col, 36.0, true)
+		var shadow := PackedVector2Array()
+		var lite := PackedVector2Array()
+		for p in pts:
+			shadow.append(p + Vector2(0, 7))
+			lite.append(p + Vector2(-6, -2))
+		_map.draw_polyline(shadow, Color(0, 0, 0, 0.10), 66.0, true)
+		_map.draw_polyline(pts, path_col.darkened(0.16), 66.0, true)
+		_map.draw_polyline(pts, path_col, 56.0, true)
+		_map.draw_polyline(lite, path_col.lightened(0.25 if not _dark else 0.08), 16.0, true)
+		for i in range(0, pts.size(), 3):
+			var side: float = -1.0 if i % 2 == 0 else 1.0
+			var pp: Vector2 = pts[i] + Vector2(side * 34.0, float(i % 5) * 2.0)
+			ClayArt.ellipse(_map, pp, Vector2(4.5, 3.0), path_col.darkened(0.22))
 
-	# Bölge başlığı (her 20 bölümün başında)
+	# 4) Süsler: arkadakiler önce çizilsin diye y'ye göre sıralı
+	var items: Array = []
+	for st in range(min_st, max_st + 1):
+		items.append_array(_row_decor(st))
+	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["pos"].y < b["pos"].y)
+	for it in items:
+		var p2: Vector2 = it["pos"]
+		var s: float = float(it["s"])
+		match str(it["kind"]):
+			"tree": ClayArt.tree(_map, p2, 58.0 * s, _dark)
+			"bush": ClayArt.bush(_map, p2, 40.0 * s, _dark)
+			"rock": ClayArt.rock(_map, p2, 32.0 * s, _dark)
+			"flowers": ClayArt.flowers(_map, p2, int(it["seed"]))
+			"column": ClayArt.column(_map, p2, 54.0 * s, _dark)
+			"arch": ClayArt.arch(_map, p2, 64.0 * s, _dark)
+
+	# 5) Bulutlar (aydınlık modda, ara ara)
+	if not _dark:
+		for st in range(min_st, max_st + 1):
+			if st % 4 == 1:
+				var cc: Vector2 = _node_center(st)
+				var cx: float = 70.0 if cc.x > w * 0.5 else w - 70.0
+				ClayArt.cloud(_map, Vector2(cx, cc.y - ROW_H * 0.35), 64.0)
+
+	# 6) Mevcut bölümün etrafında ışık huzmeleri
+	var cur: int = clampi(GameState.unlocked_stage, 1, GameState.MAX_CAMPAIGN_STAGE)
+	if cur >= min_st and cur <= max_st:
+		var cc2: Vector2 = _node_center(cur)
+		for r in range(10):
+			var a: float = float(r) * TAU / 10.0
+			var d1: Vector2 = Vector2(cos(a), sin(a))
+			var d2: Vector2 = Vector2(cos(a + 0.16), sin(a + 0.16))
+			_map.draw_colored_polygon(PackedVector2Array([cc2 + d1 * 54.0, cc2 + d1 * 88.0, cc2 + d2 * 88.0, cc2 + d2 * 54.0]), Color(1.0, 0.86, 0.35, 0.45))
+		_map.draw_circle(cc2, 62.0, Color(1.0, 0.9, 0.5, 0.25))
+
+	# 7) Bölge başlığı (her 20 bölümün başında)
 	for st in range(min_st, max_st + 1):
 		if (st - 1) % STAGES_PER_BIOME != 0:
 			continue
-		var c: Vector2 = _node_center(st)
+		var c3: Vector2 = _node_center(st)
 		var name_txt: String = ThemeManager.localize(LevelGenerator.get_biome_name_for_stage(st).to_upper())
 		var bw: float = 260.0
-		var r := Rect2(Vector2(w * 0.5 - bw * 0.5, c.y + 62), Vector2(bw, 40))
-		ClayArt.puffy(_map, r, td["card_bg"], 20.0, 5.0)
-		_map.draw_string(font, Vector2(r.position.x, r.position.y + 28), name_txt, HORIZONTAL_ALIGNMENT_CENTER, bw, 20, td["gold_light"])
+		var r3 := Rect2(Vector2(w * 0.5 - bw * 0.5, c3.y + 66), Vector2(bw, 42))
+		ClayArt.puffy(_map, r3, td["card_bg"], 21.0, 5.0)
+		_map.draw_string(font, Vector2(r3.position.x, r3.position.y + 29), name_txt, HORIZONTAL_ALIGNMENT_CENTER, bw, 20, td["gold_light"])
 
 
 func _scroll_to_stage(st: int) -> void:

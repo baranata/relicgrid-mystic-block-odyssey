@@ -83,13 +83,79 @@ static func star(canvas: CanvasItem, center: Vector2, radius: float, filled: boo
 		canvas.draw_polyline(edge, Color("#D99A1E"), 1.4, true)
 
 
+## Yerde yumuşak gölge (her nesnenin altına).
+static func ground_shadow(canvas: CanvasItem, c: Vector2, w: float) -> void:
+	ellipse(canvas, c, Vector2(w * 0.5, w * 0.14), Color(0, 0, 0, 0.13))
+
+
+static func ellipse(canvas: CanvasItem, c: Vector2, r: Vector2, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in range(28):
+		var a: float = TAU * float(i) / 28.0
+		pts.append(c + Vector2(cos(a) * r.x, sin(a) * r.y))
+	canvas.draw_colored_polygon(pts, col)
+
+
+## Tombul hamur top: altta koyu gölge yarımı, üstte parlak ışık.
+static func clay_ball(canvas: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	canvas.draw_circle(c + Vector2(0, r * 0.12), r, col.darkened(0.2))
+	canvas.draw_circle(c, r, col)
+	canvas.draw_circle(c + Vector2(-r * 0.3, -r * 0.35), r * 0.38, col.lightened(0.18))
+
+
 static func tree(canvas: CanvasItem, base: Vector2, s: float, dark: bool) -> void:
-	var leaf: Color = Color("#5E9E5A") if dark else Color("#7CC36B")
-	canvas.draw_rect(Rect2(base + Vector2(-s * 0.12, -s * 0.5), Vector2(s * 0.24, s * 0.5)), Color("#9A6A44") if not dark else Color("#6E4B33"))
-	canvas.draw_circle(base + Vector2(0, -s * 0.85), s * 0.48, leaf.darkened(0.15))
-	canvas.draw_circle(base + Vector2(-s * 0.28, -s * 0.72), s * 0.34, leaf)
-	canvas.draw_circle(base + Vector2(s * 0.26, -s * 0.78), s * 0.36, leaf)
-	canvas.draw_circle(base + Vector2(0, -s * 1.05), s * 0.32, leaf.lightened(0.1))
+	var leaf: Color = Color("#4E8A4F") if dark else Color("#6FBF62")
+	var trunk: Color = Color("#6E4B33") if dark else Color("#A8744A")
+	ground_shadow(canvas, base + Vector2(0, 2), s * 0.9)
+	round_rect(canvas, Rect2(base + Vector2(-s * 0.11, -s * 0.55), Vector2(s * 0.22, s * 0.56)), trunk, s * 0.08)
+	clay_ball(canvas, base + Vector2(-s * 0.26, -s * 0.72), s * 0.32, leaf.darkened(0.06))
+	clay_ball(canvas, base + Vector2(s * 0.27, -s * 0.74), s * 0.33, leaf.darkened(0.03))
+	clay_ball(canvas, base + Vector2(0, -s * 1.0), s * 0.42, leaf)
+
+
+static func bush(canvas: CanvasItem, base: Vector2, s: float, dark: bool) -> void:
+	var leaf: Color = Color("#4A7F4A") if dark else Color("#7DCB6E")
+	ground_shadow(canvas, base + Vector2(0, 2), s * 1.1)
+	clay_ball(canvas, base + Vector2(-s * 0.3, -s * 0.22), s * 0.28, leaf.darkened(0.05))
+	clay_ball(canvas, base + Vector2(s * 0.32, -s * 0.2), s * 0.26, leaf.darkened(0.05))
+	clay_ball(canvas, base + Vector2(0, -s * 0.34), s * 0.34, leaf)
+
+
+static func rock(canvas: CanvasItem, base: Vector2, s: float, dark: bool) -> void:
+	var stone: Color = Color("#6B6670") if dark else Color("#B9B3AE")
+	ground_shadow(canvas, base + Vector2(0, 2), s)
+	ellipse(canvas, base + Vector2(0, -s * 0.18), Vector2(s * 0.5, s * 0.32), stone.darkened(0.15))
+	ellipse(canvas, base + Vector2(0, -s * 0.24), Vector2(s * 0.46, s * 0.28), stone)
+	ellipse(canvas, base + Vector2(-s * 0.14, -s * 0.36), Vector2(s * 0.18, s * 0.08), stone.lightened(0.2))
+
+
+static func flowers(canvas: CanvasItem, base: Vector2, seed_val: int) -> void:
+	var cols: Array = [Color("#F7A8B8"), Color("#FFFFFF"), Color("#F6CB47"), Color("#C3A8EE")]
+	for k in range(4):
+		var p: Vector2 = base + Vector2(float((seed_val * 13 + k * 17) % 34) - 17.0, float((seed_val * 7 + k * 11) % 14) - 7.0)
+		var c: Color = cols[(seed_val + k) % cols.size()]
+		for q in range(5):
+			var a: float = TAU * float(q) / 5.0
+			canvas.draw_circle(p + Vector2(cos(a), sin(a)) * 3.2, 2.6, c)
+		canvas.draw_circle(p, 2.0, Color("#F6CB47") if c != Color("#F6CB47") else Color("#FFFFFF"))
+
+
+static func cloud(canvas: CanvasItem, c: Vector2, s: float) -> void:
+	var col := Color(1, 1, 1, 0.92)
+	canvas.draw_circle(c + Vector2(-s * 0.35, 0), s * 0.28, col)
+	canvas.draw_circle(c + Vector2(s * 0.32, s * 0.02), s * 0.26, col)
+	canvas.draw_circle(c + Vector2(0, -s * 0.12), s * 0.36, col)
+	round_rect(canvas, Rect2(c + Vector2(-s * 0.62, 0), Vector2(s * 1.24, s * 0.28)), col, s * 0.14)
+
+
+## Antik kemer (iki sütun + üst taş).
+static func arch(canvas: CanvasItem, base: Vector2, s: float, dark: bool) -> void:
+	var stone: Color = Color("#8D8072") if dark else Color("#EAD9BC")
+	ground_shadow(canvas, base + Vector2(0, 2), s * 1.3)
+	for side in [-1.0, 1.0]:
+		round_rect(canvas, Rect2(base + Vector2(side * s * 0.42 - s * 0.13, -s * 0.95), Vector2(s * 0.26, s * 0.95)), stone.darkened(0.04 if side < 0 else 0.1), 5)
+	round_rect(canvas, Rect2(base + Vector2(-s * 0.62, -s * 1.15), Vector2(s * 1.24, s * 0.24)), stone, 6)
+	canvas.draw_arc(base + Vector2(0, -s * 0.9), s * 0.3, PI, TAU, 16, stone.darkened(0.12), s * 0.08, true)
 
 
 static func column(canvas: CanvasItem, base: Vector2, s: float, dark: bool) -> void:
@@ -102,11 +168,10 @@ static func column(canvas: CanvasItem, base: Vector2, s: float, dark: bool) -> v
 
 
 static func hill(canvas: CanvasItem, center: Vector2, w: float, h: float, col: Color) -> void:
-	var pts := PackedVector2Array()
-	for i in range(25):
-		var a: float = PI + float(i) / 24.0 * PI
-		pts.append(center + Vector2(cos(a) * w * 0.5, sin(a) * h))
-	canvas.draw_colored_polygon(pts, col)
+	# Tombul tepe: koyu taban + gövde + üstte ışık şeridi
+	ellipse(canvas, center + Vector2(0, h * 0.12), Vector2(w * 0.5, h), col.darkened(0.12))
+	ellipse(canvas, center, Vector2(w * 0.5, h), col)
+	ellipse(canvas, center + Vector2(-w * 0.08, -h * 0.55), Vector2(w * 0.3, h * 0.28), col.lightened(0.1))
 
 
 ## Tombul, yuvarlak (daire) düğme stili.
