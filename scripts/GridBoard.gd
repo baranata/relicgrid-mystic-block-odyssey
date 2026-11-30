@@ -67,7 +67,7 @@ func _on_theme_changed(_tid: String) -> void:
 
 func _process(delta: float) -> void:
 	_pulse_time += delta
-	var needs_redraw: bool = ghost_active or (active_booster != "")
+	var needs_redraw: bool = ghost_active or (active_booster != "") or not tutorial_cells.is_empty()
 
 	for r in range(rows):
 		if r >= cells.size():
@@ -90,6 +90,43 @@ func _process(delta: float) -> void:
 
 	if needs_redraw:
 		queue_redraw()
+
+
+## Öğretici: boş değilse parça sadece bu hücrelere bırakılabilir ve bu hücreler parlar.
+var tutorial_cells: Array[Vector2i] = []
+
+
+func set_tutorial_cells(list: Array) -> void:
+	tutorial_cells.clear()
+	for p in list:
+		tutorial_cells.append(Vector2i(int(p[0]), int(p[1])))
+	queue_redraw()
+
+
+## Öğretici adımı için tahtaya hazır blok koyar. list: [[sütun, satır], ...]
+func add_tutorial_blocks(list: Array, pal: String = "jade") -> void:
+	for p in list:
+		var c: int = int(p[0])
+		var r: int = int(p[1])
+		if not _in_bounds(r, c) or not bool(cells[r][c]["active"]):
+			continue
+		var cell: Dictionary = _make_empty_cell(true)
+		cell["occupied"] = true
+		cell["palette_id"] = pal
+		cell["rune_id"] = (c + r) % 6
+		cell["pop_t"] = 0.0
+		cells[r][c] = cell
+	queue_redraw()
+
+
+func _fits_tutorial(piece_data: Dictionary, anchor: Vector2i) -> bool:
+	if tutorial_cells.is_empty():
+		return true
+	for off in piece_data["cells"]:
+		var v: Vector2i = off
+		if not tutorial_cells.has(Vector2i(anchor.x + v.x, anchor.y + v.y)):
+			return false
+	return true
 
 
 func setup_from_level(config: Dictionary) -> void:
@@ -604,15 +641,16 @@ func update_hover_preview(piece_data: Dictionary, global_visual_center: Vector2)
 	var best_anchor := base_anchor
 	var valid: bool = false
 	var best_score: float = 999.0
+	var max_snap: float = 0.95 if tutorial_cells.is_empty() else 1.6
 
-	# Akıllı Mıknatıs Hizalama (0.95 hücre yarıçapı + satır temizleyen yuvaya öncelik)
+	# Akıllı Mıknatıs Hizalama (öğreticide 1.6, oyunda 0.95 hücre yarıçapı + satır temizleyen yuvaya öncelik)
 	for dy in [-1, 0, 1]:
 		for dx in [-1, 0, 1]:
 			var cand := Vector2i(base_anchor.x + dx, base_anchor.y + dy)
-			if not can_place_piece(piece_data, cand):
+			if not can_place_piece(piece_data, cand) or not _fits_tutorial(piece_data, cand):
 				continue
 			var dist: float = Vector2(exact_x - float(cand.x), exact_y - float(cand.y)).length()
-			if dist > 0.95:
+			if dist > max_snap:
 				continue
 			var sim_c: Dictionary = _simulate_completed_lines(piece_data, cand)
 			var clr_cnt: int = (sim_c["rows"] as Array).size() + (sim_c["cols"] as Array).size()
@@ -1167,10 +1205,18 @@ func _draw() -> void:
 		board_origin - Vector2(outer_pad, outer_pad),
 		board_pixel_size + Vector2(outer_pad * 2.0, outer_pad * 2.0)
 	)
-	draw_rect(frame_rect, c_frame_bg, true)
+	var clay: bool = bool(td.get("clay", false))
+	if clay:
+		# Hamur tepsi: yuvarlak köşeli, altında kalın koyu taban
+		var tray_r: Rect2 = frame_rect.grow(6.0)
+		PieceLibrary._round_rect(self, Rect2(tray_r.position + Vector2(0, 6), tray_r.size), c_frame_bg.darkened(0.12), 22.0)
+		PieceLibrary._round_rect(self, tray_r, c_frame_bg, 22.0)
+	else:
+		draw_rect(frame_rect, c_frame_bg, true)
 	# Hafif iç gölge + ince 3px kenarlık (kalın çerçeve ve köşe süsleri kaldırıldı)
-	draw_rect(Rect2(frame_rect.position + Vector2(2.0, 2.0), Vector2(frame_rect.size.x - 4.0, 5.0)), Color(0, 0, 0, 0.28), true)
-	draw_rect(frame_rect, td["border_stone"].lerp(c_frame_border, 0.30), false, 3.0)
+	if not clay:
+		draw_rect(Rect2(frame_rect.position + Vector2(2.0, 2.0), Vector2(frame_rect.size.x - 4.0, 5.0)), Color(0, 0, 0, 0.28), true)
+		draw_rect(frame_rect, td["border_stone"].lerp(c_frame_border, 0.30), false, 3.0)
 
 	var gold_wave: float = 0.5 + 0.5 * sin(_pulse_time * 7.5)
 
@@ -1184,8 +1230,14 @@ func _draw() -> void:
 				continue
 
 			var base_col: Color = c_empty_a if ((r + c) % 2 == 0) else c_empty_b
-			draw_rect(rect, base_col, true)
-			draw_rect(rect, Color(c_stroke.r, c_stroke.g, c_stroke.b, 0.45), false, 1.0)
+			if clay:
+				# Yuvarlak cep: üstte ince gölge (içe basık görünüm)
+				var crad: float = rect.size.x * 0.24
+				PieceLibrary._round_rect(self, rect.grow(-1.0), c_stroke, crad)
+				PieceLibrary._round_rect(self, Rect2(rect.position + Vector2(1.0, 3.0), rect.size - Vector2(2.0, 4.0)), base_col, crad)
+			else:
+				draw_rect(rect, base_col, true)
+				draw_rect(rect, Color(c_stroke.r, c_stroke.g, c_stroke.b, 0.45), false, 1.0)
 
 			if bool(cell["occupied"]):
 				var pop_t: float = float(cell.get("pop_t", 1.0))
@@ -1246,6 +1298,15 @@ func _draw() -> void:
 						var hrect: Rect2 = get_cell_rect(tr, tc)
 						draw_rect(hrect, Color(0.98, 0.35, 0.20, 0.30 + 0.20 * gold_wave), true)
 						draw_rect(hrect, COLOR_GOLD_GLOW, false, 2.5)
+
+	# Öğretici: parçanın gideceği boşluk yavaşça parlar
+	if not tutorial_cells.is_empty():
+		var tw: float = 0.5 + 0.5 * sin(_pulse_time * 3.0)
+		for tcell in tutorial_cells:
+			if _in_bounds(tcell.y, tcell.x) and not bool(cells[tcell.y][tcell.x]["occupied"]):
+				var trect: Rect2 = get_cell_rect(tcell.y, tcell.x)
+				draw_rect(trect, Color(0.99, 0.85, 0.30, 0.18 + 0.22 * tw), true)
+				draw_rect(trect, Color(0.99, 0.85, 0.30, 0.85), false, 3.0)
 
 
 func _draw_occupied_cell(rect: Rect2, cell: Dictionary, glow_amt: float, in_preview: bool, preview_pal: String = "") -> void:

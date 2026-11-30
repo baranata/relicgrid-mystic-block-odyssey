@@ -149,6 +149,15 @@ func _build_ui() -> void:
 	)
 	prefs_vb.add_child(cb_btn)
 
+	var dm_btn := _make_toggle_row(ThemeManager.localize("KARANLIK MOD"), ThemeManager.dark_mode)
+	dm_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		ThemeManager.toggle_dark_mode()
+		# Bütün ekran yeni renklerle yeniden kurulsun
+		get_tree().reload_current_scene()
+	)
+	prefs_vb.add_child(dm_btn)
+
 	prefs_drawer.add_child(prefs_vb)
 	vb.add_child(prefs_drawer)
 

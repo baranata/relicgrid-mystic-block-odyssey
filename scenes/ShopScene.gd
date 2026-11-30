@@ -89,7 +89,7 @@ func _rebuild_shop() -> void:
 	var no_ads_card := PanelContainer.new()
 	no_ads_card.add_theme_stylebox_override(
 		"panel",
-		ThemeManager.make_card_style(Color("#2D1F08"), Color("#F59E0B"), 18, 18, 16)
+		ThemeManager.make_card_style(ThemeManager.variant_bg("amber_solid", Color("#2D1F08")), Color("#F59E0B"), 18, 18, 16)
 	)
 	var na_hb := HBoxContainer.new()
 	na_hb.add_theme_constant_override("separation", 14)
@@ -127,7 +127,7 @@ func _rebuild_shop() -> void:
 	content_vb.add_child(no_ads_card)
 
 	# 3) JOKER KARTLARI (2x2 RESİMLİ RÜN KARTLARI)
-	content_vb.add_child(ThemeManager.make_label("JOKER KARTLARI", 20, "gold_light"))
+	content_vb.add_child(ThemeManager.make_title("JOKER KARTLARI", 26, "gold_light", false))
 
 	var boost_grid := GridContainer.new()
 	boost_grid.columns = 2
@@ -161,7 +161,7 @@ func _rebuild_shop() -> void:
 	content_vb.add_child(free_btn)
 
 	# 4) ALTIN PAKETLERİ (RESİMLİ KARTLAR)
-	content_vb.add_child(ThemeManager.make_label("ALTIN HAZİNESİ", 20, "gold_light"))
+	content_vb.add_child(ThemeManager.make_title("ALTIN HAZİNESİ", 26, "gold_light", false))
 	var coin_row := HBoxContainer.new()
 	coin_row.add_theme_constant_override("separation", 12)
 	coin_row.add_child(_make_coin_pack_card("coin_stack", "ALTIN YIĞINI", 150, true))
@@ -170,7 +170,7 @@ func _rebuild_shop() -> void:
 	content_vb.add_child(coin_row)
 
 	# 5) TEMALAR
-	content_vb.add_child(ThemeManager.make_label("TEMALAR", 20, "gold_light"))
+	content_vb.add_child(ThemeManager.make_title("TEMALAR", 26, "gold_light", false))
 
 	var themes_vb := VBoxContainer.new()
 	themes_vb.add_theme_constant_override("separation", 12)
@@ -201,7 +201,26 @@ func _make_booster_card(booster_id: String, art_name: String, short_name: String
 	vb.add_child(head_hb)
 
 	# Resimli Rün Kartı görseli
+	# Hamur temasında koyu kart resmi yerine renkli tombul daire üstünde joker ikonu
+	if bool(ThemeManager.get_theme_data().get("clay", false)):
+		var circ_cols: Dictionary = {"hammer": Color("#86D39A"), "rotate": Color("#6FB1EC"), "refresh": Color("#B08DE6"), "bomb": Color("#F08A97")}
+		var icon_path: String = "res://assets/icons/%s.svg" % booster_id
+		var icon_tex: Texture2D = load(icon_path) if ResourceLoader.exists(icon_path) else null
+		var badge := Control.new()
+		badge.custom_minimum_size = Vector2(0, 150)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var bc: Color = circ_cols.get(booster_id, Color("#F6CB47"))
+		badge.draw.connect(func() -> void:
+			var c: Vector2 = badge.size * 0.5
+			badge.draw_circle(c + Vector2(0, 7), 62.0, bc.darkened(0.2))
+			badge.draw_circle(c, 62.0, bc)
+			badge.draw_circle(c + Vector2(-18, -22), 22.0, bc.lightened(0.2))
+			if icon_tex != null:
+				badge.draw_texture_rect(icon_tex, Rect2(c - Vector2(36, 36), Vector2(72, 72)), false, bc.darkened(0.55))
+		)
+		vb.add_child(badge)
 	var art_rect := TextureRect.new()
+	art_rect.visible = not bool(ThemeManager.get_theme_data().get("clay", false))
 	art_rect.texture = ThemeManager.get_art(art_name)
 	art_rect.custom_minimum_size = Vector2(0, 236)
 	art_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -281,7 +300,7 @@ func _make_theme_card(theme_id: String) -> PanelContainer:
 	var t_data: Dictionary = ThemeManager.get_theme_data(theme_id)
 	var cost: int = int(t_data["cost"])
 	var unlocked: bool = GameState.is_theme_unlocked(theme_id)
-	var equipped: bool = (GameState.active_theme == theme_id)
+	var equipped: bool = (ThemeManager.get_active_theme_id() == theme_id) or (theme_id == "pastel_light" and ThemeManager.get_active_theme_id() == "pastel_dark")
 
 	var card := PanelContainer.new()
 	var border_col: Color = t_data["border_gold"] if equipped else t_data["border_stone"]

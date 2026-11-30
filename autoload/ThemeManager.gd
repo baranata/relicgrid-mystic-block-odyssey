@@ -6,6 +6,62 @@ signal theme_changed(theme_id: String)
 signal locale_changed(lang_code: String)
 
 const THEMES: Dictionary = {
+	# Varsayılan ücretsiz tema: aydınlık pastel. Karanlık mod açıkken pastel_dark kullanılır.
+	# Varsayılan ücretsiz tema: hamur (clay) görünümü, aydınlık. Karanlık mod açıkken pastel_dark.
+	"pastel_light": {
+		"id": "pastel_light",
+		"name": "Hamur",
+		"cost": 0,
+		"is_light": true,
+		"clay": true,
+		"shadow_a": 0.12,
+		"bg_deep": Color("#F8E7D2"),
+		"card_bg": Color("#FFF4E6"),
+		"card_dark": Color("#F0D9BD"),
+		"border_gold": Color("#F0A93B"),
+		"gold_light": Color("#C4622D"),
+		"border_stone": Color("#E8CFAF"),
+		"text_main": Color("#5A3B2E"),
+		"text_dim": Color("#9C7F6C"),
+		"cell_a": Color("#F6E3CB"),
+		"cell_b": Color("#F6E3CB"),
+		"cell_stroke": Color("#E5CBA9"),
+		"void_hole": Color("#EBD4B6"),
+		"accent_secondary": Color("#3F9A5B"),
+		"variants": {
+			"emerald": [Color("#9FDDB0"), Color("#6DBF84"), Color("#1F5E33")],
+			"purple": [Color("#C7B0F0"), Color("#9F82DB"), Color("#3E2A78")],
+			"amber_solid": [Color("#F9C85A"), Color("#E3A53A"), Color("#6A3F0A")],
+			"danger": [Color("#F49A9A"), Color("#DB7474"), Color("#6E1F1F")]
+		}
+	},
+	"pastel_dark": {
+		"id": "pastel_dark",
+		"name": "Hamur Gece",
+		"cost": 0,
+		"is_light": false,
+		"clay": true,
+		"shadow_a": 0.35,
+		"bg_deep": Color("#2A2230"),
+		"card_bg": Color("#3A3042"),
+		"card_dark": Color("#322938"),
+		"border_gold": Color("#F0B357"),
+		"gold_light": Color("#FFD58A"),
+		"border_stone": Color("#4B3F55"),
+		"text_main": Color("#F6ECE4"),
+		"text_dim": Color("#B7A6B8"),
+		"cell_a": Color("#3E3447"),
+		"cell_b": Color("#3E3447"),
+		"cell_stroke": Color("#4B3F55"),
+		"void_hole": Color("#221B27"),
+		"accent_secondary": Color("#8FD9A6"),
+		"variants": {
+			"emerald": [Color("#3F6E52"), Color("#86D39A"), Color("#EAFBEF")],
+			"purple": [Color("#54447A"), Color("#B08DE6"), Color("#F1EBFF")],
+			"amber_solid": [Color("#7A5A22"), Color("#F6CB47"), Color("#FFF3D6")],
+			"danger": [Color("#7A3A42"), Color("#F08A97"), Color("#FFE6E9")]
+		}
+	},
 	"emerald_temple": {
 		"id": "emerald_temple",
 		"name": "Zümrüt Tapınak",
@@ -62,7 +118,9 @@ const THEMES: Dictionary = {
 	}
 }
 
-const THEME_ORDER: Array = ["emerald_temple", "obsidian_gold", "glacier_rune"]
+## Mağazada gösterilen temalar. pastel_light/pastel_dark karanlık mod ayarına göre seçilir.
+const THEME_ORDER: Array = ["pastel_light", "obsidian_gold", "glacier_rune"]
+const FREE_THEME_IDS: Array = ["pastel_light", "pastel_dark", "emerald_temple", ""]
 
 
 const SETTINGS_PATH: String = "user://settings.cfg"
@@ -607,6 +665,8 @@ const LOCALES: Dictionary = {
 }
 
 var colorblind_mode: bool = false
+## Ücretsiz pastel temanın karanlık hali (Ayarlar > Karanlık mod)
+var dark_mode: bool = false
 var lang: String = "tr"
 var font_body: Font = null
 var font_display: Font = null
@@ -630,6 +690,7 @@ func _load_accessibility_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		colorblind_mode = bool(cfg.get_value("accessibility", "colorblind_mode", false))
+		dark_mode = bool(cfg.get_value("display", "dark_mode", false))
 		var saved_lang: String = str(cfg.get_value("general", "lang", ""))
 		lang = saved_lang if LOCALES.has(saved_lang) else _detect_device_lang()
 	else:
@@ -668,6 +729,32 @@ func toggle_language() -> String:
 	return lang
 
 
+func toggle_dark_mode() -> bool:
+	dark_mode = not dark_mode
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("display", "dark_mode", dark_mode)
+	cfg.save(SETTINGS_PATH)
+	RenderingServer.set_default_clear_color(get_color("bg_deep"))
+	theme_changed.emit(get_active_theme_id())
+	return dark_mode
+
+
+## Pastel temalardaki buton/kart zemin rengi (variant: emerald, purple, amber_solid, danger); yoksa fallback.
+func variant_bg(variant: String, fallback: Color) -> Color:
+	var v: Dictionary = get_theme_data().get("variants", {})
+	return v[variant][0] if v.has(variant) else fallback
+
+
+## Aydınlık temada okunabilir koyu tonu, koyu temada parlak tonu seçer.
+func pick(dark_theme_col: Color, light_theme_col: Color) -> Color:
+	return light_theme_col if is_light_theme() else dark_theme_col
+
+
+func is_light_theme() -> bool:
+	return bool(get_theme_data().get("is_light", false))
+
+
 func toggle_colorblind_mode() -> bool:
 	colorblind_mode = not colorblind_mode
 	var cfg := ConfigFile.new()
@@ -678,9 +765,23 @@ func toggle_colorblind_mode() -> bool:
 	return colorblind_mode
 
 
+const FONT_ROUND_PATH: String = "res://assets/fonts/Fredoka-Variable.ttf"
+
+
 func _setup_fonts() -> void:
 	font_body = _load_font(FONT_BODY_PATH, 500)
 	font_display = _load_font(FONT_DISPLAY_PATH, 900)
+	# Hamur temasında yuvarlak, tombul Fredoka; Fredoka'da olmayan harfler (Kiril, Asya) Rubik'ten gelir
+	if bool(get_theme_data().get("clay", false)) and ResourceLoader.exists(FONT_ROUND_PATH):
+		var rubik: Font = font_body
+		var r_body: Font = _load_font(FONT_ROUND_PATH, 500)
+		var r_disp: Font = _load_font(FONT_ROUND_PATH, 650)
+		if r_body != null and r_disp != null:
+			if rubik != null:
+				r_body.fallbacks = [rubik]
+				r_disp.fallbacks = [rubik]
+			font_body = r_body
+			font_display = r_disp
 	if font_body != null:
 		var t := Theme.new()
 		t.default_font = font_body
@@ -776,16 +877,18 @@ func _resolve_color(v: Variant, fallback: Color) -> Color:
 
 func get_active_theme_id() -> String:
 	var tid: String = GameState.active_theme
-	if THEMES.has(tid):
-		return tid
-	return "emerald_temple"
+	if FREE_THEME_IDS.has(tid) or not THEMES.has(tid):
+		return "pastel_dark" if dark_mode else "pastel_light"
+	return tid
 
 
 func get_theme_data(theme_id: String = "") -> Dictionary:
 	var use_id: String = theme_id if theme_id != "" else get_active_theme_id()
+	if use_id in ["pastel_light", "pastel_dark"]:
+		use_id = "pastel_dark" if dark_mode else "pastel_light"
 	if THEMES.has(use_id):
 		return THEMES[use_id]
-	return THEMES["emerald_temple"]
+	return THEMES["pastel_light"]
 
 
 func get_color(key: String) -> Color:
@@ -798,9 +901,9 @@ func get_color(key: String) -> Color:
 func apply_theme(theme_id: String) -> void:
 	if not THEMES.has(theme_id):
 		return
-	GameState.active_theme = theme_id
+	GameState.active_theme = "pastel_light" if FREE_THEME_IDS.has(theme_id) else theme_id
 	GameState.save_game()
-	RenderingServer.set_default_clear_color(THEMES[theme_id]["bg_deep"])
+	RenderingServer.set_default_clear_color(get_color("bg_deep"))
 	theme_changed.emit(theme_id)
 
 
@@ -824,7 +927,14 @@ func make_card_style(
 	sb.border_width_right = 2
 	sb.border_width_bottom = 6
 	sb.set_corner_radius_all(corner_radius)
-	sb.shadow_color = Color(0, 0, 0, 0.42)
+	# Hamur temasında sıradan kartlar tombul: yan çizgi yok, altta kendi renginin koyusu
+	if bool(td.get("clay", false)) and use_border == td["border_stone"]:
+		sb.border_color = use_bg.darkened(0.12)
+		sb.border_width_left = 0
+		sb.border_width_top = 0
+		sb.border_width_right = 0
+		sb.set_corner_radius_all(maxi(corner_radius, 20))
+	sb.shadow_color = Color(0, 0, 0, float(td.get("shadow_a", 0.42)))
 	sb.shadow_size = 6
 	sb.shadow_offset = Vector2(0, 4)
 	sb.content_margin_left = pad_h
@@ -880,6 +990,12 @@ func make_button(
 			bg_col = Color("#301F22")
 			border_col = Color("#C97A7A")
 			txt_col = Color("#F2DFDF")
+	# Pastel temalar kendi buton renklerini taşır
+	var tv: Dictionary = td.get("variants", {})
+	if tv.has(variant):
+		bg_col = tv[variant][0]
+		border_col = tv[variant][1]
+		txt_col = tv[variant][2]
 
 	var b := Button.new()
 	b.text = localize(text_val)
@@ -899,7 +1015,7 @@ func make_button(
 	normal_sb.border_width_right = 1
 	normal_sb.border_width_bottom = 3
 	normal_sb.set_corner_radius_all(corner_radius)
-	normal_sb.shadow_color = Color(0, 0, 0, 0.20)
+	normal_sb.shadow_color = Color(0, 0, 0, 0.20 * (0.5 if td.get("is_light", false) else 1.0))
 	normal_sb.shadow_size = 3
 	normal_sb.shadow_offset = Vector2(0, 2)
 	var is_icon_only: bool = (b.text == "" and icon_name != "")
@@ -926,6 +1042,22 @@ func make_button(
 	disabled_sb.border_width_bottom = 3
 	disabled_sb.shadow_size = 0
 
+	# Hamur temasında tombul buton: kenar çizgisi yok, altta aynı rengin koyusu kalın taban
+	if bool(td.get("clay", false)):
+		for sb_var in [normal_sb, hover_sb, pressed_sb, disabled_sb]:
+			var csb: StyleBoxFlat = sb_var
+			var base: Color = csb.bg_color
+			csb.border_color = base.darkened(0.16)
+			csb.border_width_left = 0
+			csb.border_width_right = 0
+			csb.border_width_top = 0
+			csb.set_corner_radius_all(maxi(corner_radius, 18))
+			csb.shadow_color = Color(0, 0, 0, 0.08 if td.get("is_light", false) else 0.25)
+		normal_sb.border_width_bottom = 5
+		hover_sb.border_width_bottom = 5
+		hover_sb.bg_color = normal_sb.bg_color.lightened(0.06)
+		pressed_sb.border_width_bottom = 2
+		disabled_sb.border_width_bottom = 3
 	b.add_theme_stylebox_override("normal", normal_sb)
 	b.add_theme_stylebox_override("hover", hover_sb)
 	b.add_theme_stylebox_override("pressed", pressed_sb)

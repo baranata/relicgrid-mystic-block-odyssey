@@ -33,6 +33,11 @@ var _record_banner_lbl: Label
 var _tutorial_banner: PanelContainer
 var _tutorial_title_lbl: Label
 var _tutorial_tip_lbl: Label
+## Adımlı öğretici: -1 = yok/bitti
+var _tut_steps: Array = []
+var _tut_step: int = -1
+var _tut_hand: Control = null
+var _tut_hand_tween: Tween = null
 var _endless_hand_overlay: Control
 var _endless_hand_tween: Tween
 
@@ -41,6 +46,7 @@ var piece_tray: PieceTray
 
 # Üst Bar ve HUD
 var _bg_rect: ColorRect
+var _score_holder: Control
 var _title_lbl: Label
 var _coin_lbl: Label
 var _sound_btn: Button
@@ -151,6 +157,8 @@ func _process(delta: float) -> void:
 		if absf(displayed_score - float(current_score)) < 1.0:
 			displayed_score = float(current_score)
 		_score_val_lbl.text = str(int(round(displayed_score)))
+		if _score_holder != null:
+			_score_holder.queue_redraw()
 	if _modal_mosaic_strip != null and is_instance_valid(_modal_mosaic_strip):
 		_modal_mosaic_strip.queue_redraw()
 
@@ -193,13 +201,27 @@ func _build_layout() -> void:
 	top_bar.add_child(_joker_toggle_btn)
 
 	# Sol üst yan: En Yüksek Skor (taç/kupa ikonu + skor)
+	var best_panel := PanelContainer.new()
+	best_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = ThemeManager.variant_bg("amber_solid", ThemeManager.get_color("card_bg"))
+	bsb.set_corner_radius_all(22)
+	bsb.border_color = bsb.bg_color.darkened(0.16)
+	bsb.border_width_bottom = 5
+	bsb.content_margin_left = 12
+	bsb.content_margin_right = 14
+	bsb.content_margin_top = 6
+	bsb.content_margin_bottom = 8
+	bsb.anti_aliasing = true
+	best_panel.add_theme_stylebox_override("panel", bsb)
 	var best_pill := HBoxContainer.new()
 	best_pill.add_theme_constant_override("separation", 6)
-	best_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	best_pill.add_child(ThemeManager.make_icon("trophy", 28, "gold_light"))
-	_best_val_lbl = ThemeManager.make_label("0", 26, "gold_light")
+	var best_txt_col: Color = ThemeManager.get_theme_data().get("variants", {}).get("amber_solid", [0, 0, ThemeManager.get_color("gold_light")])[2]
+	best_pill.add_child(ThemeManager.make_icon("trophy", 24, best_txt_col))
+	_best_val_lbl = ThemeManager.make_label("0", 22, best_txt_col)
 	best_pill.add_child(_best_val_lbl)
-	top_bar.add_child(best_pill)
+	best_panel.add_child(best_pill)
+	top_bar.add_child(best_panel)
 
 	# Orta üst: Macera/Günlük modlarda sade başlık + hedef/engel özeti (Sonsuz'da boş/temiz)
 	_goal_pill = HBoxContainer.new()
@@ -213,15 +235,31 @@ func _build_layout() -> void:
 	top_bar.add_child(_goal_pill)
 
 	# Sağ üst: Tek Ayarlar (Dişli SVG) butonu
-	var settings_btn := ThemeManager.make_button("", 24, "stone", 14, "settings")
-	settings_btn.custom_minimum_size = Vector2(56, 54)
+	var settings_btn := ThemeManager.make_button("", 24, "purple", 26, "settings")
+	settings_btn.custom_minimum_size = Vector2(58, 56)
 	settings_btn.pressed.connect(toggle_pause)
 	top_bar.add_child(settings_btn)
 	hud_zone.add_child(top_bar)
 
 	# Orta: Büyük ve net anlık skor
-	_score_val_lbl = ThemeManager.make_title("0", 64, "gold_light", true)
-	hud_zone.add_child(_score_val_lbl)
+	var score_holder := Control.new()
+	score_holder.custom_minimum_size = Vector2(0, 86)
+	_score_val_lbl = ThemeManager.make_title("0", 58, Color("#FFFFFF"), true)
+	_score_val_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_score_val_lbl.offset_bottom = -6
+	_score_val_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_score_val_lbl.add_theme_color_override("font_outline_color", Color("#B5524A"))
+	_score_val_lbl.add_theme_constant_override("outline_size", 10)
+	score_holder.draw.connect(func() -> void:
+		var f: Font = ThemeManager.font_display if ThemeManager.font_display != null else ThemeDB.fallback_font
+		var tw: float = f.get_string_size(_score_val_lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 58).x
+		var pw: float = clampf(tw + 90.0, 200.0, score_holder.size.x)
+		ClayArt.puffy(score_holder, Rect2(Vector2((score_holder.size.x - pw) * 0.5, 4), Vector2(pw, 72)), Color("#F0857A"), 36.0, 8.0)
+	)
+	_score_val_lbl.resized.connect(score_holder.queue_redraw)
+	score_holder.add_child(_score_val_lbl)
+	hud_zone.add_child(score_holder)
+	_score_holder = score_holder
 
 	# İnce 6px hedef ilerleme çubuğu (sadece Macera/Günlük modlarda görünür)
 	_progress_bar_canvas = Control.new()
@@ -246,7 +284,7 @@ func _build_layout() -> void:
 	_combo_grace_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_combo_grace_bar.custom_minimum_size = Vector2(0, 8)
 	var bg_sb := StyleBoxFlat.new()
-	bg_sb.bg_color = Color("#08130F")
+	bg_sb.bg_color = ThemeManager.get_color("card_dark")
 	bg_sb.set_corner_radius_all(4)
 	var fill_sb := StyleBoxFlat.new()
 	fill_sb.bg_color = Color("#F59E0B")
@@ -284,8 +322,8 @@ func _build_layout() -> void:
 
 	_tutorial_banner = PanelContainer.new()
 	var tb_sb := StyleBoxFlat.new()
-	tb_sb.bg_color = Color("#0F2A22")
-	tb_sb.border_color = Color("#34D399")
+	tb_sb.bg_color = ThemeManager.get_color("card_bg")
+	tb_sb.border_color = ThemeManager.get_color("accent_secondary")
 	tb_sb.set_border_width_all(2)
 	tb_sb.set_corner_radius_all(12)
 	tb_sb.content_margin_left = 12
@@ -298,9 +336,9 @@ func _build_layout() -> void:
 	var tb_vb := VBoxContainer.new()
 	tb_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tb_vb.add_theme_constant_override("separation", 1)
-	_tutorial_title_lbl = ThemeManager.make_label("", 13, Color("#6EE7B7"))
+	_tutorial_title_lbl = ThemeManager.make_label("", 14, "accent_secondary")
 	tb_vb.add_child(_tutorial_title_lbl)
-	_tutorial_tip_lbl = ThemeManager.make_label("", 14, "text_main")
+	_tutorial_tip_lbl = ThemeManager.make_label("", 17, "text_main")
 	_tutorial_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tb_vb.add_child(_tutorial_tip_lbl)
 	tb_hb.add_child(tb_vb)
@@ -508,6 +546,8 @@ func _start_configured_level(clear_save: bool = true) -> void:
 
 	_title_lbl.text = str(level_config.get("title", "RELICGRID"))
 	_score_val_lbl.text = "0"
+	if _score_holder != null:
+		_score_holder.queue_redraw()
 
 	if _tutorial_banner != null:
 		var tut_tip: String = str(level_config.get("tutorial_tip", ""))
@@ -527,6 +567,10 @@ func _start_configured_level(clear_save: bool = true) -> void:
 
 	_sync_economy_ui()
 	_refresh_hud()
+	_tut_steps = level_config.get("tutorial_steps", [])
+	_tut_step = -1
+	if not _tut_steps.is_empty():
+		_start_tutorial_step.call_deferred(0)
 	if (GameState.active_mode == GameState.PlayMode.MODE_NORMAL_ENDLESS or GameState.active_mode == GameState.PlayMode.MODE_SPECIAL_ENDLESS) and not GameState.endless_tutorial_done:
 		call_deferred("_show_endless_hand_tutorial")
 
@@ -577,6 +621,8 @@ func _try_resume_saved_run() -> bool:
 	current_score = maxi(0, int(data.get("score", 0)))
 	displayed_score = float(current_score)
 	_score_val_lbl.text = str(current_score)
+	if _score_holder != null:
+		_score_holder.queue_redraw()
 	broken_obstacles = maxi(0, int(data.get("broken_obstacles", 0)))
 	_next_booster_score = maxi(1500, int(data.get("next_booster_score", 1500)))
 	_revive_used = bool(data.get("revive_used", false))
@@ -954,6 +1000,9 @@ func _on_piece_placed(summary: Dictionary) -> void:
 
 	_add_score(int(summary.get("score_gained", 0)))
 	broken_obstacles += int(summary.get("obstacles_broken", 0))
+	if _tut_step >= 0:
+		# Ertelenir: bu hamlenin puanı/bonusu ve tepsi dolumu bittikten sonra çalışsın
+		_advance_tutorial.call_deferred(int(summary.get("lines_cleared", 0)))
 
 	var gained_coins: int = int(summary.get("coins_gained", 0))
 	if gained_coins > 0:
@@ -993,7 +1042,7 @@ func _on_piece_placed(summary: Dictionary) -> void:
 		float(summary.get("streak_mult", 1.0))
 	)
 	_check_victory_or_moves()
-	if not session_ended:
+	if not session_ended and _tut_step < 0:
 		save_current_progress()
 		# Tepsi bittiyse bu bir doğal ara: baskı eşiği geçildiyse geçiş reklamı +
 		# Hediye Çarkı. Rekor Bölgesi'nde ya da büyük kombodan hemen sonra çıkmaz.
@@ -1040,7 +1089,7 @@ func _check_victory_or_moves() -> void:
 		GameState.PlayMode.MODE_NORMAL_ENDLESS,
 		GameState.PlayMode.MODE_SPECIAL_ENDLESS
 	]
-	if not is_endless:
+	if not is_endless and _tut_step < 0:
 		if current_score >= target_score and broken_obstacles >= target_obstacles:
 			_trigger_stage_clear()
 			return
@@ -1599,6 +1648,88 @@ func _hide_modal() -> void:
 	_modal_backdrop.visible = false
 
 
+# --- ADIMLI ÖĞRETİCİ (Bölüm 1) ---
+
+func _start_tutorial_step(idx: int) -> void:
+	if session_ended or idx >= _tut_steps.size():
+		return
+	_tut_step = idx
+	var st: Dictionary = _tut_steps[idx]
+	grid_board.add_tutorial_blocks(st.get("cells", []), "jade")
+	grid_board.set_tutorial_cells(st.get("target", []))
+	piece_tray.set_scripted_piece(str(st.get("piece", "mono_1")))
+	_tutorial_banner.visible = true
+	_tutorial_title_lbl.text = ThemeManager.localize("ÖĞRETİCİ") + " · %d / %d" % [idx + 1, _tut_steps.size()]
+	_tutorial_tip_lbl.text = ThemeManager.localize(str(st.get("tip", "")))
+	_show_tutorial_hand(st.get("target", []))
+
+
+func _advance_tutorial(lines: int) -> void:
+	if session_ended or _tut_step < 0:
+		return
+	var st: Dictionary = _tut_steps[_tut_step]
+	if lines < int(st.get("need_lines", 1)):
+		return
+	_hide_tutorial_hand()
+	if _tut_step + 1 < _tut_steps.size():
+		_start_tutorial_step(_tut_step + 1)
+		return
+	# Rehber bitti: serbest oyun
+	_tut_step = -1
+	grid_board.set_tutorial_cells([])
+	# Rehber puanları (her adımda tahta boşaldığı için büyük bonuslar) sayılmaz: serbest oyun 0'dan başlar
+	current_score = 0
+	displayed_score = 0.0
+	grid_board.restore_combo_state(0, 0)
+	_score_val_lbl.text = "0"
+	if _score_holder != null:
+		_score_holder.queue_redraw()
+	_next_booster_score = 1500
+	_refresh_hud()
+	_tutorial_title_lbl.text = ThemeManager.localize("ŞİMDİ SEN OYNA")
+	_tutorial_tip_lbl.text = ThemeManager.localize("Parçalar tahtaya sığmazsa oyun biter, tahtayı boş tutmaya çalış.") + " " + ThemeManager.localize("Hedef") + ": %d" % target_score
+
+
+func _show_tutorial_hand(target: Array) -> void:
+	_hide_tutorial_hand()
+	if target.is_empty():
+		return
+	var hand := Control.new()
+	hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hand.size = Vector2(56, 56)
+	hand.z_index = 25
+	hand.draw.connect(func() -> void:
+		var hc: Color = ThemeManager.get_color("border_gold")
+		hand.draw_circle(Vector2(28, 28), 24.0, Color(hc.r, hc.g, hc.b, 0.25))
+		hand.draw_circle(Vector2(28, 28), 13.0, hc)
+	)
+	add_child(hand)
+	_tut_hand = hand
+	var tgt := Vector2.ZERO
+	for p in target:
+		tgt += grid_board.get_cell_global_center(int(p[1]), int(p[0]))
+	tgt /= float(target.size())
+	var start: Vector2 = piece_tray.get_slot_center_global(1) - hand.size * 0.5
+	var end: Vector2 = tgt - hand.size * 0.5
+	hand.position = start
+	_tut_hand_tween = create_tween().set_loops()
+	_tut_hand_tween.tween_property(hand, "modulate:a", 1.0, 0.2)
+	_tut_hand_tween.tween_interval(0.25)
+	_tut_hand_tween.tween_property(hand, "position", end, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_tut_hand_tween.tween_property(hand, "modulate:a", 0.0, 0.3)
+	_tut_hand_tween.tween_property(hand, "position", start, 0.01)
+	_tut_hand_tween.tween_interval(0.3)
+
+
+func _hide_tutorial_hand() -> void:
+	if _tut_hand_tween != null and _tut_hand_tween.is_valid():
+		_tut_hand_tween.kill()
+	_tut_hand_tween = null
+	if _tut_hand != null and is_instance_valid(_tut_hand):
+		_tut_hand.queue_free()
+	_tut_hand = null
+
+
 # --- SONSUZ MOD İLK AÇILIŞ EL REHBERİ ---
 
 func _show_endless_hand_tutorial() -> void:
@@ -1624,7 +1755,7 @@ func _show_endless_hand_tutorial() -> void:
 
 	var pill := PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.add_theme_stylebox_override("panel", ThemeManager.make_card_style(Color(0.06, 0.14, 0.10, 0.92), Color("#F59E0B"), 18, 26, 10))
+	pill.add_theme_stylebox_override("panel", ThemeManager.make_card_style(ThemeManager.get_color("card_bg"), ThemeManager.get_color("border_gold"), 18, 26, 10))
 	var lbl := ThemeManager.make_label("PARÇAYI TAHTAYA SÜRÜKLE", 19, "gold_light", true)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(lbl)
