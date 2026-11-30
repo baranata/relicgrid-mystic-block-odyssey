@@ -8,7 +8,7 @@ signal board_resolved(summary: Dictionary)
 signal booster_executed(booster_id: String, summary: Dictionary)
 signal combo_changed(combo_streak: int, remaining_grace: int, max_grace: int)
 
-const COMBO_GRACE_MAX: int = 2
+const COMBO_GRACE_MAX: int = 4
 const COLOR_GOLD_HIGHLIGHT := Color("#F59E0B")
 const COLOR_GOLD_GLOW := Color("#FDE68A")
 const COLOR_PARCHMENT := Color("#F3EFE6")
@@ -600,22 +600,27 @@ func update_hover_preview(piece_data: Dictionary, global_visual_center: Vector2)
 
 	var exact_x: float = (local_top_left.x - board_origin.x) / step
 	var exact_y: float = (local_top_left.y - board_origin.y) / step
-	var best_anchor := Vector2i(int(round(exact_x)), int(round(exact_y)))
-	var valid: bool = can_place_piece(piece_data, best_anchor)
+	var base_anchor := Vector2i(int(round(exact_x)), int(round(exact_y)))
+	var best_anchor := base_anchor
+	var valid: bool = false
+	var best_score: float = 999.0
 
-	if not valid:
-		var best_dist: float = 0.44
-		for dy in [-1, 0, 1]:
-			for dx in [-1, 0, 1]:
-				if dx == 0 and dy == 0:
-					continue
-				var cand := Vector2i(best_anchor.x + dx, best_anchor.y + dy)
-				if can_place_piece(piece_data, cand):
-					var dist: float = Vector2(exact_x - float(cand.x), exact_y - float(cand.y)).length()
-					if dist < best_dist:
-						best_dist = dist
-						best_anchor = cand
-						valid = true
+	# Akıllı Mıknatıs Hizalama (0.95 hücre yarıçapı + satır temizleyen yuvaya öncelik)
+	for dy in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			var cand := Vector2i(base_anchor.x + dx, base_anchor.y + dy)
+			if not can_place_piece(piece_data, cand):
+				continue
+			var dist: float = Vector2(exact_x - float(cand.x), exact_y - float(cand.y)).length()
+			if dist > 0.95:
+				continue
+			var sim_c: Dictionary = _simulate_completed_lines(piece_data, cand)
+			var clr_cnt: int = (sim_c["rows"] as Array).size() + (sim_c["cols"] as Array).size()
+			var score: float = dist - float(clr_cnt) * 0.28
+			if score < best_score:
+				best_score = score
+				best_anchor = cand
+				valid = true
 
 	ghost_active = valid
 	ghost_valid = valid
@@ -814,7 +819,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 				continue
 			var obs: int = int(cell["obstacle"])
 			var dist: float = Vector2(float(coord.x) - wave_origin.x, float(coord.y) - wave_origin.y).length()
-			var wave_delay: float = dist * 0.035
+			var wave_delay: float = dist * 0.015
 
 			if obs == LevelGenerator.ObstacleType.NONE:
 				var burst_col: Color = COLOR_GOLD_GLOW if bool(cell.get("special_rune", false)) else PieceLibrary.get_palette(str(cell["palette_id"]))["highlight"]
@@ -904,20 +909,23 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 	var streak_mult: float = 1.0
 
 	if scoring_mode == LevelGenerator.MODE_NORMAL_ENDLESS:
-		var line_pts: int = int(round(float(lines_count * 100) * combo_factor))
+		if lines_count > 0 and streak_count >= 2:
+			streak_mult = 1.0 + float(streak_count - 1) * 0.35
+		var line_pts: int = int(round(float(lines_count * 100) * combo_factor * streak_mult))
 		total_gained = place_pts + line_pts
 	elif scoring_mode == LevelGenerator.MODE_SPECIAL_ENDLESS:
 		var base_clear: float = float(lines_count * 100) * combo_factor
 		var obs_pts: float = float(obstacles_broken * 150 + (obstacles_damaged - obstacles_broken) * 35)
 		var spec_pts: float = float(special_runes_cleared * 250)
 		if lines_count > 0 and streak_count >= 2:
-			streak_mult = pow(1.25, float(streak_count - 1))
+			streak_mult = 1.0 + float(streak_count - 1) * 0.40
 		total_gained = place_pts + int(round((base_clear + obs_pts + spec_pts) * streak_mult))
 	else:
-		var line_pts_std: int = int(round(float(lines_count * 100) * combo_factor))
-		var streak_bonus: int = (streak_count - 1) * 45 if (lines_count > 0 and streak_count >= 2) else 0
+		if lines_count > 0 and streak_count >= 2:
+			streak_mult = 1.0 + float(streak_count - 1) * 0.30
+		var line_pts_std: int = int(round(float(lines_count * 100) * combo_factor * streak_mult))
 		var obs_pts_std: int = obstacles_broken * 100 + (obstacles_damaged - obstacles_broken) * 25
-		total_gained = place_pts + line_pts_std + streak_bonus + obs_pts_std
+		total_gained = place_pts + line_pts_std + obs_pts_std
 
 	var coins_gained: int = 0
 	if lines_count > 0:
@@ -930,9 +938,8 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		if ice_cracked_any:
 			AudioManager.play_ice_crack()
 		if lines_count >= 2 or streak_count >= 3:
-			var shake_amt: float = 5.5 + float(lines_count) * 2.5
-			JuicyEffectsManager.shake(shake_amt, 0.24)
-			JuicyEffectsManager.hit_stop(0.036 if lines_count >= 3 else 0.026)
+			var shake_amt: float = 4.5 + float(lines_count) * 1.8
+			JuicyEffectsManager.shake(shake_amt, 0.16)
 		_spawn_floating_text("+%d" % total_gained, anchor_center, COLOR_GOLD_GLOW, 28)
 		if special_runes_cleared > 0:
 			_spawn_floating_text("RÜN +%d" % (special_runes_cleared * 250), anchor_center + Vector2(0, 30), COLOR_GOLD_GLOW, 22)
@@ -972,10 +979,38 @@ func _combo_multiplier_for_lines(lines_count: int) -> float:
 	elif lines_count == 1:
 		return 1.0
 	elif lines_count == 2:
-		return 1.5
-	elif lines_count == 3:
 		return 2.0
-	return 3.0
+	elif lines_count == 3:
+		return 3.2
+	return 5.0
+
+
+## Tahtada şu an hemen 2+ satır veya 1 satır temizleyebilen parçaları tarar (Kombo Mimarı).
+func get_combo_finisher_shapes(shape_pool: Array[Dictionary]) -> Dictionary:
+	var multi: Array[Dictionary] = []
+	var single: Array[Dictionary] = []
+	for sh in shape_pool:
+		var best_clr: int = 0
+		var w: int = int(sh["width"])
+		var h: int = int(sh["height"])
+		for r in range(rows - h + 1):
+			for c in range(cols - w + 1):
+				var anchor := Vector2i(c, r)
+				if not can_place_piece(sh, anchor):
+					continue
+				var sim: Dictionary = _simulate_completed_lines(sh, anchor)
+				var cnt: int = (sim["rows"] as Array).size() + (sim["cols"] as Array).size()
+				if cnt > best_clr:
+					best_clr = cnt
+				if best_clr >= 2:
+					break
+			if best_clr >= 2:
+				break
+		if best_clr >= 2:
+			multi.append(sh)
+		elif best_clr == 1:
+			single.append(sh)
+	return {"multi": multi, "single": single}
 
 
 func _spawn_dynamic_special_tile() -> void:

@@ -53,15 +53,15 @@ func _process(delta: float) -> void:
 	var dirty: bool = (_dragging_slot >= 0) or rotate_mode_active
 	for i in range(SLOT_COUNT):
 		if _slot_spawn_scales[i] < 1.0:
-			_slot_spawn_scales[i] = minf(1.0, _slot_spawn_scales[i] + delta * 5.2)
+			_slot_spawn_scales[i] = minf(1.0, _slot_spawn_scales[i] + delta * 12.5)
 			dirty = true
 
 	if _dragging_slot >= 0 and _drag_scale < 1.0:
-		_drag_scale = minf(1.0, _drag_scale + delta * 9.0)
+		_drag_scale = minf(1.0, _drag_scale + delta * 18.0)
 		dirty = true
 
 	if _return_anim_slot >= 0:
-		_return_anim_t = minf(1.0, _return_anim_t + delta * 7.5)
+		_return_anim_t = minf(1.0, _return_anim_t + delta * 16.0)
 		dirty = true
 		if _return_anim_t >= 1.0:
 			_return_anim_slot = -1
@@ -140,28 +140,47 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 	var max_bombs: int = 1 if dda_t < 0.55 else 2
 
 	var fittable: Array[Dictionary] = []
+	var combo_multi: Array[Dictionary] = []
+	var combo_single: Array[Dictionary] = []
 	var occupancy: float = 0.0
 	var current_bombs: int = 0
 	if grid_board != null:
 		fittable = grid_board.get_fittable_shapes(tier_filtered)
 		occupancy = grid_board.get_occupancy_ratio()
 		current_bombs = grid_board.get_bomb_count()
+		if not fittable.is_empty():
+			var fin: Dictionary = grid_board.get_combo_finisher_shapes(fittable)
+			combo_multi = fin["multi"]
+			combo_single = fin["single"]
 
-	# Sadece tahta henüz çok dolmamışken (< %72) 1 sığan parça yardımı ver;
-	# %72 üstünde tamamen doğal çekiliş yap ki oyuncu sıkıştığında gerçekten kaybedebilsin.
-	var helps: bool = guarantee_fit or (occupancy < 0.72 and not record_zone)
-	var guaranteed_slot: int = _rng.randi_range(0, SLOT_COUNT - 1) if helps else -1
-	if guarantee_fit and grid_board != null and fittable.is_empty():
+	# Akıcı Kombo Mimarı: Tahta %94'e kadar dolsa bile en az 2 sığan parça
+	# ve yüksek olasılıkla anında satır/çoklu-kombo temizleyen parça verir!
+	if (guarantee_fit or occupancy < 0.94) and grid_board != null and fittable.is_empty():
 		fittable = grid_board.get_fittable_shapes(all_shapes)
-		if fittable.is_empty():
+		if fittable.is_empty() and guarantee_fit:
 			fittable = [PieceLibrary.get_shape_by_id("mono_1")]
+
+	var slot_order: Array[int] = [0, 1, 2]
+	slot_order.shuffle()
+	var combo_slot_a: int = slot_order[0]
+	var combo_slot_b: int = slot_order[1]
 
 	for i in range(SLOT_COUNT):
 		var chosen_shape: Dictionary
-		if i == guaranteed_slot and not fittable.is_empty():
+		if i == combo_slot_a and not combo_multi.is_empty() and _rng.randf() < 0.88:
+			# 2+ satır birden patlatan mega-kombo parçası!
+			chosen_shape = _pick_weighted_shape(combo_multi, occupancy, dda_t)
+		elif i == combo_slot_a and not combo_single.is_empty() and _rng.randf() < 0.85:
+			# Anında satır temizleyip kombo zincirini sürdüren parça!
+			chosen_shape = _pick_weighted_shape(combo_single, occupancy, dda_t)
+		elif i == combo_slot_b and not combo_single.is_empty() and _rng.randf() < 0.50:
+			# Aynı tepside 2. kombo yakıtı
+			chosen_shape = _pick_weighted_shape(combo_single, occupancy, dda_t)
+		elif (i == combo_slot_a or i == combo_slot_b) and not fittable.is_empty():
 			chosen_shape = _pick_weighted_shape(fittable, occupancy, dda_t)
 		else:
-			chosen_shape = _pick_weighted_shape(tier_filtered, occupancy, dda_t)
+			var pool_c: Array[Dictionary] = fittable if (not fittable.is_empty() and occupancy >= 0.45) else tier_filtered
+			chosen_shape = _pick_weighted_shape(pool_c, occupancy, dda_t)
 
 		var specs: Dictionary = {}
 		if special_mode:
@@ -174,28 +193,25 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 
 		var make_special: bool = special_mode and specs.is_empty() and (_rng.randf() < 0.28)
 		slots[i] = PieceLibrary.create_piece_instance(chosen_shape, _rng, make_special, specs)
-		_slot_spawn_scales[i] = 0.15
+		_slot_spawn_scales[i] = 0.45
 
 	queue_redraw()
 	check_moves_still_possible()
 
 
-func _pick_weighted_shape(pool: Array[Dictionary], occupancy: float, dda_t: float) -> Dictionary:
+func _pick_weighted_shape(pool: Array[Dictionary], occupancy: float, _dda_t: float) -> Dictionary:
 	var total_weight: int = 0
 	var weights: Array[int] = []
 	for sh in pool:
 		var w: float = float(maxi(1, int(sh.get("weight", 5))))
 		var tier: int = int(sh.get("tier", 0))
-		if record_zone and tier == 2:
-			w *= 1.6
-		if occupancy >= 0.50:
-			if tier == 0:
-				w *= 2.1
-			elif tier == 2:
-				w *= 0.45
-		elif occupancy < 0.35:
-			if tier == 2:
-				w *= lerpf(1.1, 1.85, dda_t)
+		# Seri & akıcı oynanış: çevik Tier 0-1 parçaları öne çıkar, hantal Tier 2'leri azalt
+		if tier == 0:
+			w *= 2.0 if occupancy >= 0.40 else 1.55
+		elif tier == 1:
+			w *= 1.25
+		elif tier == 2:
+			w *= 0.28 if occupancy >= 0.40 else 0.45
 		var wi: int = maxi(1, int(round(w)))
 		weights.append(wi)
 		total_weight += wi
@@ -395,8 +411,8 @@ func _try_begin_drag(local_pos: Vector2, global_pos: Vector2, is_touch: bool) ->
 		_drag_tween.kill()
 	_drag_tween = create_tween()
 	_drag_tween.set_parallel(true)
-	_drag_tween.tween_property(self, "_drag_scale", 1.0, 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_drag_tween.tween_property(self, "_drag_lift_t", 1.0, 0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_drag_tween.tween_property(self, "_drag_scale", 1.0, 0.035).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_drag_tween.tween_property(self, "_drag_lift_t", 1.0, 0.035).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	AudioManager.play_pickup()
 	_update_drag(global_pos)
 	queue_redraw()
