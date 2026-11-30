@@ -1,0 +1,119 @@
+name: Build RelicGrid Android APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GODOT_VERSION: '4.7.2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.1'
+      - name: Download Godot and matching export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GODOT_VERSION-stable"
+          base="https://github.com/godotengine/godot-builds/releases/download/$tag"
+          curl --fail --location --retry 3 "$base/Godot_v${tag}_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          curl --fail --location --retry 3 "$base/Godot_v${tag}_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          chmod +x "$RUNNER_TEMP/godot-bin/Godot_v${tag}_linux.x86_64"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v${tag}_linux.x86_64" /usr/local/bin/godot
+          template_dir="$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
+          mkdir -p "$template_dir" "$RUNNER_TEMP/templates"
+          unzip -q "$RUNNER_TEMP/templates.tpz" 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt' -d "$RUNNER_TEMP/templates"
+          cp "$RUNNER_TEMP/templates/templates/"* "$template_dir/"
+          godot --version
+      - name: Configure Android export and debug signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=Android,C=US' -deststoretype PKCS12
+          fi
+          cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          SETTINGS
+          cat >> "$GITHUB_ENV" <<SIGNING
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          SIGNING
+          cat > export_presets.cfg <<'PRESET'
+          [preset.0]
+          name="Android"
+          platform="Android"
+          runnable=true
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter="archive/*,.aistudio/*,docs/*"
+          export_path=""
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          encrypt_pck=false
+          encrypt_directory=false
+          script_export_mode=2
+
+          [preset.0.options]
+          gradle_build/use_gradle_build=false
+          gradle_build/export_format=0
+          architectures/armeabi-v7a=true
+          architectures/arm64-v8a=true
+          architectures/x86=false
+          architectures/x86_64=false
+          version/code=1
+          version/name="0.1.0"
+          package/unique_name="com.relicgrid.mysticblockodyssey.test"
+          package/name="RelicGrid: Mystic Block Odyssey"
+          package/signed=true
+          package/show_in_app_library=true
+          launcher_icons/main_192x192="res://assets/icons/app_icon.png"
+          launcher_icons/adaptive_foreground_432x432="res://assets/icons/app_icon_fg.png"
+          launcher_icons/adaptive_background_432x432="res://assets/icons/app_icon_bg.png"
+          permissions/vibrate=true
+          PRESET
+      - name: Import project resources
+        run: godot --headless --path . --editor --import
+      - name: Build and verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/apk"
+          apk="$RUNNER_TEMP/apk/RelicGrid-debug.apk"
+          godot --headless --path . --export-debug Android "$apk"
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$apk"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RelicGrid-Android
+          path: ${{ runner.temp }}/apk/RelicGrid-debug.apk
+          if-no-files-found: error
+          retention-days: 14
