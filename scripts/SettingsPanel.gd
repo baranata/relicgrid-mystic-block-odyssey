@@ -149,7 +149,8 @@ func _build_ui() -> void:
 	)
 	prefs_vb.add_child(cb_btn)
 
-	var dm_btn := _make_toggle_row(ThemeManager.localize("KARANLIK MOD"), ThemeManager.dark_mode)
+	var dm_btn := ThemeManager.make_button("%s   ·   %s" % [ThemeManager.localize("TEMA"), ThemeManager.get_appearance_label()], 22, "emerald" if ThemeManager.dark_mode else "stone", 16)
+	dm_btn.custom_minimum_size = Vector2(0, 70)
 	dm_btn.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		ThemeManager.toggle_dark_mode()
@@ -250,6 +251,14 @@ func _show_privacy_modal() -> void:
 	var body := ThemeManager.make_label(ThemeManager.t("privacy_body"), 20, "text_main")
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(body)
+
+	var consent_btn := _make_toggle_row(ThemeManager.localize("KVKK VERİ ONAYI"), AnalyticsManager.consent_granted)
+	consent_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		AnalyticsManager.set_consent(not AnalyticsManager.consent_granted)
+		_update_toggle_row(consent_btn, ThemeManager.localize("KVKK VERİ ONAYI"), AnalyticsManager.consent_granted)
+	)
+	vb.add_child(consent_btn)
 
 	var ok_btn := ThemeManager.make_button(ThemeManager.t("close"), 24, "gold", 16)
 	ok_btn.custom_minimum_size = Vector2(0, 72)

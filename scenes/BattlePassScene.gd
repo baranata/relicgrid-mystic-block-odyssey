@@ -34,6 +34,29 @@ var _scroll: ScrollContainer
 var _track_canvas: Control
 var _toast_lbl: Label
 var _toast_tween: Tween = null
+var _drag_press_pos: Vector2 = Vector2.ZERO
+var _scroll_drag_moved: bool = false
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var st: InputEventScreenTouch = event
+		if st.pressed:
+			_drag_press_pos = st.position
+			_scroll_drag_moved = false
+	elif event is InputEventScreenDrag:
+		var sd: InputEventScreenDrag = event
+		if sd.position.distance_to(_drag_press_pos) > 14.0:
+			_scroll_drag_moved = true
+	elif event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			_drag_press_pos = mb.position
+			_scroll_drag_moved = false
+	elif event is InputEventMouseMotion:
+		var mm: InputEventMouseMotion = event
+		if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 and mm.position.distance_to(_drag_press_pos) > 14.0:
+			_scroll_drag_moved = true
 
 var _time_acc: float = 0.0
 var _claimable_nodes: Array = []   # [{btn: Button, base_y: float, phase: float}]
@@ -401,7 +424,10 @@ func _refresh() -> void:
 	_claim_all_btn.visible = many
 	_premium_btn.visible = not (many and BattlePass.premium)
 
+	var saved_scroll: int = _scroll.scroll_vertical if _scroll != null else 0
 	_rebuild_track_nodes()
+	if _scroll != null:
+		_scroll.scroll_vertical = saved_scroll
 	_track_canvas.queue_redraw()
 
 
@@ -567,6 +593,8 @@ func _create_reward_card(t: int, is_premium_track: bool) -> Button:
 		_card_overlays.append({"ov": overlay, "y": _get_tier_knot(t).y})
 
 	btn.pressed.connect(func() -> void:
+		if _scroll_drag_moved:
+			return
 		if BattlePass.can_claim(t, is_premium_track):
 			var spawn_pos: Vector2 = btn.global_position + btn.size * 0.5
 			if BattlePass.claim(t, is_premium_track):
@@ -823,7 +851,10 @@ func _cubic_bezier(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: float)
 
 
 func _shake_control(ctrl: Control) -> void:
-	var origin_x: float = ctrl.position.x
+	if not ctrl.has_meta("shake_base_x"):
+		ctrl.set_meta("shake_base_x", ctrl.position.x)
+	var origin_x: float = float(ctrl.get_meta("shake_base_x"))
+	ctrl.position.x = origin_x
 	var tw := create_tween()
 	tw.tween_property(ctrl, "position:x", origin_x - 6.0, 0.04)
 	tw.tween_property(ctrl, "position:x", origin_x + 6.0, 0.05)

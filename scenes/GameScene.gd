@@ -153,7 +153,7 @@ func _process(delta: float) -> void:
 	if _is_actively_playing():
 		AdManager.add_play_time(delta)
 	if absf(displayed_score - float(current_score)) > 0.4:
-		displayed_score = lerpf(displayed_score, float(current_score), clampf(delta * 12.0, 0.0, 1.0))
+		displayed_score = lerpf(displayed_score, float(current_score), clampf(delta * 28.0, 0.0, 1.0))
 		if absf(displayed_score - float(current_score)) < 1.0:
 			displayed_score = float(current_score)
 		_score_val_lbl.text = str(int(round(displayed_score)))
@@ -1019,23 +1019,30 @@ func _on_piece_placed(summary: Dictionary) -> void:
 	if lines_c >= 3:
 		_grant_booster_reward()
 
-	# Türkçe coşku sözleri ve kombo bildirimi
+	# Türkçe coşku sözleri ve yüksek dopaminli kombo bildirimi
 	if lines_c > 0:
 		var hype_level: int = maxi(lines_c, streak_c)
 		if hype_level >= 3:
 			var hype_idx: int = clampi(hype_level - 3, 0, HYPE_WORDS.size() - 1)
-			show_combo_popup(str(HYPE_WORDS[hype_idx]), Color("#FDE68A"))
+			show_combo_popup("%s x%d!" % [str(HYPE_WORDS[hype_idx]), hype_level], Color("#FDE68A"))
 		elif lines_c >= 2:
 			show_combo_popup("COMBO x%d!" % lines_c, Color("#F59E0B"))
+		elif streak_c >= 2:
+			show_combo_popup("SERİ x%d!" % streak_c, Color("#6EE7B7"))
+		else:
+			show_combo_popup("HARİKA!", Color("#FDE68A"))
 
-		# All-Clear Bonusu: Tahta tamamen boşaldıysa +500 * combo!
+		# All-Clear Bonusu: 8x8 alanda blok kalmayınca ekstra +500 puan + 0.45 sn kutlama yazısı!
 		if int(summary.get("occupied_count", 1)) == 0:
-			var bonus: int = 500 * maxi(1, streak_c)
+			var bonus: int = 500
+			var gold_bonus: int = 25
 			_add_score(bonus)
+			GameState.add_coins(gold_bonus, true)
 			AudioManager.play_all_clear()
+			AnalyticsManager.log_event("all_clear", {"combo": streak_c, "bonus": bonus})
 			var b_center: Vector2 = summary.get("board_center_global", grid_board.get_board_center_global())
 			JuicyEffectsManager.play_all_clear_celebration(b_center)
-			show_combo_popup("TAHTA TEMİZ! +%d" % bonus, Color("#4AE3A7"))
+			_show_all_clear_dopamine_banner(bonus, gold_bonus)
 
 	_refresh_hud(
 		float(summary.get("combo_factor", 1.0)),
@@ -1345,6 +1352,7 @@ func revive_game() -> void:
 	if _revive_used:
 		return
 	_revive_used = true
+	AnalyticsManager.log_event("revive_used")
 	session_ended = false
 	_hide_modal()
 	grid_board.clear_center_area(1)
@@ -1802,3 +1810,65 @@ func _dismiss_endless_hand_tutorial() -> void:
 	if _endless_hand_overlay != null and is_instance_valid(_endless_hand_overlay):
 		_endless_hand_overlay.queue_free()
 		_endless_hand_overlay = null
+
+
+# --- TAHTA TEMİZ! 1.5 SN DOPAMİN KUTLAMA YAZISI ---
+
+func _show_all_clear_dopamine_banner(score_bonus: int, gold_bonus: int) -> void:
+	var layer := Control.new()
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.z_index = 48
+	add_child(layer)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(center)
+
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.16, 0.12, 0.94) if not ThemeManager.is_light_theme() else Color(1.0, 0.96, 0.88, 0.96)
+	sb.border_color = Color("#F59E0B")
+	sb.set_border_width_all(4)
+	sb.set_corner_radius_all(26)
+	sb.shadow_color = Color(0.96, 0.68, 0.10, 0.45)
+	sb.shadow_size = 18
+	sb.content_margin_left = 34
+	sb.content_margin_right = 34
+	sb.content_margin_top = 20
+	sb.content_margin_bottom = 20
+	card.add_theme_stylebox_override("panel", sb)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 6)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var title := ThemeManager.make_title("★  TAHTA TEMİZ!  ★", 40, "gold_light", true)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(title)
+
+	var sub := ThemeManager.make_title("+%d   ·   +%d ALTIN" % [score_bonus, gold_bonus], 24, ThemeManager.pick(Color("#6EE7B7"), Color("#2E854C")), true)
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(sub)
+
+	card.add_child(vb)
+	center.add_child(card)
+
+	card.scale = Vector2(0.35, 0.35)
+	card.modulate.a = 0.0
+	card.resized.connect(func() -> void: card.pivot_offset = card.size * 0.5)
+
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(card, "scale", Vector2(1.08, 1.08), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(card, "modulate:a", 1.0, 0.14)
+	tw.chain().tween_property(card, "scale", Vector2(1.0, 1.0), 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	# 0.45 saniye net şekilde ekranda kalır, sonra zarifçe kaybolur
+	tw.chain().tween_interval(0.45)
+	tw.chain().set_parallel(true)
+	tw.tween_property(card, "modulate:a", 0.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(card, "scale", Vector2(1.10, 1.10), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(layer.queue_free)

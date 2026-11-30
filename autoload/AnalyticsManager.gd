@@ -1,16 +1,48 @@
 extends Node
-## Oturum, Tutundurma (D1/D7) ve Huni (Funnel) Analitik Yöneticisi.
-## Yerel olarak user://analytics.json dosyasında tutar; Android üzerinde
-## FirebaseAnalytics eklentisi mevcutsa olayları otomatik olarak Firebase'e iletir.
+## KVKK & Google Play Uyumlu Oynanış Telemetri ve Analitik Yöneticisi.
+## Kullanıcı açık rızası (consent_granted) verildiğinde tüm anonim oyun içi verileri
+## (skor, kombo, satır, süre, mod, güçlendirici, oturum, D1/D7) user://analytics.json
+## dosyasına kaydeder; FirebaseAnalytics eklentisi veya özel sunucu URL'si tanımlıysa iletir.
+
+signal consent_changed(granted: bool)
 
 const ANALYTICS_PATH: String = "user://analytics.json"
+const MAX_RECENT_RUNS: int = 50
+# İleride kendi sunucunuza/Supabase'e göndermek isterseniz HTTPS uç noktasını buraya yazabilirsiniz:
+const TELEMETRY_ENDPOINT: String = ""
+
+var has_consent_decision: bool = false
+var consent_granted: bool = false
+var consent_timestamp: String = ""
+var player_uuid: String = ""
 
 var first_day: String = ""
 var sessions_count: int = 0
+var total_play_seconds: int = 0
 var active_days: Array = []
 var milestones: Dictionary = {}
+
+# Kapsamlı oyun içi istatistik & telemetri havuzu
+var stats: Dictionary = {
+	"pieces_placed": 0,
+	"lines_cleared": 0,
+	"max_combo": 0,
+	"all_clears": 0,
+	"games_started": 0,
+	"games_finished": 0,
+	"highest_score": 0,
+	"total_score": 0,
+	"revives_used": 0,
+	"ads_watched": 0,
+	"purchases_made": 0,
+	"modes_played": {},
+	"boosters_used": {}
+}
+var recent_runs: Array = []
+
 var _firebase: Object = null
 var _session_start_msec: int = 0
+var _http: HTTPRequest = null
 
 
 func _ready() -> void:
@@ -18,17 +50,81 @@ func _ready() -> void:
 	if Engine.has_singleton("FirebaseAnalytics"):
 		_firebase = Engine.get_singleton("FirebaseAnalytics")
 	_load()
+	if player_uuid == "":
+		player_uuid = _generate_uuid()
 	var today: String = GameState.get_today_key()
 	if first_day == "":
 		first_day = today
+	if consent_granted:
+		_record_session_start(today)
+	_save()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if consent_granted:
+			total_play_seconds += get_session_seconds()
+			_session_start_msec = Time.get_ticks_msec()
+			_save()
+
+
+func set_consent(granted: bool) -> void:
+	has_consent_decision = true
+	consent_granted = granted
+	consent_timestamp = Time.get_datetime_string_from_system()
+	if consent_granted:
+		_record_session_start(GameState.get_today_key())
+		log_event("kvkk_consent_accepted")
+	else:
+		clear_telemetry_data(false)
+	_save()
+	consent_changed.emit(consent_granted)
+
+
+func clear_telemetry_data(reset_consent: bool = false) -> void:
+	milestones.clear()
+	recent_runs.clear()
+	active_days.clear()
+	sessions_count = 0
+	total_play_seconds = 0
+	stats = {
+		"pieces_placed": 0,
+		"lines_cleared": 0,
+		"max_combo": 0,
+		"all_clears": 0,
+		"games_started": 0,
+		"games_finished": 0,
+		"highest_score": 0,
+		"total_score": 0,
+		"revives_used": 0,
+		"ads_watched": 0,
+		"purchases_made": 0,
+		"modes_played": {},
+		"boosters_used": {}
+	}
+	if reset_consent:
+		has_consent_decision = false
+		consent_granted = false
+		consent_timestamp = ""
+	_save()
+
+
+func _record_session_start(today: String) -> void:
 	if not active_days.has(today):
 		active_days.append(today)
 	sessions_count += 1
-	_save()
-	log_event("session_start", {"session": sessions_count, "days_active": active_days.size()})
+	log_event("session_start", {
+		"session": sessions_count,
+		"days_active": active_days.size(),
+		"os": OS.get_name(),
+		"lang": ThemeManager.lang,
+		"theme": ThemeManager.appearance_mode
+	})
 
 
 func log_event(event_name: String, params: Dictionary = {}) -> void:
+	if not consent_granted:
+		return
 	if _firebase != null and _firebase.has_method("log_event"):
 		_firebase.call("log_event", event_name, params)
 	if not milestones.has(event_name):
@@ -38,6 +134,46 @@ func log_event(event_name: String, params: Dictionary = {}) -> void:
 		}
 	else:
 		milestones[event_name]["count"] = int(milestones[event_name].get("count", 0)) + 1
+
+	match event_name:
+		"piece_placed":
+			stats["pieces_placed"] = int(stats["pieces_placed"]) + 1
+		"line_cleared":
+			stats["lines_cleared"] = int(stats["lines_cleared"]) + int(params.get("lines", 0))
+			stats["max_combo"] = maxi(int(stats["max_combo"]), int(params.get("combo", 0)))
+		"all_clear":
+			stats["all_clears"] = int(stats["all_clears"]) + 1
+		"game_started":
+			stats["games_started"] = int(stats["games_started"]) + 1
+			var m_key: String = str(params.get("mode", "unknown"))
+			var mp: Dictionary = stats["modes_played"]
+			mp[m_key] = int(mp.get(m_key, 0)) + 1
+		"booster_used":
+			var b_key: String = str(params.get("booster", "unknown"))
+			var bp: Dictionary = stats["boosters_used"]
+			bp[b_key] = int(bp.get(b_key, 0)) + 1
+		"revive_used":
+			stats["revives_used"] = int(stats["revives_used"]) + 1
+		"ad_watched":
+			stats["ads_watched"] = int(stats["ads_watched"]) + 1
+		"purchase_completed":
+			stats["purchases_made"] = int(stats["purchases_made"]) + 1
+		"game_over":
+			var sc: int = int(params.get("score", 0))
+			stats["games_finished"] = int(stats["games_finished"]) + 1
+			stats["total_score"] = int(stats["total_score"]) + sc
+			stats["highest_score"] = maxi(int(stats["highest_score"]), sc)
+			recent_runs.append({
+				"date": Time.get_datetime_string_from_system(),
+				"mode": str(params.get("mode", int(GameState.active_mode))),
+				"score": sc,
+				"new_best": bool(params.get("new_best", false)),
+				"session_sec": get_session_seconds()
+			})
+			while recent_runs.size() > MAX_RECENT_RUNS:
+				recent_runs.pop_front()
+			_try_upload_snapshot()
+
 	_save()
 
 
@@ -45,12 +181,59 @@ func get_session_seconds() -> int:
 	return int((Time.get_ticks_msec() - _session_start_msec) / 1000)
 
 
-func _save() -> void:
-	var payload: Dictionary = {
+func export_telemetry_snapshot() -> Dictionary:
+	return {
+		"player_uuid": player_uuid,
+		"consent_granted": consent_granted,
+		"consent_timestamp": consent_timestamp,
+		"device_os": OS.get_name(),
+		"lang": ThemeManager.lang,
+		"theme_mode": ThemeManager.appearance_mode,
 		"first_day": first_day,
 		"sessions_count": sessions_count,
+		"total_play_seconds": total_play_seconds + get_session_seconds(),
+		"active_days_count": active_days.size(),
+		"stats": stats,
+		"recent_runs": recent_runs
+	}
+
+
+func _try_upload_snapshot() -> void:
+	if not consent_granted or TELEMETRY_ENDPOINT == "" or DisplayServer.get_name() == "headless":
+		return
+	if _http == null:
+		_http = HTTPRequest.new()
+		add_child(_http)
+	var body: String = JSON.stringify(export_telemetry_snapshot())
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	_http.request(TELEMETRY_ENDPOINT, headers, HTTPClient.METHOD_POST, body)
+
+
+func _generate_uuid() -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	return "%08x-%04x-%04x-%04x-%08x" % [
+		rng.randi(),
+		rng.randi() & 0xFFFF,
+		(rng.randi() & 0x0FFF) | 0x4000,
+		(rng.randi() & 0x3FFF) | 0x8000,
+		rng.randi()
+	]
+
+
+func _save() -> void:
+	var payload: Dictionary = {
+		"has_consent_decision": has_consent_decision,
+		"consent_granted": consent_granted,
+		"consent_timestamp": consent_timestamp,
+		"player_uuid": player_uuid,
+		"first_day": first_day,
+		"sessions_count": sessions_count,
+		"total_play_seconds": total_play_seconds,
 		"active_days": active_days,
-		"milestones": milestones
+		"milestones": milestones,
+		"stats": stats,
+		"recent_runs": recent_runs
 	}
 	var f := FileAccess.open(ANALYTICS_PATH, FileAccess.WRITE)
 	if f != null:
@@ -69,11 +252,24 @@ func _load() -> void:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var d: Dictionary = parsed
+	has_consent_decision = bool(d.get("has_consent_decision", false))
+	consent_granted = bool(d.get("consent_granted", false))
+	consent_timestamp = str(d.get("consent_timestamp", ""))
+	player_uuid = str(d.get("player_uuid", ""))
 	first_day = str(d.get("first_day", ""))
 	sessions_count = maxi(0, int(d.get("sessions_count", 0)))
+	total_play_seconds = maxi(0, int(d.get("total_play_seconds", 0)))
 	var raw_days: Variant = d.get("active_days", [])
 	if typeof(raw_days) == TYPE_ARRAY:
 		active_days = raw_days
 	var raw_m: Variant = d.get("milestones", {})
 	if typeof(raw_m) == TYPE_DICTIONARY:
 		milestones = raw_m
+	var raw_s: Variant = d.get("stats", {})
+	if typeof(raw_s) == TYPE_DICTIONARY:
+		for k in stats.keys():
+			if raw_s.has(k):
+				stats[k] = raw_s[k]
+	var raw_r: Variant = d.get("recent_runs", [])
+	if typeof(raw_r) == TYPE_ARRAY:
+		recent_runs = raw_r

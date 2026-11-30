@@ -85,11 +85,11 @@ func burst_at(world_pos: Vector2, color: Color, amount: int = 8) -> void:
 	p.emitting = true
 	p.one_shot = true
 	p.amount = maxi(5, amount)
-	p.lifetime = INV_PHI2 + 0.08 # ~0.46s Altın Oran süresi
-	p.explosiveness = 0.94
+	p.lifetime = 0.30
+	p.explosiveness = 0.96
 	p.spread = 180.0
-	p.gravity = Vector2(0.0, 260.0)
-	var v_max: float = 210.0
+	p.gravity = Vector2(0.0, 340.0)
+	var v_max: float = 280.0
 	p.initial_velocity_min = v_max * INV_PHI2
 	p.initial_velocity_max = v_max
 	p.scale_amount_max = 1.0
@@ -141,7 +141,7 @@ func flash_line(center: Vector2, size: Vector2, color: Color) -> void:
 	var is_horizontal: bool = size.x >= size.y
 	var end_scale := Vector2(start_scale.x * 1.05, 0.04) if is_horizontal else Vector2(0.04, start_scale.y * 1.05)
 
-	var dur: float = INV_PHI2 * INV_PHI # ~0.236s
+	var dur: float = 0.14
 	var tw := sprite.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(sprite, "scale", end_scale, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

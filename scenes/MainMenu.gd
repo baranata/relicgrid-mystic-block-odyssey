@@ -8,6 +8,8 @@ const QuestsPanelScript := preload("res://scripts/QuestsPanel.gd")
 const SettingsPanelScript := preload("res://scripts/SettingsPanel.gd")
 const DailyLoginPanelScript := preload("res://scripts/DailyLoginPanel.gd")
 const AchievementsPanelScript := preload("res://scripts/AchievementsPanel.gd")
+const ThemePickerModalScript := preload("res://scripts/ThemePickerModal.gd")
+const KvkkConsentModalScript := preload("res://scripts/KvkkConsentModal.gd")
 
 var _time_acc: float = 0.0
 var _backdrop_canvas: Control
@@ -19,8 +21,8 @@ var _active_overlay: Control = null
 
 
 func _ready() -> void:
-	# 0 Saniye Başlangıç: Yepyeni oyuncu menüde kaybolmadan doğrudan oynanabilir tahtaya girer!
-	if not GameState.first_launch_done and DisplayServer.get_name() != "headless":
+	# 0 Saniye Başlangıç: KVKK + Tema seçildiyse ve ilk oyunsa doğrudan tahtaya girer.
+	if AnalyticsManager.has_consent_decision and ThemeManager.has_chosen_appearance and not GameState.first_launch_done and DisplayServer.get_name() != "headless":
 		GameState.first_launch_done = true
 		GameState.active_mode = GameState.PlayMode.MODE_NORMAL_ENDLESS
 		GameState.save_game()
@@ -48,8 +50,50 @@ func _ready() -> void:
 
 	ThemeManager.theme_changed.connect(_on_theme_changed)
 	_rebuild_menu()
-	if GameState.can_claim_daily_login():
+	if not AnalyticsManager.has_consent_decision and DisplayServer.get_name() != "headless":
+		_open_kvkk_consent_popup.call_deferred()
+	elif not ThemeManager.has_chosen_appearance and DisplayServer.get_name() != "headless":
+		_open_theme_picker_popup.call_deferred()
+	elif GameState.can_claim_daily_login():
 		_open_daily_login_popup.call_deferred()
+
+
+func _open_kvkk_consent_popup() -> void:
+	if _active_overlay != null and is_instance_valid(_active_overlay):
+		return
+	var kv: Control = KvkkConsentModalScript.new()
+	_active_overlay = kv
+	kv.decided.connect(func(_granted: bool) -> void:
+		_active_overlay = null
+		if not ThemeManager.has_chosen_appearance:
+			_open_theme_picker_popup.call_deferred()
+		elif not GameState.first_launch_done:
+			GameState.first_launch_done = true
+			GameState.active_mode = GameState.PlayMode.MODE_NORMAL_ENDLESS
+			GameState.save_game()
+			get_tree().change_scene_to_file.call_deferred("res://scenes/GameScene.tscn")
+		else:
+			_rebuild_menu.call_deferred()
+	)
+	add_child(kv)
+
+
+func _open_theme_picker_popup() -> void:
+	if _active_overlay != null and is_instance_valid(_active_overlay):
+		return
+	var tp: Control = ThemePickerModalScript.new()
+	_active_overlay = tp
+	tp.chosen.connect(func(_mode: String) -> void:
+		_active_overlay = null
+		if not GameState.first_launch_done:
+			GameState.first_launch_done = true
+			GameState.active_mode = GameState.PlayMode.MODE_NORMAL_ENDLESS
+			GameState.save_game()
+			get_tree().change_scene_to_file.call_deferred("res://scenes/GameScene.tscn")
+		else:
+			_rebuild_menu.call_deferred()
+	)
+	add_child(tp)
 
 
 func _open_daily_login_popup() -> void:

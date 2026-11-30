@@ -96,6 +96,8 @@ func _grant_entitlement(sku: String) -> void:
 
 func _finish_callback(sku: String, ok: bool) -> void:
 	purchase_completed.emit(sku, ok)
+	if ok:
+		AnalyticsManager.log_event("purchase_completed", {"sku": sku})
 	if _pending_callbacks.has(sku):
 		var cb: Callable = _pending_callbacks[sku]
 		_pending_callbacks.erase(sku)

@@ -11,7 +11,7 @@ signal symmetric_rotate_rejected
 
 const SLOT_COUNT: int = 3
 ## Parça parmaktan biraz daha hızlı gider: tahtanın üstüne ulaşmak için parmağı çok kaydırmak gerekmez.
-const DRAG_SENSITIVITY: float = 1.25
+const DRAG_SENSITIVITY: float = 1.65
 ## Parçanın alt kenarı ile parmak arasındaki boşluk (hücre cinsinden).
 const LIFT_GAP_CELLS: float = 0.9
 
@@ -57,15 +57,15 @@ func _process(delta: float) -> void:
 	var dirty: bool = (_dragging_slot >= 0) or rotate_mode_active
 	for i in range(SLOT_COUNT):
 		if _slot_spawn_scales[i] < 1.0:
-			_slot_spawn_scales[i] = minf(1.0, _slot_spawn_scales[i] + delta * 12.5)
+			_slot_spawn_scales[i] = minf(1.0, _slot_spawn_scales[i] + delta * 45.0)
 			dirty = true
 
 	if _dragging_slot >= 0 and _drag_scale < 1.0:
-		_drag_scale = minf(1.0, _drag_scale + delta * 18.0)
+		_drag_scale = 1.0
 		dirty = true
 
 	if _return_anim_slot >= 0:
-		_return_anim_t = minf(1.0, _return_anim_t + delta * 16.0)
+		_return_anim_t = minf(1.0, _return_anim_t + delta * 38.0)
 		dirty = true
 		if _return_anim_t >= 1.0:
 			_return_anim_slot = -1
@@ -144,47 +144,30 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 	var max_bombs: int = 1 if dda_t < 0.55 else 2
 
 	var fittable: Array[Dictionary] = []
-	var combo_multi: Array[Dictionary] = []
-	var combo_single: Array[Dictionary] = []
+	var ai_planned: Array[Dictionary] = []
 	var occupancy: float = 0.0
 	var current_bombs: int = 0
 	if grid_board != null:
 		fittable = grid_board.get_fittable_shapes(tier_filtered)
 		occupancy = grid_board.get_occupancy_ratio()
 		current_bombs = grid_board.get_bomb_count()
-		if not fittable.is_empty():
-			var fin: Dictionary = grid_board.get_combo_finisher_shapes(fittable)
-			combo_multi = fin["multi"]
-			combo_single = fin["single"]
+		# 8x8 Boşluk Tahmin & Tamamlama Algoritması:
+		# Satır/sütun boşluk ısı haritasından en kritik eksikleri bulup birebir tamamlayan 3 farklı blok üretir!
+		ai_planned = grid_board.generate_gap_clearing_tray(tier_filtered, _rng)
 
-	# Akıcı Kombo Mimarı: Tahta %94'e kadar dolsa bile en az 2 sığan parça
-	# ve yüksek olasılıkla anında satır/çoklu-kombo temizleyen parça verir!
-	if (guarantee_fit or occupancy < 0.94) and grid_board != null and fittable.is_empty():
+	if grid_board != null and fittable.is_empty() and ai_planned.is_empty():
 		fittable = grid_board.get_fittable_shapes(all_shapes)
 		if fittable.is_empty() and guarantee_fit:
 			fittable = [PieceLibrary.get_shape_by_id("mono_1")]
 
-	var slot_order: Array[int] = [0, 1, 2]
-	slot_order.shuffle()
-	var combo_slot_a: int = slot_order[0]
-	var combo_slot_b: int = slot_order[1]
-
 	for i in range(SLOT_COUNT):
 		var chosen_shape: Dictionary
-		if i == combo_slot_a and not combo_multi.is_empty() and _rng.randf() < 0.88:
-			# 2+ satır birden patlatan mega-kombo parçası!
-			chosen_shape = _pick_weighted_shape(combo_multi, occupancy, dda_t)
-		elif i == combo_slot_a and not combo_single.is_empty() and _rng.randf() < 0.85:
-			# Anında satır temizleyip kombo zincirini sürdüren parça!
-			chosen_shape = _pick_weighted_shape(combo_single, occupancy, dda_t)
-		elif i == combo_slot_b and not combo_single.is_empty() and _rng.randf() < 0.50:
-			# Aynı tepside 2. kombo yakıtı
-			chosen_shape = _pick_weighted_shape(combo_single, occupancy, dda_t)
-		elif (i == combo_slot_a or i == combo_slot_b) and not fittable.is_empty():
+		if i < ai_planned.size():
+			chosen_shape = ai_planned[i]
+		elif not fittable.is_empty():
 			chosen_shape = _pick_weighted_shape(fittable, occupancy, dda_t)
 		else:
-			var pool_c: Array[Dictionary] = fittable if (not fittable.is_empty() and occupancy >= 0.45) else tier_filtered
-			chosen_shape = _pick_weighted_shape(pool_c, occupancy, dda_t)
+			chosen_shape = _pick_weighted_shape(tier_filtered, occupancy, dda_t)
 
 		var specs: Dictionary = {}
 		if special_mode:
@@ -197,7 +180,7 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 
 		var make_special: bool = special_mode and specs.is_empty() and (_rng.randf() < 0.28)
 		slots[i] = PieceLibrary.create_piece_instance(chosen_shape, _rng, make_special, specs)
-		_slot_spawn_scales[i] = 0.45
+		_slot_spawn_scales[i] = 0.90
 
 	queue_redraw()
 	check_moves_still_possible()
@@ -207,15 +190,19 @@ func _pick_weighted_shape(pool: Array[Dictionary], occupancy: float, _dda_t: flo
 	var total_weight: int = 0
 	var weights: Array[int] = []
 	for sh in pool:
+		var sid: String = str(sh.get("id", ""))
+		var cells_n: int = (sh.get("cells", []) as Array).size()
 		var w: float = float(maxi(1, int(sh.get("weight", 5))))
-		var tier: int = int(sh.get("tier", 0))
-		# Seri & akıcı oynanış: çevik Tier 0-1 parçaları öne çıkar, hantal Tier 2'leri azalt
-		if tier == 0:
-			w *= 2.0 if occupancy >= 0.40 else 1.55
-		elif tier == 1:
-			w *= 1.25
-		elif tier == 2:
-			w *= 0.28 if occupancy >= 0.40 else 0.45
+		# Büyük, tok, tek hamlede çok satır/alan patlatan bloklara dev öncelik (3x3, 2x3, 3x2, 1x5, 1x4, Büyük-L)
+		if sid == "sq_3x3":
+			w *= 5.5
+		elif sid in ["rect_2x3", "rect_3x2", "penta_h", "penta_v", "quad_h", "quad_v", "big_l_bl", "big_l_br", "big_l_tl", "big_l_tr"]:
+			w *= 3.8
+		elif sid in ["trio_h", "trio_v", "sq_2x2"]:
+			w *= 1.8
+		elif cells_n <= 2 and occupancy < 0.72:
+			# 1x1 / 1x2 kırıntıları azalt ki tahta büyük tok bloklarla şov yaparak temizlensin
+			w *= 0.22
 		var wi: int = maxi(1, int(round(w)))
 		weights.append(wi)
 		total_weight += wi
@@ -433,14 +420,11 @@ func _try_begin_drag(local_pos: Vector2, global_pos: Vector2, is_touch: bool) ->
 	_return_anim_slot = -1
 	_drag_pointer_global = global_pos
 	_grab_pointer_start = global_pos
-	_drag_scale = 0.0
-	_drag_lift_t = 0.0
+	# Sıfır gecikmeli anlık kavrama
+	_drag_scale = 1.0
+	_drag_lift_t = 1.0
 	if _drag_tween != null and _drag_tween.is_valid():
 		_drag_tween.kill()
-	_drag_tween = create_tween()
-	_drag_tween.set_parallel(true)
-	_drag_tween.tween_property(self, "_drag_scale", 1.0, 0.035).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_drag_tween.tween_property(self, "_drag_lift_t", 1.0, 0.035).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	AudioManager.play_pickup()
 	_update_drag(global_pos)
 	queue_redraw()

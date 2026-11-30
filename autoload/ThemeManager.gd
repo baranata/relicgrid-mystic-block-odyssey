@@ -62,6 +62,33 @@ const THEMES: Dictionary = {
 			"danger": [Color("#7A3A42"), Color("#F08A97"), Color("#FFE6E9")]
 		}
 	},
+	"pastel_midnight": {
+		"id": "pastel_midnight",
+		"name": "Midnight AMOLED",
+		"cost": 0,
+		"is_light": false,
+		"clay": true,
+		"shadow_a": 0.0,
+		"bg_deep": Color("#000000"),
+		"card_bg": Color("#0D0F14"),
+		"card_dark": Color("#07080B"),
+		"border_gold": Color("#D9A84E"),
+		"gold_light": Color("#F5D896"),
+		"border_stone": Color("#1E232E"),
+		"text_main": Color("#F0F2F5"),
+		"text_dim": Color("#8A93A5"),
+		"cell_a": Color("#11141C"),
+		"cell_b": Color("#0D1017"),
+		"cell_stroke": Color("#1F2533"),
+		"void_hole": Color("#000000"),
+		"accent_secondary": Color("#5CC99A"),
+		"variants": {
+			"emerald": [Color("#143326"), Color("#5CC99A"), Color("#E6FBF1")],
+			"purple": [Color("#1E1833"), Color("#A584E6"), Color("#F2EBFF")],
+			"amber_solid": [Color("#2E210A"), Color("#E5B44A"), Color("#FFF2D1")],
+			"danger": [Color("#301318"), Color("#E37A88"), Color("#FFE6EA")]
+		}
+	},
 	"emerald_temple": {
 		"id": "emerald_temple",
 		"name": "Zümrüt Tapınak",
@@ -120,7 +147,7 @@ const THEMES: Dictionary = {
 
 ## Mağazada gösterilen temalar. pastel_light/pastel_dark karanlık mod ayarına göre seçilir.
 const THEME_ORDER: Array = ["pastel_light", "obsidian_gold", "glacier_rune"]
-const FREE_THEME_IDS: Array = ["pastel_light", "pastel_dark", "emerald_temple", ""]
+const FREE_THEME_IDS: Array = ["pastel_light", "pastel_dark", "pastel_midnight", "emerald_temple", ""]
 
 
 const SETTINGS_PATH: String = "user://settings.cfg"
@@ -665,7 +692,9 @@ const LOCALES: Dictionary = {
 }
 
 var colorblind_mode: bool = false
-## Ücretsiz pastel temanın karanlık hali (Ayarlar > Karanlık mod)
+## Ücretsiz pastel temanın görünüm modu: "light" (Aydınlık), "dark" (Karanlık), "midnight" (Midnight AMOLED)
+var appearance_mode: String = "light"
+var has_chosen_appearance: bool = false
 var dark_mode: bool = false
 var lang: String = "tr"
 var font_body: Font = null
@@ -691,6 +720,11 @@ func _load_accessibility_settings() -> void:
 	if cfg.load(SETTINGS_PATH) == OK:
 		colorblind_mode = bool(cfg.get_value("accessibility", "colorblind_mode", false))
 		dark_mode = bool(cfg.get_value("display", "dark_mode", false))
+		appearance_mode = str(cfg.get_value("display", "appearance_mode", "dark" if dark_mode else "light"))
+		if not (appearance_mode in ["light", "dark", "midnight"]):
+			appearance_mode = "dark" if dark_mode else "light"
+		dark_mode = (appearance_mode != "light")
+		has_chosen_appearance = bool(cfg.get_value("display", "has_chosen_appearance", false))
 		var saved_lang: String = str(cfg.get_value("general", "lang", ""))
 		lang = saved_lang if LOCALES.has(saved_lang) else _detect_device_lang()
 	else:
@@ -729,14 +763,34 @@ func toggle_language() -> String:
 	return lang
 
 
-func toggle_dark_mode() -> bool:
-	dark_mode = not dark_mode
+func set_appearance_mode(mode: String, mark_chosen: bool = true) -> void:
+	if not (mode in ["light", "dark", "midnight"]):
+		mode = "light"
+	appearance_mode = mode
+	dark_mode = (appearance_mode != "light")
+	if mark_chosen:
+		has_chosen_appearance = true
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
+	cfg.set_value("display", "appearance_mode", appearance_mode)
 	cfg.set_value("display", "dark_mode", dark_mode)
+	cfg.set_value("display", "has_chosen_appearance", has_chosen_appearance)
 	cfg.save(SETTINGS_PATH)
 	RenderingServer.set_default_clear_color(get_color("bg_deep"))
 	theme_changed.emit(get_active_theme_id())
+
+
+func get_appearance_label() -> String:
+	match appearance_mode:
+		"dark": return localize("KARANLIK")
+		"midnight": return "MIDNIGHT AMOLED"
+		_: return localize("AYDINLIK")
+
+
+func toggle_dark_mode() -> bool:
+	var order: Array[String] = ["light", "dark", "midnight"]
+	var idx: int = order.find(appearance_mode)
+	set_appearance_mode(order[(idx + 1) % order.size()], true)
 	return dark_mode
 
 
@@ -875,17 +929,24 @@ func _resolve_color(v: Variant, fallback: Color) -> Color:
 	return fallback
 
 
+func _free_theme_id_for_mode() -> String:
+	match appearance_mode:
+		"dark": return "pastel_dark"
+		"midnight": return "pastel_midnight"
+		_: return "pastel_light"
+
+
 func get_active_theme_id() -> String:
 	var tid: String = GameState.active_theme
 	if FREE_THEME_IDS.has(tid) or not THEMES.has(tid):
-		return "pastel_dark" if dark_mode else "pastel_light"
+		return _free_theme_id_for_mode()
 	return tid
 
 
 func get_theme_data(theme_id: String = "") -> Dictionary:
 	var use_id: String = theme_id if theme_id != "" else get_active_theme_id()
-	if use_id in ["pastel_light", "pastel_dark"]:
-		use_id = "pastel_dark" if dark_mode else "pastel_light"
+	if use_id in ["pastel_light", "pastel_dark", "pastel_midnight"]:
+		use_id = _free_theme_id_for_mode()
 	if THEMES.has(use_id):
 		return THEMES[use_id]
 	return THEMES["pastel_light"]

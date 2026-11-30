@@ -8,7 +8,7 @@ signal board_resolved(summary: Dictionary)
 signal booster_executed(booster_id: String, summary: Dictionary)
 signal combo_changed(combo_streak: int, remaining_grace: int, max_grace: int)
 
-const COMBO_GRACE_MAX: int = 4
+const COMBO_GRACE_MAX: int = 6
 const COLOR_GOLD_HIGHLIGHT := Color("#F59E0B")
 const COLOR_GOLD_GLOW := Color("#FDE68A")
 const COLOR_PARCHMENT := Color("#F3EFE6")
@@ -77,11 +77,11 @@ func _process(delta: float) -> void:
 			var cell: Dictionary = row_arr[c]
 			var anim_t: float = float(cell.get("pop_t", 1.0))
 			if anim_t < 1.0:
-				cell["pop_t"] = minf(1.0, anim_t + delta / 0.12)
+				cell["pop_t"] = minf(1.0, anim_t + delta / 0.05)
 				needs_redraw = true
 			var flash_t: float = float(cell.get("flash_t", 0.0))
 			if flash_t > 0.0:
-				cell["flash_t"] = maxf(0.0, flash_t - delta * 3.2)
+				cell["flash_t"] = maxf(0.0, flash_t - delta * 7.5)
 				needs_redraw = true
 			if bool(cell.get("occupied", false)):
 				var obs: int = int(cell.get("obstacle", 0))
@@ -641,9 +641,9 @@ func update_hover_preview(piece_data: Dictionary, global_visual_center: Vector2)
 	var best_anchor := base_anchor
 	var valid: bool = false
 	var best_score: float = 999.0
-	var max_snap: float = 0.95 if tutorial_cells.is_empty() else 1.6
+	var max_snap: float = 1.15 if tutorial_cells.is_empty() else 1.8
 
-	# Akıllı Mıknatıs Hizalama (öğreticide 1.6, oyunda 0.95 hücre yarıçapı + satır temizleyen yuvaya öncelik)
+	# Hiper-Mıknatıs Hizalama (1.15 hücre yarıçapı + en çok satır patlatan yuvaya güçlü öncelik)
 	for dy in [-1, 0, 1]:
 		for dx in [-1, 0, 1]:
 			var cand := Vector2i(base_anchor.x + dx, base_anchor.y + dy)
@@ -654,7 +654,7 @@ func update_hover_preview(piece_data: Dictionary, global_visual_center: Vector2)
 				continue
 			var sim_c: Dictionary = _simulate_completed_lines(piece_data, cand)
 			var clr_cnt: int = (sim_c["rows"] as Array).size() + (sim_c["cols"] as Array).size()
-			var score: float = dist - float(clr_cnt) * 0.28
+			var score: float = dist - float(clr_cnt) * 0.45
 			if score < best_score:
 				best_score = score
 				best_anchor = cand
@@ -856,8 +856,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 			if not bool(cell["occupied"]):
 				continue
 			var obs: int = int(cell["obstacle"])
-			var dist: float = Vector2(float(coord.x) - wave_origin.x, float(coord.y) - wave_origin.y).length()
-			var wave_delay: float = dist * 0.015
+			var wave_delay: float = 0.0
 
 			if obs == LevelGenerator.ObstacleType.NONE:
 				var burst_col: Color = COLOR_GOLD_GLOW if bool(cell.get("special_rune", false)) else PieceLibrary.get_palette(str(cell["palette_id"]))["highlight"]
@@ -1023,32 +1022,55 @@ func _combo_multiplier_for_lines(lines_count: int) -> float:
 	return 5.0
 
 
-## Tahtada şu an hemen 2+ satır veya 1 satır temizleyebilen parçaları tarar (Kombo Mimarı).
+## Tahtada şu an tüm tahtayı sıfırlayan (all_clear), 3+ satır (mega), 2 satır (multi) veya 1 satır (single) patlatan parçaları tarar.
 func get_combo_finisher_shapes(shape_pool: Array[Dictionary]) -> Dictionary:
+	var all_clear: Array[Dictionary] = []
+	var mega: Array[Dictionary] = []
 	var multi: Array[Dictionary] = []
 	var single: Array[Dictionary] = []
+	var cur_occ: int = get_occupied_count()
 	for sh in shape_pool:
 		var best_clr: int = 0
+		var wipes_board: bool = false
 		var w: int = int(sh["width"])
 		var h: int = int(sh["height"])
+		var piece_cells: int = (sh["cells"] as Array).size()
 		for r in range(rows - h + 1):
 			for c in range(cols - w + 1):
 				var anchor := Vector2i(c, r)
 				if not can_place_piece(sh, anchor):
 					continue
 				var sim: Dictionary = _simulate_completed_lines(sh, anchor)
-				var cnt: int = (sim["rows"] as Array).size() + (sim["cols"] as Array).size()
+				var s_rows: Array = sim["rows"]
+				var s_cols: Array = sim["cols"]
+				var cnt: int = s_rows.size() + s_cols.size()
+				if cnt > 0:
+					# Bu hamle tahtadaki TÜM blokları sıfırlıyor mu?
+					var cleared_set: Dictionary = {}
+					for rr in s_rows:
+						for cc in range(cols):
+							cleared_set[Vector2i(cc, int(rr))] = true
+					for cc in s_cols:
+						for rr in range(rows):
+							cleared_set[Vector2i(int(cc), rr)] = true
+					if cleared_set.size() >= cur_occ + piece_cells:
+						wipes_board = true
 				if cnt > best_clr:
 					best_clr = cnt
-				if best_clr >= 2:
+				if wipes_board and best_clr >= 3:
 					break
-			if best_clr >= 2:
+			if wipes_board and best_clr >= 3:
 				break
-		if best_clr >= 2:
+		if wipes_board:
+			all_clear.append(sh)
+		if best_clr >= 3:
+			mega.append(sh)
+			multi.append(sh)
+		elif best_clr == 2:
 			multi.append(sh)
 		elif best_clr == 1:
 			single.append(sh)
-	return {"multi": multi, "single": single}
+	return {"all_clear": all_clear, "mega": mega, "multi": multi, "single": single}
 
 
 func _spawn_dynamic_special_tile() -> void:
@@ -1467,3 +1489,174 @@ func _draw_corner_ornaments(frame_rect: Rect2) -> void:
 func _scaled_rect(rect: Rect2, scale_f: float) -> Rect2:
 	var new_sz: Vector2 = rect.size * scale_f
 	return Rect2(rect.get_center() - new_sz * 0.5, new_sz)
+
+
+# --- 8x8 BOŞLUK TAHMİN & TAMAMLAMA ALGORİTMASI (EXACT GAP-MATCHING ALGORITHM) ---
+
+var _recent_algo_ids: Array[String] = []
+
+## 8x8 ızgaradaki en dolu satır/sütunların ve kesişimlerin eksik boşluklarını matematiksel
+## olarak analiz eder; bu boşluklara birebir oturan 3 FARKLI bloğu tahmin edip üretir.
+func generate_gap_clearing_tray(shape_pool: Array[Dictionary], rng: RandomNumberGenerator) -> Array[Dictionary]:
+	if shape_pool.is_empty():
+		return []
+
+	var v_act: Array = []
+	var v_occ: Array = []
+	for r in range(rows):
+		var a_row: Array[bool] = []
+		var o_row: Array[bool] = []
+		for c in range(cols):
+			a_row.append(bool(cells[r][c]["active"]))
+			o_row.append(bool(cells[r][c]["occupied"]))
+		v_act.append(a_row)
+		v_occ.append(o_row)
+
+	var chosen: Array[Dictionary] = []
+	var used_in_tray: Dictionary = {}
+
+	for _step in range(3):
+		# 1) 8x8 Isı Haritası: Her boş hücrenin tamamlamaya yakın satır/sütun ağırlığını hesapla
+		var row_empty: Array[int] = []
+		var col_empty: Array[int] = []
+		row_empty.resize(rows)
+		col_empty.resize(cols)
+		for r in range(rows):
+			var emp: int = 0
+			for c in range(cols):
+				if v_act[r][c] and not v_occ[r][c]:
+					emp += 1
+			row_empty[r] = emp
+		for c in range(cols):
+			var emp: int = 0
+			for r in range(rows):
+				if v_act[r][c] and not v_occ[r][c]:
+					emp += 1
+			col_empty[c] = emp
+
+		# Her boş hücre için matematiksel "tamamlama basıncı" (az boşluğu kalan satır/sütun = yüksek basınç)
+		var cell_pressure: Array = []
+		for r in range(rows):
+			var p_row: Array[float] = []
+			for c in range(cols):
+				if not v_act[r][c] or v_occ[r][c]:
+					p_row.append(0.0)
+				else:
+					var rp: float = 0.0 if row_empty[r] <= 0 else (12.0 / float(row_empty[r]))
+					var cp: float = 0.0 if col_empty[c] <= 0 else (12.0 / float(col_empty[c]))
+					# Kesişim noktaları (hem satır hem sütun 1-3 hücre eksik) ekstra yüksek ağırlık alır
+					p_row.append(rp + cp + (rp * cp * 0.35))
+			cell_pressure.append(p_row)
+
+		# 2) Havuzdaki tüm şekilleri bu 8x8 boşluk haritasıyla birebir eşleştir
+		var matches: Array[Dictionary] = []
+		for sh in shape_pool:
+			var sid: String = str(sh.get("id", ""))
+			if used_in_tray.has(sid):
+				continue
+
+			var w: int = int(sh["width"])
+			var h: int = int(sh["height"])
+			var sh_cells: Array = sh["cells"]
+			var best_anchor := Vector2i(-1, -1)
+			var best_clr: int = 0
+			var best_fit_val: float = -1e9
+
+			for r in range(rows - h + 1):
+				for c in range(cols - w + 1):
+					var fits: bool = true
+					var pressure_sum: float = 0.0
+					var placed_r: Dictionary = {}
+					var placed_c: Dictionary = {}
+					for off in sh_cells:
+						var vp: Vector2i = off
+						var rr: int = r + vp.y
+						var cc: int = c + vp.x
+						if not v_act[rr][cc] or v_occ[rr][cc]:
+							fits = false
+							break
+						pressure_sum += float(cell_pressure[rr][cc])
+						placed_r[rr] = int(placed_r.get(rr, 0)) + 1
+						placed_c[cc] = int(placed_c.get(cc, 0)) + 1
+					if not fits:
+						continue
+
+					# Tam olarak kaç satır + sütun kapatıyor?
+					var clr_cnt: int = 0
+					for rr_k in placed_r.keys():
+						var rr: int = int(rr_k)
+						if row_empty[rr] > 0 and int(placed_r[rr_k]) == row_empty[rr]:
+							clr_cnt += 1
+					for cc_k in placed_c.keys():
+						var cc: int = int(cc_k)
+						if col_empty[cc] > 0 and int(placed_c[cc_k]) == col_empty[cc]:
+							clr_cnt += 1
+
+					# Kesin boşluk doldurma değeri: tam patlatma + boşluk basıncı + çeşitlilik
+					var val: float = float(clr_cnt * clr_cnt) * 500.0 + pressure_sum * 14.0
+					if val > best_fit_val:
+						best_fit_val = val
+						best_clr = clr_cnt
+						best_anchor = Vector2i(c, r)
+
+			if best_anchor.x >= 0:
+				var recency_pen: float = -220.0 if _recent_algo_ids.has(sid) else 80.0
+				matches.append({
+					"shape": sh,
+					"anchor": best_anchor,
+					"clr": best_clr,
+					"val": best_fit_val + recency_pen + rng.randf_range(0.0, 60.0)
+				})
+
+		if matches.is_empty():
+			break
+
+		matches.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return float(a["val"]) > float(b["val"])
+		)
+
+		# 2+ satır patlatan kesin eşleşme varsa direkt al; yoksa en iyi 4 farklı boşluk adayından seç
+		var top_n: int = 1 if int(matches[0]["clr"]) >= 2 else mini(4, matches.size())
+		var pick: Dictionary = matches[rng.randi_range(0, top_n - 1)]
+		var best_shape: Dictionary = pick["shape"]
+		var best_anchor: Vector2i = pick["anchor"]
+
+		chosen.append(best_shape)
+		var picked_id: String = str(best_shape.get("id", ""))
+		used_in_tray[picked_id] = true
+		_recent_algo_ids.append(picked_id)
+		while _recent_algo_ids.size() > 8:
+			_recent_algo_ids.pop_front()
+
+		# 3) Hamleyi sanal 8x8 matrise işle ve kapanan satır/sütunları temizle
+		for off in best_shape["cells"]:
+			var vp: Vector2i = off
+			v_occ[best_anchor.y + vp.y][best_anchor.x + vp.x] = true
+
+		for r in range(rows):
+			var full: bool = true
+			var any_a: bool = false
+			for c in range(cols):
+				if v_act[r][c]:
+					any_a = true
+					if not v_occ[r][c]:
+						full = false
+						break
+			if any_a and full:
+				for c in range(cols):
+					v_occ[r][c] = false
+
+		for c in range(cols):
+			var full: bool = true
+			var any_a: bool = false
+			for r in range(rows):
+				if v_act[r][c]:
+					any_a = true
+					if not v_occ[r][c]:
+						full = false
+						break
+			if any_a and full:
+				for r in range(rows):
+					v_occ[r][c] = false
+
+	return chosen
