@@ -215,7 +215,15 @@ func _row_decor(st: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = st * 92821 + 17
 	var c: Vector2 = _node_center(st)
-	var kinds: Array = ["tree", "tree", "bush", "bush", "rock", "flowers", "flowers", "column", "tree", "bush"]
+	# Her bölgenin kendi süsleri: çayır, çöl, karlı, sonbahar, mistik
+	var biome_kinds: Array = [
+		["tree", "tree", "bush", "bush", "rock", "flowers", "flowers", "column", "tree", "bush"],
+		["cactus", "cactus", "rock", "rock", "column", "column", "cactus", "rock", "bush", "column"],
+		["pine", "pine", "pine", "rock", "rock", "pine", "bush", "column", "pine", "rock"],
+		["autumn", "autumn", "mushroom", "mushroom", "rock", "autumn", "bush", "column", "autumn", "flowers"],
+		["crystal", "crystal", "arch", "column", "crystal", "rock", "bush", "crystal", "column", "flowers"]
+	]
+	var kinds: Array = biome_kinds[_biome_idx(st)]
 	var out: Array = []
 	for k in range(6):
 		var x: float = rng.randf_range(28.0, w - 28.0)
@@ -223,6 +231,8 @@ func _row_decor(st: int) -> Array:
 		var kind: String = kinds[rng.randi_range(0, kinds.size() - 1)]
 		if st % 7 == 3 and k == 0:
 			kind = "arch"
+		if st % 9 == 5 and k == 1 and _biome_idx(st) != 1:
+			kind = "pond"
 		# Ağaçlar yukarı doğru uzar: hem tabanı hem tepesi yoldan ve düğmelerden uzak olmalı
 		var top_y: float = y - 60.0
 		if absf(x - _path_x(y)) < 80.0 or absf(x - _path_x(top_y)) < 80.0:
@@ -307,6 +317,12 @@ func _draw_map() -> void:
 			"flowers": ClayArt.flowers(_map, p2, int(it["seed"]))
 			"column": ClayArt.column(_map, p2, 54.0 * s, _dark)
 			"arch": ClayArt.arch(_map, p2, 64.0 * s, _dark)
+			"cactus": ClayArt.cactus(_map, p2, 54.0 * s)
+			"pine": ClayArt.pine(_map, p2, 66.0 * s, _dark)
+			"autumn": ClayArt.tree_col(_map, p2, 58.0 * s, [Color("#F2A65A"), Color("#E9805A"), Color("#F6CB47")][int(it["seed"]) % 3])
+			"mushroom": ClayArt.mushroom(_map, p2, 34.0 * s)
+			"crystal": ClayArt.crystal(_map, p2, 50.0 * s)
+			"pond": ClayArt.pond(_map, p2, 90.0 * s, _dark)
 
 	# 5) Bulutlar (aydınlık modda, ara ara)
 	if not _dark:

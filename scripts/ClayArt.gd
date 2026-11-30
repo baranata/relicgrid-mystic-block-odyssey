@@ -113,6 +113,71 @@ static func tree(canvas: CanvasItem, base: Vector2, s: float, dark: bool) -> voi
 	clay_ball(canvas, base + Vector2(0, -s * 1.0), s * 0.42, leaf)
 
 
+## Renkli yuvarlak ağaç (sonbahar vb.).
+static func tree_col(canvas: CanvasItem, base: Vector2, s: float, leaf: Color) -> void:
+	ground_shadow(canvas, base + Vector2(0, 2), s * 0.9)
+	round_rect(canvas, Rect2(base + Vector2(-s * 0.11, -s * 0.55), Vector2(s * 0.22, s * 0.56)), Color("#A8744A"), s * 0.08)
+	clay_ball(canvas, base + Vector2(-s * 0.26, -s * 0.72), s * 0.32, leaf.darkened(0.06))
+	clay_ball(canvas, base + Vector2(s * 0.27, -s * 0.74), s * 0.33, leaf.darkened(0.03))
+	clay_ball(canvas, base + Vector2(0, -s * 1.0), s * 0.42, leaf)
+
+
+static func cactus(canvas: CanvasItem, base: Vector2, s: float) -> void:
+	var g := Color("#6DBE7A")
+	ground_shadow(canvas, base + Vector2(0, 2), s * 0.7)
+	round_rect(canvas, Rect2(base + Vector2(-s * 0.14, -s), Vector2(s * 0.28, s)), g, s * 0.14)
+	round_rect(canvas, Rect2(base + Vector2(-s * 0.42, -s * 0.66), Vector2(s * 0.18, s * 0.34)), g.darkened(0.05), s * 0.09)
+	round_rect(canvas, Rect2(base + Vector2(-s * 0.42, -s * 0.4), Vector2(s * 0.34, s * 0.14)), g.darkened(0.05), s * 0.07)
+	round_rect(canvas, Rect2(base + Vector2(s * 0.24, -s * 0.8), Vector2(s * 0.18, s * 0.36)), g.darkened(0.05), s * 0.09)
+	round_rect(canvas, Rect2(base + Vector2(s * 0.08, -s * 0.52), Vector2(s * 0.34, s * 0.14)), g.darkened(0.05), s * 0.07)
+	round_rect(canvas, Rect2(base + Vector2(-s * 0.06, -s * 0.94), Vector2(s * 0.08, s * 0.8)), g.lightened(0.15), s * 0.04)
+	canvas.draw_circle(base + Vector2(0, -s * 1.02), s * 0.07, Color("#F7A8B8"))
+
+
+## Karlı çam: üç katlı üçgen, tepelerde kar.
+static func pine(canvas: CanvasItem, base: Vector2, s: float, dark: bool) -> void:
+	var g: Color = Color("#3F7A5A") if dark else Color("#5FA97A")
+	ground_shadow(canvas, base + Vector2(0, 2), s * 0.8)
+	round_rect(canvas, Rect2(base + Vector2(-s * 0.08, -s * 0.25), Vector2(s * 0.16, s * 0.26)), Color("#8A5E3E"), s * 0.05)
+	for k in range(3):
+		var yb: float = -s * (0.22 + k * 0.3)
+		var w: float = s * (0.5 - k * 0.12)
+		var tri := PackedVector2Array([base + Vector2(-w, yb), base + Vector2(w, yb), base + Vector2(0, yb - s * 0.45)])
+		canvas.draw_colored_polygon(tri, g.darkened(0.04 * k))
+		var snow := PackedVector2Array([base + Vector2(-w * 0.35, yb - s * 0.29), base + Vector2(w * 0.35, yb - s * 0.29), base + Vector2(0, yb - s * 0.45)])
+		canvas.draw_colored_polygon(snow, Color("#F4F8FB"))
+
+
+static func crystal(canvas: CanvasItem, base: Vector2, s: float) -> void:
+	var cols: Array = [Color("#B08DE6"), Color("#8FC9F0"), Color("#E9A8F0")]
+	ground_shadow(canvas, base + Vector2(0, 2), s * 0.8)
+	for k in range(3):
+		var off: float = (k - 1) * s * 0.24
+		var h: float = s * (0.9 if k == 1 else 0.6)
+		var w: float = s * 0.14
+		var c: Color = cols[k]
+		var poly := PackedVector2Array([base + Vector2(off - w, 0), base + Vector2(off - w, -h * 0.75), base + Vector2(off, -h), base + Vector2(off + w, -h * 0.75), base + Vector2(off + w, 0)])
+		canvas.draw_colored_polygon(poly, c)
+		canvas.draw_colored_polygon(PackedVector2Array([base + Vector2(off - w, -h * 0.75), base + Vector2(off, -h), base + Vector2(off, 0), base + Vector2(off - w, 0)]), c.lightened(0.2))
+
+
+static func mushroom(canvas: CanvasItem, base: Vector2, s: float) -> void:
+	ground_shadow(canvas, base + Vector2(0, 2), s * 0.7)
+	round_rect(canvas, Rect2(base + Vector2(-s * 0.12, -s * 0.42), Vector2(s * 0.24, s * 0.42)), Color("#F6EBDD"), s * 0.1)
+	ellipse(canvas, base + Vector2(0, -s * 0.44), Vector2(s * 0.42, s * 0.26), Color("#E2574C").darkened(0.12))
+	ellipse(canvas, base + Vector2(0, -s * 0.48), Vector2(s * 0.4, s * 0.24), Color("#E2574C"))
+	for d in [Vector2(-0.18, -0.55), Vector2(0.12, -0.6), Vector2(0.24, -0.47)]:
+		canvas.draw_circle(base + d * s, s * 0.06, Color("#FFF4E6"))
+
+
+static func pond(canvas: CanvasItem, c: Vector2, s: float, dark: bool) -> void:
+	var water: Color = Color("#7EC4E8") if not dark else Color("#3F6E8A")
+	ellipse(canvas, c + Vector2(0, 4), Vector2(s * 0.62, s * 0.3), Color("#D9C4A0") if not dark else Color("#4A4036"))
+	ellipse(canvas, c, Vector2(s * 0.56, s * 0.26), water)
+	ellipse(canvas, c + Vector2(-s * 0.18, -s * 0.08), Vector2(s * 0.18, s * 0.05), water.lightened(0.35))
+	ellipse(canvas, c + Vector2(s * 0.2, s * 0.06), Vector2(s * 0.1, s * 0.03), water.lightened(0.25))
+
+
 static func bush(canvas: CanvasItem, base: Vector2, s: float, dark: bool) -> void:
 	var leaf: Color = Color("#4A7F4A") if dark else Color("#7DCB6E")
 	ground_shadow(canvas, base + Vector2(0, 2), s * 1.1)

@@ -46,6 +46,7 @@ var piece_tray: PieceTray
 
 # Üst Bar ve HUD
 var _bg_rect: ColorRect
+var _score_holder: Control
 var _title_lbl: Label
 var _coin_lbl: Label
 var _sound_btn: Button
@@ -156,6 +157,8 @@ func _process(delta: float) -> void:
 		if absf(displayed_score - float(current_score)) < 1.0:
 			displayed_score = float(current_score)
 		_score_val_lbl.text = str(int(round(displayed_score)))
+		if _score_holder != null:
+			_score_holder.queue_redraw()
 	if _modal_mosaic_strip != null and is_instance_valid(_modal_mosaic_strip):
 		_modal_mosaic_strip.queue_redraw()
 
@@ -198,13 +201,27 @@ func _build_layout() -> void:
 	top_bar.add_child(_joker_toggle_btn)
 
 	# Sol üst yan: En Yüksek Skor (taç/kupa ikonu + skor)
+	var best_panel := PanelContainer.new()
+	best_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = ThemeManager.variant_bg("amber_solid", ThemeManager.get_color("card_bg"))
+	bsb.set_corner_radius_all(22)
+	bsb.border_color = bsb.bg_color.darkened(0.16)
+	bsb.border_width_bottom = 5
+	bsb.content_margin_left = 12
+	bsb.content_margin_right = 14
+	bsb.content_margin_top = 6
+	bsb.content_margin_bottom = 8
+	bsb.anti_aliasing = true
+	best_panel.add_theme_stylebox_override("panel", bsb)
 	var best_pill := HBoxContainer.new()
 	best_pill.add_theme_constant_override("separation", 6)
-	best_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	best_pill.add_child(ThemeManager.make_icon("trophy", 28, "gold_light"))
-	_best_val_lbl = ThemeManager.make_label("0", 26, "gold_light")
+	var best_txt_col: Color = ThemeManager.get_theme_data().get("variants", {}).get("amber_solid", [0, 0, ThemeManager.get_color("gold_light")])[2]
+	best_pill.add_child(ThemeManager.make_icon("trophy", 24, best_txt_col))
+	_best_val_lbl = ThemeManager.make_label("0", 22, best_txt_col)
 	best_pill.add_child(_best_val_lbl)
-	top_bar.add_child(best_pill)
+	best_panel.add_child(best_pill)
+	top_bar.add_child(best_panel)
 
 	# Orta üst: Macera/Günlük modlarda sade başlık + hedef/engel özeti (Sonsuz'da boş/temiz)
 	_goal_pill = HBoxContainer.new()
@@ -218,15 +235,31 @@ func _build_layout() -> void:
 	top_bar.add_child(_goal_pill)
 
 	# Sağ üst: Tek Ayarlar (Dişli SVG) butonu
-	var settings_btn := ThemeManager.make_button("", 24, "stone", 14, "settings")
-	settings_btn.custom_minimum_size = Vector2(56, 54)
+	var settings_btn := ThemeManager.make_button("", 24, "purple", 26, "settings")
+	settings_btn.custom_minimum_size = Vector2(58, 56)
 	settings_btn.pressed.connect(toggle_pause)
 	top_bar.add_child(settings_btn)
 	hud_zone.add_child(top_bar)
 
 	# Orta: Büyük ve net anlık skor
-	_score_val_lbl = ThemeManager.make_title("0", 64, "gold_light", true)
-	hud_zone.add_child(_score_val_lbl)
+	var score_holder := Control.new()
+	score_holder.custom_minimum_size = Vector2(0, 86)
+	_score_val_lbl = ThemeManager.make_title("0", 58, Color("#FFFFFF"), true)
+	_score_val_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_score_val_lbl.offset_bottom = -6
+	_score_val_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_score_val_lbl.add_theme_color_override("font_outline_color", Color("#B5524A"))
+	_score_val_lbl.add_theme_constant_override("outline_size", 10)
+	score_holder.draw.connect(func() -> void:
+		var f: Font = ThemeManager.font_display if ThemeManager.font_display != null else ThemeDB.fallback_font
+		var tw: float = f.get_string_size(_score_val_lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 58).x
+		var pw: float = clampf(tw + 90.0, 200.0, score_holder.size.x)
+		ClayArt.puffy(score_holder, Rect2(Vector2((score_holder.size.x - pw) * 0.5, 4), Vector2(pw, 72)), Color("#F0857A"), 36.0, 8.0)
+	)
+	_score_val_lbl.resized.connect(score_holder.queue_redraw)
+	score_holder.add_child(_score_val_lbl)
+	hud_zone.add_child(score_holder)
+	_score_holder = score_holder
 
 	# İnce 6px hedef ilerleme çubuğu (sadece Macera/Günlük modlarda görünür)
 	_progress_bar_canvas = Control.new()
@@ -251,7 +284,7 @@ func _build_layout() -> void:
 	_combo_grace_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_combo_grace_bar.custom_minimum_size = Vector2(0, 8)
 	var bg_sb := StyleBoxFlat.new()
-	bg_sb.bg_color = Color("#08130F")
+	bg_sb.bg_color = ThemeManager.get_color("card_dark")
 	bg_sb.set_corner_radius_all(4)
 	var fill_sb := StyleBoxFlat.new()
 	fill_sb.bg_color = Color("#F59E0B")
@@ -513,6 +546,8 @@ func _start_configured_level(clear_save: bool = true) -> void:
 
 	_title_lbl.text = str(level_config.get("title", "RELICGRID"))
 	_score_val_lbl.text = "0"
+	if _score_holder != null:
+		_score_holder.queue_redraw()
 
 	if _tutorial_banner != null:
 		var tut_tip: String = str(level_config.get("tutorial_tip", ""))
@@ -586,6 +621,8 @@ func _try_resume_saved_run() -> bool:
 	current_score = maxi(0, int(data.get("score", 0)))
 	displayed_score = float(current_score)
 	_score_val_lbl.text = str(current_score)
+	if _score_holder != null:
+		_score_holder.queue_redraw()
 	broken_obstacles = maxi(0, int(data.get("broken_obstacles", 0)))
 	_next_booster_score = maxi(1500, int(data.get("next_booster_score", 1500)))
 	_revive_used = bool(data.get("revive_used", false))
@@ -1645,6 +1682,8 @@ func _advance_tutorial(lines: int) -> void:
 	displayed_score = 0.0
 	grid_board.restore_combo_state(0, 0)
 	_score_val_lbl.text = "0"
+	if _score_holder != null:
+		_score_holder.queue_redraw()
 	_next_booster_score = 1500
 	_refresh_hud()
 	_tutorial_title_lbl.text = ThemeManager.localize("ŞİMDİ SEN OYNA")

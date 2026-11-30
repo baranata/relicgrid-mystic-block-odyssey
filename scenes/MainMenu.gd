@@ -147,33 +147,40 @@ func _rebuild_menu() -> void:
 	orb_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	_endless_orb = Control.new()
-	_endless_orb.custom_minimum_size = Vector2(180, 180)
+	_endless_orb.custom_minimum_size = Vector2(190, 170)
 	_endless_orb.draw.connect(func() -> void:
-		var c: Vector2 = _endless_orb.size * 0.5
-		var pulse: float = 0.5 + 0.5 * sin(_time_acc * 2.2)
-		var r_outer: float = 78.0 + pulse * 2.5
-		var r_inner: float = r_outer * 0.618034 # Tam Altın Oran (1/φ)
-		# Yumuşak dış hale
-		_endless_orb.draw_circle(c, r_outer + 5.0, Color(0.96, 0.68, 0.12, 0.08 + pulse * 0.04))
-		# 1. Dış hareketli halka (saat yönünde dönen altın yaylar + ışık noktaları)
-		_endless_orb.draw_arc(c, r_outer, 0.0, TAU, 64, Color(0.96, 0.62, 0.04, 0.30), 2.2, true)
-		var rot1: float = _time_acc * 0.75
-		_endless_orb.draw_arc(c, r_outer, rot1, rot1 + PI * 0.618, 36, Color("#FDE047"), 3.4, true)
-		_endless_orb.draw_arc(c, r_outer, rot1 + PI, rot1 + PI + PI * 0.618, 36, Color("#F59E0B"), 3.0, true)
-		_endless_orb.draw_circle(c + Vector2(cos(rot1), sin(rot1)) * r_outer, 4.0, Color("#FEF9C3"))
-		_endless_orb.draw_circle(c + Vector2(cos(rot1 + PI), sin(rot1 + PI)) * r_outer, 3.6, Color("#FDE047"))
-		# 2. İç hareketli halka (ters yönde dönen 1/φ halka)
-		_endless_orb.draw_arc(c, r_inner, 0.0, TAU, 56, Color(0.29, 0.89, 0.65, 0.28), 2.0, true)
-		var rot2: float = -_time_acc * 1.05
-		_endless_orb.draw_arc(c, r_inner, rot2, rot2 + PI * 0.618, 32, Color("#6EE7B7"), 2.8, true)
-		_endless_orb.draw_arc(c, r_inner, rot2 + PI, rot2 + PI + PI * 0.618, 32, Color("#34D399"), 2.6, true)
-		# İki halkanın tam merkezinde orijinal RelicGrid zümrüt kristal logosu
-		var tile_sz: float = r_inner * 1.236 # ~60px (iç halka çapıyla tam altın oranlı)
-		PieceLibrary.draw_relic_tile(_endless_orb, Rect2(c - Vector2(tile_sz * 0.5, tile_sz * 0.5), Vector2(tile_sz, tile_sz)), "jade", 0, 1.0, 0.65, true)
+		var c: Vector2 = _endless_orb.size * 0.5 + Vector2(0, sin(_time_acc * 1.6) * 4.0)
+		var tdl: Dictionary = ThemeManager.get_theme_data()
+		var tray := Rect2(c - Vector2(78, 72), Vector2(156, 150))
+		ClayArt.puffy(_endless_orb, tray, tdl["card_dark"], 30.0, 9.0)
+		var pals: Array = ["ruby", "", "amber", "jade", "sapphire", "", "amethyst", "jade", "amber"]
+		var cell: float = 42.0
+		var gap: float = 6.0
+		var start: Vector2 = c - Vector2(cell * 1.5 + gap, cell * 1.5 + gap) - Vector2(0, 4)
+		for k in range(9):
+			var r := Rect2(start + Vector2(float(k % 3) * (cell + gap), float(k / 3) * (cell + gap)), Vector2(cell, cell))
+			if str(pals[k]) == "":
+				ClayArt.round_rect(_endless_orb, r.grow(-2.0), tdl["cell_stroke"], 11.0)
+			else:
+				PieceLibrary.draw_relic_tile(_endless_orb, r, str(pals[k]), k, 1.0, 0.0)
 	)
 	orb_center.add_child(_endless_orb)
 	hero_vb.add_child(orb_center)
-	hero_vb.add_child(ThemeManager.make_title("RELICGRID", 66, "gold_light"))
+	var ribbon := Control.new()
+	ribbon.custom_minimum_size = Vector2(0, 96)
+	ribbon.draw.connect(func() -> void:
+		var rw: float = minf(ribbon.size.x, 520.0)
+		var rr := Rect2(Vector2((ribbon.size.x - rw) * 0.5, 8), Vector2(rw, 76))
+		ClayArt.puffy(ribbon, rr, Color("#F0857A"), 38.0, 9.0)
+	)
+	var title_lbl := ThemeManager.make_title("RelicGrid", 60, Color("#FFFFFF"))
+	title_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title_lbl.offset_bottom = -6
+	title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_color_override("font_outline_color", Color("#B5524A"))
+	title_lbl.add_theme_constant_override("outline_size", 10)
+	ribbon.add_child(title_lbl)
+	hero_vb.add_child(ribbon)
 
 	# Rekor rozeti
 	var best_val: int = maxi(GameState.best_normal_endless, GameState.best_special_endless)
@@ -205,8 +212,8 @@ func _rebuild_menu() -> void:
 	if saved_endless_mode != -1 and saved_endless_score > 0:
 		endless_btn_txt = "%s  ·  %d" % [ThemeManager.t("endless"), saved_endless_score]
 
-	var btn_endless := ThemeManager.make_button(endless_btn_txt, 32, "emerald", 22, "infinity")
-	btn_endless.custom_minimum_size = Vector2(0, 106)
+	var btn_endless := ThemeManager.make_button(endless_btn_txt, 36, "danger", 30, "play")
+	btn_endless.custom_minimum_size = Vector2(0, 112)
 	btn_endless.pressed.connect(func() -> void:
 		AudioManager.play_pickup()
 		if saved_endless_mode != -1:
@@ -223,7 +230,7 @@ func _rebuild_menu() -> void:
 	sub_grid.columns = 2
 	sub_grid.add_theme_constant_override("h_separation", 14)
 
-	var btn_camp := _make_mode_button("%s%d/100" % [ThemeManager.t("adventure_prefix"), GameState.unlocked_stage], "sword", "gold", func() -> void:
+	var btn_camp := _make_mode_button("%s%d/100" % [ThemeManager.t("adventure_prefix"), GameState.unlocked_stage], "sword", "emerald", func() -> void:
 		GameState.campaign_page = int((GameState.unlocked_stage - 1) / 20)
 		get_tree().change_scene_to_file("res://scenes/CampaignMap.tscn")
 	)
@@ -271,7 +278,7 @@ func _rebuild_menu() -> void:
 	)
 	nav_bar.add_child(nav_league)
 
-	var nav_clan := _make_nav_tab("star", "stone", 0, func() -> void:
+	var nav_clan := _make_nav_tab("star", "emerald", 0, func() -> void:
 		get_tree().change_scene_to_file("res://scenes/ClanScene.tscn")
 	)
 	nav_bar.add_child(nav_clan)
@@ -302,17 +309,23 @@ func _rebuild_menu() -> void:
 	_build_exit_confirm_modal()
 
 
-func _make_nav_tab(icon_name: String, variant: String, badge_count: int, on_press: Callable) -> Button:
-	var b := ThemeManager.make_button("", 26, variant, 18, icon_name)
+func _make_nav_tab(icon_name: String, variant: String, badge_count: int, on_press: Callable) -> Control:
+	var names: Dictionary = {"quest": "GÖREV", "medal": "SEZON", "trophy": "LİG", "star": "KLAN", "flame": "BAŞARIM"}
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 4)
+	var b := ThemeManager.make_button("", 28, variant, 26, icon_name)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 76)
+	b.custom_minimum_size = Vector2(0, 74)
+	col.add_child(b)
+	col.add_child(ThemeManager.make_label(str(names.get(icon_name, "")), 14, "text_dim", true))
 	b.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		on_press.call()
 	)
 	if badge_count > 0:
 		b.add_child(_make_badge(badge_count))
-	return b
+	return col
 
 
 func _make_mode_button(txt: String, icon_name: String, variant: String, on_press: Callable) -> Button:
@@ -545,6 +558,16 @@ func _draw_mystic_backdrop() -> void:
 	var sz: Vector2 = _backdrop_canvas.size
 	_backdrop_canvas.draw_rect(Rect2(Vector2.ZERO, sz), td["bg_deep"], true)
 
+	if bool(td.get("clay", false)):
+		var dark: bool = not bool(td.get("is_light", true))
+		var g: Color = Color("#BFE3A0") if not dark else Color("#36503F")
+		ClayArt.hill(_backdrop_canvas, Vector2(sz.x * 0.15, sz.y + 40), sz.x * 0.9, 190.0, g.darkened(0.05))
+		ClayArt.hill(_backdrop_canvas, Vector2(sz.x * 0.85, sz.y + 60), sz.x * 0.9, 210.0, g)
+		if not dark:
+			var drift: float = fmod(_time_acc * 8.0, sz.x + 200.0)
+			ClayArt.cloud(_backdrop_canvas, Vector2(fmod(120.0 + drift, sz.x + 200.0) - 100.0, sz.y * 0.08), 70.0)
+			ClayArt.cloud(_backdrop_canvas, Vector2(fmod(sz.x * 0.7 + drift * 0.6, sz.x + 200.0) - 100.0, sz.y * 0.3), 56.0)
+		return
 	var center := Vector2(sz.x * 0.5, sz.y * 0.21)
 	var wave: float = sin(_time_acc * 1.2) * 6.0
 	_backdrop_canvas.draw_arc(center, 175.0 + wave, 0.0, TAU, 48, Color(0.96, 0.62, 0.04, 0.06), 2.0, true)
@@ -570,9 +593,13 @@ func _draw_weekly_mosaic_strip() -> void:
 			var pals: Array = ["jade", "amber", "amethyst", "ruby", "sapphire", "jade", "amber"]
 			PieceLibrary.draw_relic_tile(_mosaic_strip, r, str(pals[i]), i, 1.0, 0.45 + 0.45 * pulse)
 		else:
-			_mosaic_strip.draw_rect(r, td["card_dark"], true)
 			var rim: Color = td["border_gold"] if i == today_idx else td["border_stone"]
-			_mosaic_strip.draw_rect(r, rim, false, 2.0 if i == today_idx else 1.2)
+			if bool(td.get("clay", false)):
+				ClayArt.round_rect(_mosaic_strip, r, rim, 14.0)
+				ClayArt.round_rect(_mosaic_strip, r.grow(-3.0 if i == today_idx else -1.5), td["card_dark"], 12.0)
+			else:
+				_mosaic_strip.draw_rect(r, td["card_dark"], true)
+				_mosaic_strip.draw_rect(r, rim, false, 2.0 if i == today_idx else 1.2)
 			PieceLibrary.draw_rune_glyph(_mosaic_strip, r.get_center(), 9.0, i, Color(0.95, 0.93, 0.88, 0.20))
 
 		if font != null:

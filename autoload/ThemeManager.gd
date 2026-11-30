@@ -765,9 +765,23 @@ func toggle_colorblind_mode() -> bool:
 	return colorblind_mode
 
 
+const FONT_ROUND_PATH: String = "res://assets/fonts/Fredoka-Variable.ttf"
+
+
 func _setup_fonts() -> void:
 	font_body = _load_font(FONT_BODY_PATH, 500)
 	font_display = _load_font(FONT_DISPLAY_PATH, 900)
+	# Hamur temasında yuvarlak, tombul Fredoka; Fredoka'da olmayan harfler (Kiril, Asya) Rubik'ten gelir
+	if bool(get_theme_data().get("clay", false)) and ResourceLoader.exists(FONT_ROUND_PATH):
+		var rubik: Font = font_body
+		var r_body: Font = _load_font(FONT_ROUND_PATH, 500)
+		var r_disp: Font = _load_font(FONT_ROUND_PATH, 650)
+		if r_body != null and r_disp != null:
+			if rubik != null:
+				r_body.fallbacks = [rubik]
+				r_disp.fallbacks = [rubik]
+			font_body = r_body
+			font_display = r_disp
 	if font_body != null:
 		var t := Theme.new()
 		t.default_font = font_body
@@ -913,6 +927,13 @@ func make_card_style(
 	sb.border_width_right = 2
 	sb.border_width_bottom = 6
 	sb.set_corner_radius_all(corner_radius)
+	# Hamur temasında sıradan kartlar tombul: yan çizgi yok, altta kendi renginin koyusu
+	if bool(td.get("clay", false)) and use_border == td["border_stone"]:
+		sb.border_color = use_bg.darkened(0.12)
+		sb.border_width_left = 0
+		sb.border_width_top = 0
+		sb.border_width_right = 0
+		sb.set_corner_radius_all(maxi(corner_radius, 20))
 	sb.shadow_color = Color(0, 0, 0, float(td.get("shadow_a", 0.42)))
 	sb.shadow_size = 6
 	sb.shadow_offset = Vector2(0, 4)
