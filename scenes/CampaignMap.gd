@@ -1,5 +1,5 @@
 extends Control
-## Macera haritası (hamur tasarım): 100 bölüm, aşağıdan yukarı kıvrılan bir yol üstünde
+## Macera haritası (hamur tasarım): 200 bölüm, aşağıdan yukarı kıvrılan bir yol üstünde
 ## tombul yuvarlak düğmeler. Tepeler, ağaçlar ve antik sütunlar kodla çizilir;
 ## her 20 bölümde bir bölge (biyom) değişir. Sadece ekranda görünen kısım çizilir.
 
@@ -27,6 +27,29 @@ var _arrow_base: Vector2 = Vector2.ZERO
 var _time: float = 0.0
 var _dark: bool = false
 var _nodes: Dictionary = {}
+var _drag_press_pos: Vector2 = Vector2.ZERO
+var _scroll_drag_moved: bool = false
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var st: InputEventScreenTouch = event
+		if st.pressed:
+			_drag_press_pos = st.position
+			_scroll_drag_moved = false
+	elif event is InputEventScreenDrag:
+		var sd: InputEventScreenDrag = event
+		if sd.position.distance_to(_drag_press_pos) > 14.0:
+			_scroll_drag_moved = true
+	elif event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			_drag_press_pos = mb.position
+			_scroll_drag_moved = false
+	elif event is InputEventMouseMotion:
+		var mm: InputEventMouseMotion = event
+		if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 and mm.position.distance_to(_drag_press_pos) > 14.0:
+			_scroll_drag_moved = true
 
 
 func _ready() -> void:
@@ -68,11 +91,18 @@ func _build_ui() -> void:
 		get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 	)
 	top_bar.add_child(back_btn)
-	var title_lbl := ThemeManager.make_title("MACERA", 34, "gold_light", true)
+	var title_lbl := ThemeManager.make_title("MACERA", 30, "gold_light", true)
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.add_child(title_lbl)
-	var star_pill := ThemeManager.make_button("%d / 300" % GameState.get_total_stars(), 18, "amber_solid", 18, "star")
-	star_pill.custom_minimum_size = Vector2(150, 56)
+	var focus_btn := ThemeManager.make_button("BÖLÜMÜM", 15, "emerald", 16)
+	focus_btn.custom_minimum_size = Vector2(114, 52)
+	focus_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		_scroll_to_stage(GameState.unlocked_stage)
+	)
+	top_bar.add_child(focus_btn)
+	var star_pill := ThemeManager.make_button("%d / %d" % [GameState.get_total_stars(), GameState.MAX_CAMPAIGN_STAGE * 3], 17, "amber_solid", 18, "star")
+	star_pill.custom_minimum_size = Vector2(142, 52)
 	star_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(star_pill)
 	main_vbox.add_child(top_bar)
@@ -80,9 +110,12 @@ func _build_ui() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	_scroll.follow_focus = false
+	_scroll.scroll_deadzone = 8
 	_map = Control.new()
 	_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map.mouse_filter = Control.MOUSE_FILTER_PASS
 	_map.custom_minimum_size = Vector2(0, TOP_PAD + float(GameState.MAX_CAMPAIGN_STAGE) * ROW_H + BOTTOM_PAD)
 	_map.draw.connect(_draw_map)
 	_map.resized.connect(_layout_nodes)
@@ -144,6 +177,7 @@ func _create_stage_node(st: int) -> Control:
 	var btn := Button.new()
 	btn.size = Vector2(d, d)
 	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_filter = Control.MOUSE_FILTER_PASS if unlocked else Control.MOUSE_FILTER_IGNORE
 	var sb := ClayArt.circle_style(col, d)
 	btn.add_theme_stylebox_override("normal", sb)
 	var hov: StyleBoxFlat = sb.duplicate()
@@ -169,10 +203,19 @@ func _create_stage_node(st: int) -> Control:
 		btn.expand_icon = false
 		btn.add_theme_color_override("icon_disabled_color", td["text_dim"])
 	btn.pressed.connect(func() -> void:
+		if _scroll_drag_moved:
+			return
 		AudioManager.play_sfx("ui_click")
 		_launch_stage(st)
 	)
 	holder.add_child(btn)
+
+	if not unlocked:
+		var num_lbl := ThemeManager.make_label(str(st), 15, td["text_dim"], true)
+		num_lbl.position = Vector2(0, d - 2)
+		num_lbl.size = Vector2(d, 20)
+		num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(num_lbl)
 
 	if unlocked and not current:
 		var star_row := Control.new()
@@ -194,7 +237,7 @@ func _create_stage_node(st: int) -> Control:
 
 
 func _biome_idx(st: int) -> int:
-	return clampi((st - 1) / STAGES_PER_BIOME, 0, BIOME_GROUND.size() - 1)
+	return int((st - 1) / STAGES_PER_BIOME) % BIOME_GROUND.size()
 
 
 func _path_x(y: float) -> float:

@@ -177,6 +177,9 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 				current_bombs += 1
 			elif roll_spec < bomb_chance + ice_chance:
 				specs = {"type": "ice", "value": 2}
+		# Sürpriz YILDIRIM Süper Bloğu: Her ~3 tepside bir 1 parçaya düşer (+ çapraz patlatma!)
+		if specs.is_empty() and i == 1 and _rng.randf() < 0.35:
+			specs = {"type": "lightning"}
 
 		var make_special: bool = special_mode and specs.is_empty() and (_rng.randf() < 0.28)
 		slots[i] = PieceLibrary.create_piece_instance(chosen_shape, _rng, make_special, specs)

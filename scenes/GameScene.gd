@@ -60,6 +60,9 @@ var _progress_bar_canvas: Control
 var _combo_grace_row: HBoxContainer
 var _combo_hud_label: Label
 var _combo_grace_bar: ProgressBar
+var _fever_row: HBoxContainer
+var _fever_lbl: Label
+var _fever_bar: ProgressBar
 var _combo_label: Label
 var _status_label: Label
 var _combo_tween: Tween = null
@@ -294,6 +297,31 @@ func _build_layout() -> void:
 	_combo_grace_row.add_child(_combo_grace_bar)
 	hud_zone.add_child(_combo_grace_row)
 
+	# FEVER / ATEŞ MODU Enerji Çubuğu (dolunca 5 hamle 2x puan + zincirleme blok patlatma!)
+	_fever_row = HBoxContainer.new()
+	_fever_row.add_theme_constant_override("separation", 8)
+	_fever_row.visible = false
+	_fever_lbl = ThemeManager.make_label("FEVER", 14, Color("#F59E0B"))
+	_fever_row.add_child(_fever_lbl)
+	_fever_bar = ProgressBar.new()
+	_fever_bar.min_value = 0.0
+	_fever_bar.max_value = 1.0
+	_fever_bar.value = 0.0
+	_fever_bar.show_percentage = false
+	_fever_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fever_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_fever_bar.custom_minimum_size = Vector2(0, 9)
+	var f_bg := StyleBoxFlat.new()
+	f_bg.bg_color = ThemeManager.get_color("card_dark")
+	f_bg.set_corner_radius_all(5)
+	var f_fill := StyleBoxFlat.new()
+	f_fill.bg_color = Color("#F97316")
+	f_fill.set_corner_radius_all(5)
+	_fever_bar.add_theme_stylebox_override("background", f_bg)
+	_fever_bar.add_theme_stylebox_override("fill", f_fill)
+	_fever_row.add_child(_fever_bar)
+	hud_zone.add_child(_fever_row)
+
 	root_vbox.add_child(hud_zone)
 
 	# Opsiyonel şeritler (sadece gerektiğinde görünür, yer kaplamaz)
@@ -365,6 +393,7 @@ func _build_layout() -> void:
 	grid_board.custom_minimum_size = Vector2(0, 360)
 	grid_board.booster_executed.connect(_on_board_booster_executed)
 	grid_board.combo_changed.connect(_on_combo_changed)
+	grid_board.fever_changed.connect(_on_fever_changed)
 	root_vbox.add_child(grid_board)
 
 	# =========================================================================
@@ -896,10 +925,12 @@ func _add_score(delta_pts: int) -> void:
 		show_status("Parçalar zorlaştı!", Color("#FDE68A"))
 	_update_record_banner()
 
-	# İlk kez Best Score geçildiğinde oyun başına 1 kez bildirim + ses
+	# İlk kez Best Score geçildiğinde oyun başına 1 kez konfeti + bildirim + ses
 	if not _new_best_announced and _run_initial_best > 0 and current_score > _run_initial_best:
 		_new_best_announced = true
 		AudioManager.play_new_best()
+		JuicyEffectsManager.play_record_confetti()
+		show_combo_popup("★ YENİ REKOR! ★", Color("#FDE047"))
 		show_status("YENİ REKOR!", Color("#FDE68A"))
 
 	# Her 1500 puanda en az sahip olunan güçlendiriciye +1 ödül (tavan 9)
@@ -1019,18 +1050,26 @@ func _on_piece_placed(summary: Dictionary) -> void:
 	if lines_c >= 3:
 		_grant_booster_reward()
 
-	# Türkçe coşku sözleri ve yüksek dopaminli kombo bildirimi
+	# Türkçe coşku sözleri ve yüksek dopaminli kombo bildirimi + uçan skor küreleri
 	if lines_c > 0:
-		var hype_level: int = maxi(lines_c, streak_c)
-		if hype_level >= 3:
-			var hype_idx: int = clampi(hype_level - 3, 0, HYPE_WORDS.size() - 1)
-			show_combo_popup("%s x%d!" % [str(HYPE_WORDS[hype_idx]), hype_level], Color("#FDE68A"))
-		elif lines_c >= 2:
-			show_combo_popup("COMBO x%d!" % lines_c, Color("#F59E0B"))
-		elif streak_c >= 2:
-			show_combo_popup("SERİ x%d!" % streak_c, Color("#6EE7B7"))
+		if _score_holder != null:
+			var from_p: Vector2 = summary.get("anchor_global", grid_board.get_board_center_global())
+			var to_p: Vector2 = _score_holder.global_position + _score_holder.size * 0.5
+			JuicyEffectsManager.fly_orbs_to(from_p, to_p, Color("#FDE047"), mini(8, 3 + lines_c * 2), _bounce_score_pill)
+
+		if bool(summary.get("fever_activated", false)):
+			show_combo_popup("★ FEVER x2! ★", Color("#F97316"))
 		else:
-			show_combo_popup("HARİKA!", Color("#FDE68A"))
+			var hype_level: int = maxi(lines_c, streak_c)
+			if hype_level >= 3:
+				var hype_idx: int = clampi(hype_level - 3, 0, HYPE_WORDS.size() - 1)
+				show_combo_popup("%s x%d!" % [str(HYPE_WORDS[hype_idx]), hype_level], Color("#FDE68A"))
+			elif lines_c >= 2:
+				show_combo_popup("COMBO x%d!" % lines_c, Color("#F59E0B"))
+			elif streak_c >= 2:
+				show_combo_popup("SERİ x%d!" % streak_c, Color("#6EE7B7"))
+			else:
+				show_combo_popup("HARİKA!", Color("#FDE68A"))
 
 		# All-Clear Bonusu: 8x8 alanda blok kalmayınca ekstra +500 puan + 0.45 sn kutlama yazısı!
 		if int(summary.get("occupied_count", 1)) == 0:
@@ -1872,3 +1911,25 @@ func _show_all_clear_dopamine_banner(score_bonus: int, gold_bonus: int) -> void:
 	tw.tween_property(card, "modulate:a", 0.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(card, "scale", Vector2(1.10, 1.10), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(layer.queue_free)
+
+
+func _on_fever_changed(charge: float, moves_left: int) -> void:
+	if _fever_row == null:
+		return
+	_fever_row.visible = (charge > 0.01 or moves_left > 0)
+	_fever_bar.value = clampf(charge, 0.0, 1.0)
+	if moves_left > 0:
+		_fever_lbl.text = "★ FEVER x2 (%d)" % moves_left
+		_fever_lbl.add_theme_color_override("font_color", Color("#F97316"))
+	else:
+		_fever_lbl.text = "FEVER %d%%" % int(round(charge * 100.0))
+		_fever_lbl.add_theme_color_override("font_color", ThemeManager.get_color("gold_light"))
+
+
+func _bounce_score_pill() -> void:
+	if _score_holder == null or not is_instance_valid(_score_holder):
+		return
+	_score_holder.pivot_offset = _score_holder.size * 0.5
+	var tw := create_tween()
+	tw.tween_property(_score_holder, "scale", Vector2(1.18, 1.18), 0.07).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_score_holder, "scale", Vector2(1.0, 1.0), 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

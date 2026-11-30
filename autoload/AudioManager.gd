@@ -166,15 +166,50 @@ func play_invalid() -> void:
 	trigger_haptic(HapticStrength.LIGHT)
 
 
+const COMBO_SCALE_PITCHES: Array[float] = [
+	1.000, # x1: C5 (Do)
+	1.122, # x2: D5 (Re)
+	1.260, # x3: E5 (Mi)
+	1.498, # x4: G5 (Sol)
+	1.682, # x5: A5 (La)
+	1.888, # x6: B5 (Si)
+	2.000, # x7: C6 (Do2)
+	2.180  # x8+: D6 (Re2)
+]
+
+
 func play_line_clear(combo: int = 1) -> void:
 	var c: int = maxi(1, combo)
+	var scale_idx: int = mini(c - 1, COMBO_SCALE_PITCHES.size() - 1)
+	var note_pitch: float = COMBO_SCALE_PITCHES[scale_idx]
 	if c >= 2 and combo_clear != null:
-		# Kombolarda tiz cızırtı yerine yumuşak pentatonik marimba akoru (hafif artan ton)
-		var pitch_c: float = clampf(1.0 + float(c - 2) * 0.045, 1.0, 1.24)
-		_play_stream(combo_clear, pitch_c, -2.5)
+		# 8 notalık yükselen pentatonik kombo merdiveni (Balatro / Peggle dopamin etkisi)
+		_play_stream(combo_clear, note_pitch, -2.0)
 	else:
-		_play_stream(clear, 1.0, -2.0)
-	trigger_haptic(HapticStrength.MEDIUM if c < 3 else HapticStrength.HEAVY)
+		_play_stream(clear, note_pitch, -2.0)
+	_trigger_combo_haptic(c)
+
+
+func _trigger_combo_haptic(combo: int) -> void:
+	if haptics_muted or not OS.has_feature("mobile"):
+		return
+	if combo <= 1:
+		trigger_haptic(HapticStrength.LIGHT)
+	elif combo == 2:
+		# Çift ritmik nabız: tık-BUM
+		Input.vibrate_handheld(16, 0.55)
+		get_tree().create_timer(0.065).timeout.connect(func() -> void:
+			Input.vibrate_handheld(28, 0.85)
+		)
+	else:
+		# Üçlü ritmik nabız: tık-tık-BUM!
+		Input.vibrate_handheld(14, 0.50)
+		get_tree().create_timer(0.055).timeout.connect(func() -> void:
+			Input.vibrate_handheld(18, 0.72)
+		)
+		get_tree().create_timer(0.115).timeout.connect(func() -> void:
+			Input.vibrate_handheld(42, 1.0)
+		)
 
 
 func play_all_clear() -> void:

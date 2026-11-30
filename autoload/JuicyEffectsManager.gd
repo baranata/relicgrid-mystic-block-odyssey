@@ -184,3 +184,47 @@ func _build_soft_square_texture(px_size: int) -> ImageTexture:
 			var alpha: float = clampf(1.0 - maxf(0.0, diamond - INV_PHI) / INV_PHI2, 0.0, 1.0)
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha * alpha))
 	return ImageTexture.create_from_image(img)
+
+
+## Patlayan satırlardan yukarıdaki SKOR/ALTIN sayacına kavis çizerek uçan parıltı küreleri.
+func fly_orbs_to(from_pos: Vector2, target_pos: Vector2, color: Color, count: int = 5, on_arrive: Callable = Callable()) -> void:
+	if _fx_layer == null or DisplayServer.get_name() == "headless":
+		return
+	var n: int = clampi(count, 2, 10)
+	for i in range(n):
+		var orb := Control.new()
+		orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		orb.position = from_pos + Vector2(_rng.randf_range(-42.0, 42.0), _rng.randf_range(-16.0, 16.0))
+		var orb_col: Color = color
+		orb.draw.connect(func() -> void:
+			orb.draw_circle(Vector2.ZERO, 9.5, Color(orb_col.r, orb_col.g, orb_col.b, 0.35))
+			orb.draw_circle(Vector2.ZERO, 5.5, orb_col)
+			orb.draw_circle(Vector2(-1.5, -1.5), 2.2, Color(1.0, 1.0, 1.0, 0.85))
+		)
+		_fx_layer.add_child(orb)
+		var start_p: Vector2 = orb.position
+		var ctrl_p: Vector2 = (start_p + target_pos) * 0.5 + Vector2(_rng.randf_range(-90.0, 90.0), -60.0)
+		var dur: float = 0.28 + float(i) * 0.032
+		var is_last: bool = (i == n - 1)
+		var tw := orb.create_tween()
+		tw.tween_method(func(t: float) -> void:
+			var u: float = 1.0 - t
+			orb.position = u * u * start_p + 2.0 * u * t * ctrl_p + t * t * target_pos
+		, 0.0, 1.0, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func() -> void:
+			if is_last and on_arrive.is_valid():
+				on_arrive.call()
+			orb.queue_free()
+		)
+
+
+## Oyun içi anlık Yeni Rekor konfetisi (oyunu durdurmadan üstten yağar).
+func play_record_confetti() -> void:
+	if _fx_layer == null or DisplayServer.get_name() == "headless":
+		return
+	var vp: Viewport = get_viewport()
+	var w: float = vp.get_visible_rect().size.x if vp != null else 720.0
+	var cols: Array[Color] = [Color("#FDE047"), Color("#4AE3A7"), Color("#F59E0B"), Color("#C084FC"), Color("#60A5FA")]
+	for i in range(5):
+		var pos := Vector2(w * (0.15 + float(i) * 0.175), 90.0)
+		burst_at(pos, cols[i], 14)

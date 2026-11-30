@@ -1,9 +1,9 @@
 class_name LevelGenerator
 extends RefCounted
-## 100 bölümlük deterministik Macera (ilk 6 bölüm interaktif öğretici),
+## 200 bölümlük deterministik Macera (ilk 6 bölüm interaktif öğretici),
 ## Günlük Mozaik ve iki ayrı Sonsuz Mod seviye üreteci.
 
-const MAX_STAGE: int = 100
+const MAX_STAGE: int = 200
 const MODE_CAMPAIGN: String = "campaign"
 const MODE_DAILY: String = "daily"
 const MODE_NORMAL_ENDLESS: String = "normal_endless"
@@ -41,7 +41,7 @@ const BIOME_NAMES: Array = [
 
 
 static func get_biome_name_for_stage(stage: int) -> String:
-	var idx: int = clampi(int((stage - 1) / 10), 0, BIOME_NAMES.size() - 1)
+	var idx: int = clampi(int((stage - 1) / 20), 0, BIOME_NAMES.size() - 1)
 	return str(BIOME_NAMES[idx])
 
 

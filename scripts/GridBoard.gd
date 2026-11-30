@@ -7,6 +7,7 @@ extends Control
 signal board_resolved(summary: Dictionary)
 signal booster_executed(booster_id: String, summary: Dictionary)
 signal combo_changed(combo_streak: int, remaining_grace: int, max_grace: int)
+signal fever_changed(charge: float, moves_left: int)
 
 const COMBO_GRACE_MAX: int = 6
 const COLOR_GOLD_HIGHLIGHT := Color("#F59E0B")
@@ -40,9 +41,11 @@ var ghost_clear_cols: Array[int] = []
 var active_booster: String = ""
 var _booster_hover_cell: Vector2i = Vector2i(-1, -1)
 
-# Combo Grace durumu (2 hamlelik tolerans)
+# Combo Grace durumu + FEVER / ATEŞ MODU durumu
 var streak_count: int = 0
 var moves_since_clear: int = 0
+var fever_charge: float = 0.0
+var fever_moves_left: int = 0
 
 # Object Pool (Sürekli instantiate / queue_free olmadan patlama animasyonları)
 var _fx_node_pool: Array[Node] = []
@@ -137,6 +140,9 @@ func setup_from_level(config: Dictionary) -> void:
 	_turn_counter = 0
 	streak_count = 0
 	moves_since_clear = 0
+	fever_charge = 0.0
+	fever_moves_left = 0
+	fever_changed.emit(fever_charge, fever_moves_left)
 	active_booster = ""
 	_booster_hover_cell = Vector2i(-1, -1)
 	clear_ghost_preview()
@@ -750,7 +756,8 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		var bomb_val: int = 0
 		var skip_tick: bool = false
 
-		# DDA özel parça özellikleri (ilk hücrede buz veya bomba gelebilir)
+		var is_lightning: bool = false
+		# DDA özel parça özellikleri (ilk hücrede buz, bomba veya sürpriz YILDIRIM bloğu gelebilir)
 		if idx_in_piece == 0 and not specs.is_empty():
 			var spec_type: String = str(specs.get("type", ""))
 			if spec_type == "ice":
@@ -760,6 +767,8 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 				obs_t = LevelGenerator.ObstacleType.CURSED_SEAL
 				bomb_val = maxi(4, int(specs.get("value", 8)))
 				skip_tick = true # Bomba ilk tur koruması!
+			elif spec_type == "lightning":
+				is_lightning = true
 
 		cells[r][c] = {
 			"active": true,
@@ -774,6 +783,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 			"palette_id": pal_id,
 			"rune_id": rune_id,
 			"special_rune": cell_special,
+			"lightning": is_lightning,
 			"pop_t": 0.0,
 			"flash_t": 0.25
 		}
@@ -846,6 +856,24 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 			for r in range(rows):
 				if bool(cells[r][c]["active"]) and bool(cells[r][c]["occupied"]):
 					line_cells_map[Vector2i(c, r)] = true
+
+		# Sürpriz YILDIRIM bloğu patlarsa bulunduğu hem satırı hem sütunu (+) komple havaya uçurur!
+		var lightning_hits: Array[Vector2i] = []
+		for coord_v in line_cells_map.keys():
+			var lc: Vector2i = coord_v
+			if bool(cells[lc.y][lc.x].get("lightning", false)):
+				lightning_hits.append(lc)
+		for lc in lightning_hits:
+			var r_center: Vector2 = get_global_transform() * Vector2(board_origin.x + board_pixel_size.x * 0.5, get_cell_rect(lc.y, 0).get_center().y)
+			var c_center: Vector2 = get_global_transform() * Vector2(get_cell_rect(0, lc.x).get_center().x, board_origin.y + board_pixel_size.y * 0.5)
+			JuicyEffectsManager.flash_line(r_center, Vector2(board_pixel_size.x, cell_size * 0.85), Color("#38BDF8"))
+			JuicyEffectsManager.flash_line(c_center, Vector2(cell_size * 0.85, board_pixel_size.y), Color("#38BDF8"))
+			for cc in range(cols):
+				if bool(cells[lc.y][cc]["active"]) and bool(cells[lc.y][cc]["occupied"]):
+					line_cells_map[Vector2i(cc, lc.y)] = true
+			for rr in range(rows):
+				if bool(cells[rr][lc.x]["active"]) and bool(cells[rr][lc.x]["occupied"]):
+					line_cells_map[Vector2i(lc.x, rr)] = true
 
 		var cleared_normal_positions: Array[Vector2i] = []
 		var handled_cracked: Dictionary = {}
@@ -964,9 +992,37 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		var obs_pts_std: int = obstacles_broken * 100 + (obstacles_damaged - obstacles_broken) * 25
 		total_gained = place_pts + line_pts_std + obs_pts_std
 
+	# FEVER / ATEŞ MODU: 2x puan + her temizlemede 2 ekstra blok zincirleme patlar!
+	var was_fever: bool = (fever_moves_left > 0)
+	var fever_activated: bool = false
+	if was_fever:
+		total_gained *= 2
+		if lines_count > 0:
+			var extras: Array[Vector2i] = []
+			for rr in range(rows):
+				for cc in range(cols):
+					if bool(cells[rr][cc]["occupied"]) and int(cells[rr][cc]["obstacle"]) == LevelGenerator.ObstacleType.NONE:
+						extras.append(Vector2i(cc, rr))
+			extras.shuffle()
+			for k in range(mini(2, extras.size())):
+				var ep: Vector2i = extras[k]
+				_spawn_pooled_wave_pop(ep.y, ep.x, Color("#FDE047"), 0.0)
+				cells[ep.y][ep.x] = _make_empty_cell(true)
+		fever_moves_left = maxi(0, fever_moves_left - 1)
+		fever_charge = float(fever_moves_left) / 5.0
+	elif lines_count > 0:
+		fever_charge = minf(1.0, fever_charge + 0.28 * float(lines_count) + (0.14 if streak_count >= 2 else 0.0))
+		if fever_charge >= 1.0:
+			fever_moves_left = 5
+			fever_activated = true
+			AudioManager.play_new_best()
+	fever_changed.emit(fever_charge, fever_moves_left)
+
 	var coins_gained: int = 0
 	if lines_count > 0:
 		coins_gained = lines_count * 4 + maxi(0, lines_count - 1) * 3 + obstacles_broken * 3 + special_runes_cleared * 6
+		if was_fever:
+			coins_gained *= 2
 
 	# Ses, Kamera Sarsıntısı ve Yüzen Puanlar
 	var anchor_center: Vector2 = _compute_piece_visual_center(placed_coords)
@@ -1004,7 +1060,10 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		"remaining_obstacles": get_remaining_obstacle_count(),
 		"occupied_count": get_occupied_count(),
 		"board_center_global": get_board_center_global(),
-		"curse_spread": curse_spread_count
+		"curse_spread": curse_spread_count,
+		"fever_active": fever_moves_left > 0,
+		"fever_activated": fever_activated,
+		"anchor_global": get_global_transform() * anchor_center
 	}
 	board_resolved.emit(summary)
 	return summary
@@ -1273,12 +1332,34 @@ func _draw() -> void:
 					else:
 						scale_f = lerpf(0.97, 1.0, (pop_t - 0.78) / 0.22)
 				var tile_rect: Rect2 = _scaled_rect(rect, scale_f)
+				# Hamur Jöle Ezilmesi (Clay Squash & Stretch): yeni düşen blok 0.05 sn ezilip geri seker!
+				var p_anim: float = float(cell.get("pop_t", 1.0))
+				if p_anim < 1.0:
+					var sq: float = sin(p_anim * PI)
+					var sx: float = 1.0 + sq * 0.16
+					var sy: float = 1.0 - sq * 0.13
+					var nsz := Vector2(tile_rect.size.x * sx, tile_rect.size.y * sy)
+					tile_rect = Rect2(tile_rect.get_center() - nsz * 0.5, nsz)
 				var in_clear_preview: bool = ghost_clear_rows.has(r) or ghost_clear_cols.has(c)
 				if in_clear_preview:
 					tile_rect = _scaled_rect(tile_rect, 1.0 + 0.035 * gold_wave)
 				var glow_amt: float = (0.70 + 0.30 * gold_wave) if in_clear_preview else float(cell.get("flash_t", 0.0))
 				var preview_pal: String = str(ghost_piece.get("palette_id", "")) if (in_clear_preview and ghost_active and ghost_valid and not ghost_piece.is_empty()) else ""
 				_draw_occupied_cell(tile_rect, cell, glow_amt, in_clear_preview, preview_pal)
+				# Sürpriz YILDIRIM Süper Bloğu çizimi
+				if bool(cell.get("lightning", false)):
+					var lc: Vector2 = tile_rect.get_center()
+					var lr: float = tile_rect.size.x * 0.28
+					var bolt := PackedVector2Array([
+						lc + Vector2(lr * 0.15, -lr),
+						lc + Vector2(-lr * 0.55, lr * 0.05),
+						lc + Vector2(lr * 0.05, lr * 0.05),
+						lc + Vector2(-lr * 0.15, lr),
+						lc + Vector2(lr * 0.55, -lr * 0.05),
+						lc + Vector2(-lr * 0.05, -lr * 0.05)
+					])
+					draw_circle(lc, lr * 1.15, Color(0.22, 0.74, 0.97, 0.28 + 0.18 * gold_wave))
+					draw_colored_polygon(bolt, Color("#FEF08A"))
 
 	# Hayalet Önizleme
 	if ghost_active and ghost_valid and not ghost_piece.is_empty():
@@ -1301,8 +1382,12 @@ func _draw() -> void:
 	for cc in ghost_clear_cols:
 		_draw_line_preview_col(cc, gold_wave)
 
-	# Aktif kombo tahta aurası (x2 zümrüt, x3 altın, x4+ ateş kehribarı)
-	if streak_count >= 2 and active_booster == "":
+	# FEVER / ATEŞ MODU veya Aktif Kombo Tahta Aurası
+	if fever_moves_left > 0 and active_booster == "":
+		var fa: float = 0.42 + 0.34 * gold_wave
+		draw_rect(frame_rect.grow(6.0), Color(0.98, 0.62, 0.08, fa * 0.45), false, 10.0)
+		draw_rect(frame_rect.grow(3.0), Color(0.99, 0.85, 0.28, fa), false, 4.0)
+	elif streak_count >= 2 and active_booster == "":
 		var aura_col: Color = Color("#34D399") if streak_count == 2 else (Color("#FDE047") if streak_count == 3 else Color("#F97316"))
 		var aura_a: float = 0.24 + 0.26 * gold_wave
 		draw_rect(frame_rect.grow(5.0), Color(aura_col.r, aura_col.g, aura_col.b, aura_a * 0.45), false, 8.0)
