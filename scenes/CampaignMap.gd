@@ -88,6 +88,7 @@ func _build_ui() -> void:
 	_bg_rect.color = td["bg_deep"]
 
 	var main_vbox: VBoxContainer = $SafeMargin/MainVBox
+	ThemeManager.apply_safe_area_margins($SafeMargin)
 	main_vbox.add_theme_constant_override("separation", 10)
 
 	var top_bar := HBoxContainer.new()

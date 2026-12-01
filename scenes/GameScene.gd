@@ -79,6 +79,7 @@ var _btn_hammer: Button
 var _btn_rotate: Button
 var _btn_refresh: Button
 var _btn_bomb: Button
+var _quick_booster_btns: Dictionary = {}
 var _ad_banner_btn: Button
 
 # Modal Katmanı
@@ -252,13 +253,14 @@ func _build_layout() -> void:
 	_score_val_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_score_val_lbl.offset_bottom = -6
 	_score_val_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_score_val_lbl.add_theme_color_override("font_outline_color", Color("#B5524A"))
+	var score_pill_col: Color = ThemeManager.variant_bg("danger", Color("#F0857A"))
+	_score_val_lbl.add_theme_color_override("font_outline_color", score_pill_col.darkened(0.45))
 	_score_val_lbl.add_theme_constant_override("outline_size", 10)
 	score_holder.draw.connect(func() -> void:
 		var f: Font = ThemeManager.font_display if ThemeManager.font_display != null else ThemeDB.fallback_font
 		var tw: float = f.get_string_size(_score_val_lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 58).x
 		var pw: float = clampf(tw + 90.0, 200.0, score_holder.size.x)
-		ClayArt.puffy(score_holder, Rect2(Vector2((score_holder.size.x - pw) * 0.5, 4), Vector2(pw, 72)), Color("#F0857A"), 36.0, 8.0)
+		ClayArt.puffy(score_holder, Rect2(Vector2((score_holder.size.x - pw) * 0.5, 4), Vector2(pw, 72)), score_pill_col, 36.0, 8.0)
 	)
 	_score_val_lbl.resized.connect(score_holder.queue_redraw)
 	score_holder.add_child(_score_val_lbl)
@@ -371,8 +373,8 @@ func _build_layout() -> void:
 	_tutorial_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tb_vb.add_child(_tutorial_tip_lbl)
 	tb_hb.add_child(tb_vb)
-	var tb_close := ThemeManager.make_button("", 13, "stone", 8, "close")
-	tb_close.custom_minimum_size = Vector2(36, 36)
+	var tb_close := ThemeManager.make_button("", 16, "stone", 10, "close")
+	tb_close.custom_minimum_size = Vector2(48, 48)
 	tb_close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tb_close.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -404,6 +406,21 @@ func _build_layout() -> void:
 	tray_zone.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tray_zone.size_flags_stretch_ratio = 0.21
 	tray_zone.add_theme_constant_override("separation", 6)
+
+	# Tek el başparmak erişimi: tepsi üstünde kompakt 1-dokunuş Joker şeridi (canlı adet rozetli)
+	_quick_booster_btns.clear()
+	var quick_boost_hb := HBoxContainer.new()
+	quick_boost_hb.add_theme_constant_override("separation", 8)
+	quick_boost_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	for qb in [["hammer", "hammer", "emerald"], ["rotate", "rotate", "purple"], ["refresh", "refresh", "amber_solid"], ["bomb", "bomb", "danger"]]:
+		var qb_id: String = str(qb[0])
+		var qbtn := ThemeManager.make_button("x0", 16, str(qb[2]), 14, str(qb[1]))
+		qbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		qbtn.custom_minimum_size = Vector2(0, 50)
+		qbtn.pressed.connect(func() -> void: _on_booster_pressed(qb_id))
+		_quick_booster_btns[qb_id] = qbtn
+		quick_boost_hb.add_child(qbtn)
+	tray_zone.add_child(quick_boost_hb)
 
 	piece_tray = PieceTray.new()
 	piece_tray.name = "PieceTray"
@@ -530,11 +547,23 @@ func _build_layout() -> void:
 	center_wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_modal_backdrop.add_child(center_wrap)
 
-	var modal_panel := ThemeManager.make_card_panel(true, 30, 28)
+	var modal_panel := ThemeManager.make_card_panel(true, 26, 24)
 	modal_panel.custom_minimum_size = Vector2(630, 0)
+	var modal_scroll := ScrollContainer.new()
+	modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	modal_scroll.custom_minimum_size = Vector2(578, 0)
+	modal_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	modal_scroll.follow_focus = false
 	_modal_box = VBoxContainer.new()
-	_modal_box.add_theme_constant_override("separation", 18)
-	modal_panel.add_child(_modal_box)
+	_modal_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_modal_box.add_theme_constant_override("separation", 16)
+	_modal_box.resized.connect(func() -> void:
+		var max_h: float = maxf(480.0, get_viewport_rect().size.y - 160.0)
+		modal_scroll.custom_minimum_size.y = minf(_modal_box.get_combined_minimum_size().y + 8.0, max_h)
+	)
+	modal_scroll.add_child(_modal_box)
+	modal_panel.add_child(modal_scroll)
 	center_wrap.add_child(modal_panel)
 	add_child(_modal_backdrop)
 
@@ -553,6 +582,7 @@ func _start_configured_level(clear_save: bool = true) -> void:
 	_record_zone_active = false
 	_update_record_banner()
 	_hide_modal()
+	AnalyticsManager.log_event("game_started", {"mode": str(int(GameState.active_mode)), "stage": GameState.selected_stage})
 
 	match GameState.active_mode:
 		GameState.PlayMode.CAMPAIGN:
@@ -690,15 +720,18 @@ func show_combo_popup(msg: String, col: Color = Color("#FDE68A")) -> void:
 	_combo_label.text = ThemeManager.localize(msg)
 	_combo_label.add_theme_color_override("font_color", col)
 	_combo_label.pivot_offset = _combo_label.size * 0.5
-	_combo_label.scale = Vector2(0.6, 0.6)
+	_combo_label.scale = Vector2(0.35, 0.35)
 	_combo_label.modulate.a = 1.0
+	if msg.find("×") != -1 or msg.find("x") != -1 or msg.find("★") != -1:
+		var c_pos: Vector2 = _combo_label.global_position + _combo_label.size * 0.5
+		JuicyEffectsManager.spawn_starburst(c_pos, col)
 	if _combo_tween != null and _combo_tween.is_valid():
 		_combo_tween.kill()
 	_combo_tween = create_tween()
-	_combo_tween.tween_property(_combo_label, "scale", Vector2(1.12, 1.12), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_combo_tween.tween_property(_combo_label, "scale", Vector2.ONE, 0.10)
-	_combo_tween.tween_interval(0.55)
-	_combo_tween.tween_property(_combo_label, "modulate:a", 0.0, 0.30)
+	_combo_tween.tween_property(_combo_label, "scale", Vector2(1.24, 1.24), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_combo_tween.tween_property(_combo_label, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_combo_tween.tween_interval(0.50)
+	_combo_tween.tween_property(_combo_label, "modulate:a", 0.0, 0.28)
 
 
 func show_status(msg: String, col: Color = Color("#34D399")) -> void:
@@ -808,6 +841,15 @@ func _update_booster_buttons() -> void:
 	var rotc: int = GameState.get_booster_count("rotate")
 	var rc: int = GameState.get_booster_count("refresh")
 	var bc: int = GameState.get_booster_count("bomb")
+	var counts_map: Dictionary = {"hammer": hc, "rotate": rotc, "refresh": rc, "bomb": bc}
+	for qid in _quick_booster_btns.keys():
+		var qb: Button = _quick_booster_btns[qid]
+		if qb == null or not is_instance_valid(qb):
+			continue
+		var is_act: bool = (qid == active_b) or (qid == "rotate" and rot_active)
+		var cnt: int = int(counts_map.get(qid, 0))
+		qb.text = "İPTAL" if is_act else (("x%d" % cnt) if cnt > 0 else "+")
+		qb.modulate = Color(1.18, 1.12, 0.85, 1.0) if is_act else (Color.WHITE if cnt > 0 else Color(0.75, 0.78, 0.80, 0.85))
 	var total_jokers: int = hc + rotc + rc + bc
 	var any_active: bool = (active_b != "" or rot_active)
 
@@ -890,6 +932,7 @@ func _on_symmetric_rotate_rejected() -> void:
 
 func _on_board_booster_executed(booster_id: String, summary: Dictionary) -> void:
 	GameState.consume_booster(booster_id)
+	AnalyticsManager.log_event("booster_used", {"booster": booster_id})
 	_add_score(int(summary.get("score_gained", 0)))
 	broken_obstacles += int(summary.get("obstacles_broken", 0))
 	_sync_economy_ui()
@@ -927,13 +970,15 @@ func _add_score(delta_pts: int) -> void:
 	current_score += delta_pts
 	piece_tray.current_score_hint = current_score
 
-	# Rekor Bölgesi: rekorun %85'ine gelince açıkça duyurulur ve parçalar zorlaşır
+	# Rekor Bölgesi: Normal Sonsuzda (Block Blast akışı) oyuncuyu zorlaştırıp cezalandırmaz;
+	# yalnızca heyecanlı "REKORA YAKLAŞTIN!" hissi verir!
 	if not _record_zone_active and _run_initial_best >= 300 and current_score >= int(_run_initial_best * 0.85):
 		_record_zone_active = true
-		piece_tray.record_zone = true
+		var is_bb_endless: bool = (GameState.active_mode == GameState.PlayMode.MODE_NORMAL_ENDLESS)
+		piece_tray.record_zone = not is_bb_endless
 		AudioManager.play_booster()
-		show_combo_popup("REKOR BÖLGESİ!", Color("#F59E0B"))
-		show_status("Parçalar zorlaştı!", Color("#FDE68A"))
+		show_combo_popup("REKORA ÇOK YAKIN!" if is_bb_endless else "REKOR BÖLGESİ!", Color("#F59E0B"))
+		show_status("Rekoru kırmak üzeresin!" if is_bb_endless else "Parçalar zorlaştı!", Color("#FDE68A"))
 	_update_record_banner()
 
 	# İlk kez Best Score geçildiğinde oyun başına 1 kez konfeti + bildirim + ses
@@ -1061,29 +1106,37 @@ func _on_piece_placed(summary: Dictionary) -> void:
 	if lines_c >= 3:
 		_grant_booster_reward()
 
-	# Türkçe coşku sözleri ve yüksek dopaminli kombo bildirimi + uçan skor küreleri
+	# Block Blast tarzı patlayıcı dopamin geri bildirimi: uçan küreler, şok dalgası, konfeti & coşku!
 	if lines_c > 0:
+		var from_p: Vector2 = summary.get("anchor_global", grid_board.get_board_center_global())
 		if _score_holder != null:
-			var from_p: Vector2 = summary.get("anchor_global", grid_board.get_board_center_global())
 			var to_p: Vector2 = _score_holder.global_position + _score_holder.size * 0.5
-			JuicyEffectsManager.fly_orbs_to(from_p, to_p, Color("#FDE047"), mini(8, 3 + lines_c * 2), _bounce_score_pill)
+			JuicyEffectsManager.fly_orbs_to(from_p, to_p, Color("#FDE047"), mini(12, 4 + lines_c * 3), _bounce_score_pill)
+
+		if lines_c >= 2:
+			JuicyEffectsManager.spawn_golden_ring(from_p, 150.0 + float(lines_c) * 45.0, Color("#FDE047"))
+		if lines_c >= 3:
+			JuicyEffectsManager.play_record_confetti()
 
 		if bool(summary.get("combo_rescued", false)):
 			show_combo_popup(ThemeManager.localize("KOMBO KURTARILDI! x%d") % streak_c, Color("#34D399"))
 			JuicyEffectsManager.shake(6.0, 0.18)
 		elif bool(summary.get("fever_activated", false)):
 			show_combo_popup("★ FEVER x2! ★", Color("#F97316"))
+			JuicyEffectsManager.spawn_golden_ring(grid_board.get_board_center_global(), 260.0, Color("#F97316"))
+		elif lines_c >= 4:
+			show_combo_popup("İNANILMAZ!  %d×" % lines_c, Color("#FDE047"))
+		elif lines_c == 3:
+			show_combo_popup("MUHTEŞEM!  3×", Color("#FB923C"))
+		elif lines_c == 2:
+			show_combo_popup("HARİKA!  2×", Color("#FACC15"))
+		elif streak_c >= 3:
+			var hype_idx: int = clampi(streak_c - 3, 0, HYPE_WORDS.size() - 1)
+			show_combo_popup("%s  COMBO x%d!" % [str(HYPE_WORDS[hype_idx]), streak_c], Color("#FDE68A"))
+		elif streak_c == 2:
+			show_combo_popup("COMBO x2!", Color("#6EE7B7"))
 		else:
-			var hype_level: int = maxi(lines_c, streak_c)
-			if hype_level >= 3:
-				var hype_idx: int = clampi(hype_level - 3, 0, HYPE_WORDS.size() - 1)
-				show_combo_popup("%s x%d!" % [str(HYPE_WORDS[hype_idx]), hype_level], Color("#FDE68A"))
-			elif lines_c >= 2:
-				show_combo_popup("COMBO x%d!" % lines_c, Color("#F59E0B"))
-			elif streak_c >= 2:
-				show_combo_popup("SERİ x%d!" % streak_c, Color("#6EE7B7"))
-			else:
-				show_combo_popup("HARİKA!", Color("#FDE68A"))
+			show_combo_popup("GÜZEL!", Color("#FDE68A"))
 
 		# All-Clear Bonusu: 8x8 alanda blok kalmayınca ekstra +500 puan + 0.45 sn kutlama yazısı!
 		if int(summary.get("occupied_count", 1)) == 0:
@@ -1116,7 +1169,10 @@ func _on_piece_placed(summary: Dictionary) -> void:
 			DailyQuests.report("combo", 1)
 		if piece_tray.is_tray_empty():
 			AdManager.note_tray_finished()
-			_maybe_mid_game_ad.call_deferred(_record_zone_active or lines_c >= 2 or streak_c >= 3)
+			# Sonsuz modda kesintisiz Block Blast akışı: oyun ortası reklam akışı bölmez
+			var is_endless_mode: bool = GameState.active_mode in [GameState.PlayMode.MODE_NORMAL_ENDLESS, GameState.PlayMode.MODE_SPECIAL_ENDLESS]
+			if not is_endless_mode:
+				_maybe_mid_game_ad.call_deferred(_record_zone_active or lines_c >= 2 or streak_c >= 3)
 
 
 ## Oyuncu bu oyun sonu ekranında ödüllü teklifi gördü ama almadıysa true.

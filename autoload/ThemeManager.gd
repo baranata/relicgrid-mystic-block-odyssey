@@ -1182,3 +1182,34 @@ func make_label(
 	if centered:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return l
+
+
+## Tüm sahnelerde çentik / durum çubuğu / alt navigasyon boşluğunu güvenli uygular.
+func apply_safe_area_margins(
+	margin: MarginContainer,
+	base_left: int = 24,
+	base_top: int = 24,
+	base_right: int = 24,
+	base_bottom: int = 22
+) -> void:
+	if margin == null:
+		return
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	var screen_sz: Vector2i = DisplayServer.screen_get_size()
+	var top_pad: int = base_top
+	var bot_pad: int = base_bottom
+	var left_pad: int = base_left
+	var right_pad: int = base_right
+	if screen_sz.y > 0 and safe.size.y > 0:
+		var scale_y: float = 1280.0 / float(screen_sz.y)
+		var scale_x: float = 720.0 / float(maxi(1, screen_sz.x))
+		top_pad = maxi(base_top, int(round(float(safe.position.y) * scale_y)) + 10)
+		var bot_inset: int = maxi(0, screen_sz.y - (safe.position.y + safe.size.y))
+		bot_pad = maxi(base_bottom, int(round(float(bot_inset) * scale_y)) + 10)
+		left_pad = maxi(base_left, int(round(float(safe.position.x) * scale_x)) + 8)
+		var right_inset: int = maxi(0, screen_sz.x - (safe.position.x + safe.size.x))
+		right_pad = maxi(base_right, int(round(float(right_inset) * scale_x)) + 8)
+	margin.add_theme_constant_override("margin_left", left_pad)
+	margin.add_theme_constant_override("margin_top", top_pad)
+	margin.add_theme_constant_override("margin_right", right_pad)
+	margin.add_theme_constant_override("margin_bottom", bot_pad)

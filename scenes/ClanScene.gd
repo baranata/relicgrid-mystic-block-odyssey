@@ -17,6 +17,7 @@ func _ready() -> void:
 	add_child(_bg_rect)
 	move_child(_bg_rect, 0)
 	_main_vbox = $SafeMargin/MainVBox
+	ThemeManager.apply_safe_area_margins($SafeMargin)
 	_main_vbox.add_theme_constant_override("separation", 14)
 	_rebuild()
 

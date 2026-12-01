@@ -307,7 +307,7 @@ static func generate_campaign_level(stage_num: int) -> Dictionary:
 	var target_score: int = int(round(float(raw_score) / 25.0)) * 25
 
 	var max_shape_tier: int = 1
-	if stage >= 15:
+	if stage >= 22:
 		max_shape_tier = 2
 
 	var star_1: int = target_score

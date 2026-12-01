@@ -78,6 +78,8 @@ func _ready() -> void:
 	move_child(_bg_canvas, 0)
 
 	_build_ui()
+	if has_node("SafeMargin"):
+		ThemeManager.apply_safe_area_margins($SafeMargin)
 	BattlePass.pass_updated.connect(_on_pass_updated)
 	_refresh()
 	_scroll_to_current_tier.call_deferred(true)

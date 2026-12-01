@@ -61,13 +61,17 @@ func get_current_season_id() -> int:
 func get_days_left() -> int:
 	var unix_now: int = int(Time.get_unix_time_from_system())
 	var day_index: int = int(unix_now / 86400)
-	return SEASON_LENGTH_DAYS - (day_index % SEASON_LENGTH_DAYS)
+	var elapsed: int = maxi(0, day_index - SEASON_EPOCH_DAY)
+	return SEASON_LENGTH_DAYS - (elapsed % SEASON_LENGTH_DAYS)
 
 
 func _sync_season() -> void:
 	var cur: int = get_current_season_id()
 	if season_id == cur:
 		return
+	# Önceki sezondan kazanılıp alınmamış ödüller varsa kaybolmasın, otomatik dağıt
+	if season_id > 0 and xp > 0:
+		claim_all()
 	season_id = cur
 	xp = 0
 	premium = false

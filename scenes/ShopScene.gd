@@ -17,9 +17,12 @@ func _ready() -> void:
 	move_child(_bg_rect, 0)
 
 	_main_vbox = $SafeMargin/MainVBox
+	ThemeManager.apply_safe_area_margins($SafeMargin)
 	_main_vbox.add_theme_constant_override("separation", 16)
 
 	ThemeManager.theme_changed.connect(_on_theme_changed)
+	if not BillingManager.sku_details_loaded.is_connected(_on_sku_prices_loaded):
+		BillingManager.sku_details_loaded.connect(_on_sku_prices_loaded)
 	_rebuild_shop()
 
 
@@ -34,6 +37,10 @@ func _notification(what: int) -> void:
 
 
 func _on_theme_changed(_tid: String) -> void:
+	_rebuild_shop.call_deferred()
+
+
+func _on_sku_prices_loaded(_prices: Dictionary) -> void:
 	_rebuild_shop.call_deferred()
 
 
@@ -111,12 +118,13 @@ func _rebuild_shop() -> void:
 		badge.custom_minimum_size = Vector2(150, 56)
 		na_hb.add_child(badge)
 	else:
-		var buy_na := ThemeManager.make_button("VIP AÇ", 20, "amber_solid")
+		var na_price: String = BillingManager.get_formatted_price(BillingManager.SKU_NO_ADS, "VIP AÇ")
+		var buy_na := ThemeManager.make_button(na_price, 20, "amber_solid")
 		buy_na.custom_minimum_size = Vector2(150, 56)
 		buy_na.pressed.connect(func() -> void:
 			buy_na.disabled = true
 			BillingManager.purchase_product(BillingManager.SKU_NO_ADS, func(ok: bool) -> void:
-				if ok and GameState.purchase_no_ads():
+				if ok:
 					AudioManager.play_sfx("purchase")
 				_rebuild_shop.call_deferred()
 			)
@@ -178,6 +186,17 @@ func _rebuild_shop() -> void:
 		var tid: String = str(tid_var)
 		themes_vb.add_child(_make_theme_card(tid))
 	content_vb.add_child(themes_vb)
+
+	# 6) SATIN ALIMLARI GERİ YÜKLE (Play Store zorunlu kullanıcı kontrolü)
+	var restore_btn := ThemeManager.make_button("SATIN ALIMLARI GERİ YÜKLE", 16, "stone", 14, "refresh")
+	restore_btn.custom_minimum_size = Vector2(0, 52)
+	restore_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		BillingManager.restore_purchases()
+		restore_btn.text = ThemeManager.localize("KONTROL EDİLDİ")
+		restore_btn.disabled = true
+	)
+	content_vb.add_child(restore_btn)
 
 
 func _make_booster_card(booster_id: String, art_name: String, short_name: String) -> PanelContainer:
@@ -265,12 +284,18 @@ func _make_coin_pack_card(art_name: String, title_txt: String, amount: int, is_a
 	vb.add_child(ThemeManager.make_title("+%d" % amount, 24, "gold_light", true))
 
 	if is_ad_pack:
-		var ad_btn := ThemeManager.make_button("İZLE", 18, "emerald", 12, "video")
+		var coin_ads_left: int = AdManager.get_shop_rewarded_left()
+		var ad_btn := ThemeManager.make_button(
+			("İZLE (%d)" % coin_ads_left) if coin_ads_left > 0 else "BİTTİ",
+			17, "emerald" if coin_ads_left > 0 else "stone", 12, "video"
+		)
 		ad_btn.custom_minimum_size = Vector2(0, 50)
+		ad_btn.disabled = coin_ads_left <= 0
 		ad_btn.pressed.connect(func() -> void:
 			ad_btn.disabled = true
 			AdManager.show_rewarded("shop_coins", func(completed: bool) -> void:
 				if completed:
+					AdManager.consume_shop_rewarded()
 					GameState.add_coins(amount, true)
 					AudioManager.play_purchase()
 				_rebuild_shop.call_deferred()
@@ -278,14 +303,14 @@ func _make_coin_pack_card(art_name: String, title_txt: String, amount: int, is_a
 		)
 		vb.add_child(ad_btn)
 	else:
-		var get_btn := ThemeManager.make_button("AL", 19, "amber_solid", 12, "coin")
+		var sku: String = BillingManager.SKU_COINS_500 if amount <= 600 else (BillingManager.SKU_COINS_1500 if amount <= 2000 else BillingManager.SKU_COINS_5000)
+		var price_lbl: String = BillingManager.get_formatted_price(sku, "AL")
+		var get_btn := ThemeManager.make_button(price_lbl, 18, "amber_solid", 12, "coin")
 		get_btn.custom_minimum_size = Vector2(0, 50)
 		get_btn.pressed.connect(func() -> void:
 			get_btn.disabled = true
-			var sku: String = BillingManager.SKU_COINS_500 if amount <= 600 else (BillingManager.SKU_COINS_1500 if amount <= 2000 else BillingManager.SKU_COINS_5000)
 			BillingManager.purchase_product(sku, func(ok: bool) -> void:
 				if ok:
-					GameState.add_coins(amount, true)
 					AudioManager.play_purchase()
 				_rebuild_shop.call_deferred()
 			)
@@ -300,7 +325,8 @@ func _make_theme_card(theme_id: String) -> PanelContainer:
 	var t_data: Dictionary = ThemeManager.get_theme_data(theme_id)
 	var cost: int = int(t_data["cost"])
 	var unlocked: bool = GameState.is_theme_unlocked(theme_id)
-	var equipped: bool = (ThemeManager.get_active_theme_id() == theme_id) or (theme_id == "pastel_light" and ThemeManager.get_active_theme_id() == "pastel_dark")
+	var active_tid: String = ThemeManager.get_active_theme_id()
+	var equipped: bool = (active_tid == theme_id) or (theme_id == "pastel_light" and (active_tid == "pastel_dark" or active_tid == "pastel_midnight"))
 
 	var card := PanelContainer.new()
 	var border_col: Color = t_data["border_gold"] if equipped else t_data["border_stone"]

@@ -64,39 +64,163 @@ func shake(intensity: float, duration: float = 0.18) -> void:
 	_shake_elapsed = 0.0
 
 
-## Büyük kombolarda kısa mikro-duraksama (hit-stop) ile patlama hissini güçlendirir.
-func hit_stop(duration: float = 0.036) -> void:
+## Büyük kombolarda kısa mikro-duraksama (hit-stop) ile patlama hissini güçlendirir;
+## 0.25 hız ve 0.024sn ile sonraki parça sürüklemesini asla ağırlaştırmaz.
+func hit_stop(duration: float = 0.024) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	if Engine.time_scale < 0.5:
 		return
-	Engine.time_scale = 0.08
-	get_tree().create_timer(duration, true, false, true).timeout.connect(func() -> void:
+	Engine.time_scale = 0.25
+	get_tree().create_timer(minf(duration, 0.028), true, false, true).timeout.connect(func() -> void:
 		Engine.time_scale = 1.0
 	)
+
+
+var _burst_pool: Array[CPUParticles2D] = []
+var _burst_cursor: int = 0
+const BURST_POOL_SIZE: int = 24
+
+var _shatter_pool: Array[Sprite2D] = []
+var _shatter_cursor: int = 0
+const SHATTER_POOL_SIZE: int = 64
+
+
+func _ensure_shatter_pool() -> void:
+	if _fx_layer == null or _soft_square_tex == null or not _shatter_pool.is_empty():
+		return
+	for _i in range(SHATTER_POOL_SIZE):
+		var sp := Sprite2D.new()
+		sp.texture = _soft_square_tex
+		sp.visible = false
+		_fx_layer.add_child(sp)
+		_shatter_pool.append(sp)
+
+
+## Block Blast tarzı 4'lü dönen küp parçalanma efekti (sıfır tahsisli 64'lü havuz, 60 FPS).
+func shatter_tile_at(world_pos: Vector2, tile_size: float, color: Color) -> void:
+	if _fx_layer == null or _soft_square_tex == null or DisplayServer.get_name() == "headless":
+		return
+	_ensure_shatter_pool()
+	if _shatter_pool.is_empty():
+		return
+	var tex_sz: float = maxf(1.0, float(_soft_square_tex.get_width()))
+	var quad_sz: float = maxf(10.0, tile_size * 0.46)
+	var base_sc: float = quad_sz / tex_sz
+	var offsets: Array[Vector2] = [
+		Vector2(-quad_sz * 0.52, -quad_sz * 0.52),
+		Vector2(quad_sz * 0.52, -quad_sz * 0.52),
+		Vector2(-quad_sz * 0.52, quad_sz * 0.52),
+		Vector2(quad_sz * 0.52, quad_sz * 0.52)
+	]
+	for q in range(4):
+		var sp: Sprite2D = _shatter_pool[_shatter_cursor]
+		_shatter_cursor = (_shatter_cursor + 1) % _shatter_pool.size()
+		var start_p: Vector2 = world_pos + offsets[q]
+		sp.position = start_p
+		sp.rotation = 0.0
+		sp.scale = Vector2(base_sc, base_sc)
+		sp.modulate = color.lightened(0.18) if q < 2 else color
+		sp.visible = true
+
+		var dir_x: float = (-1.0 if q % 2 == 0 else 1.0) * randf_range(55.0, 155.0)
+		var peak_y: float = randf_range(-135.0, -65.0) if q < 2 else randf_range(-85.0, -35.0)
+		var fall_y: float = randf_range(120.0, 230.0)
+		var spin: float = (-1.0 if q % 2 == 0 else 1.0) * randf_range(4.5, 9.5)
+		var dur: float = randf_range(0.34, 0.46)
+		var tw := sp.create_tween()
+		tw.set_parallel(true)
+		tw.tween_method(func(t: float) -> void:
+			if not is_instance_valid(sp):
+				return
+			# Parabolik sıçrama + yerçekimi düşüşü
+			var px: float = start_p.x + dir_x * t
+			var py: float = start_p.y + peak_y * t + fall_y * t * t
+			sp.position = Vector2(px, py)
+		, 0.0, 1.0, dur)
+		tw.tween_property(sp, "rotation", spin, dur)
+		tw.tween_property(sp, "scale", Vector2(base_sc * 0.15, base_sc * 0.15), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(sp, "modulate:a", 0.0, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.chain().tween_callback(func() -> void:
+			if is_instance_valid(sp):
+				sp.visible = false
+		)
+
+
+## Büyük kombo yazısının arkasında dönen altın yıldız ışınları (Block Blast starburst).
+func spawn_starburst(center: Vector2, color: Color = Color("#FDE047")) -> void:
+	if _fx_layer == null or DisplayServer.get_name() == "headless":
+		return
+	var sb := Control.new()
+	sb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sb.position = center
+	var state := {"rot": 0.0, "sc": 0.25, "a": 0.85}
+	sb.draw.connect(func() -> void:
+		var r_out: float = 175.0 * float(state["sc"])
+		var r_in: float = 34.0 * float(state["sc"])
+		var a: float = float(state["a"])
+		var rot: float = float(state["rot"])
+		for i in range(10):
+			var ang: float = rot + float(i) * TAU / 10.0
+			var d1 := Vector2(cos(ang), sin(ang))
+			var d2 := Vector2(cos(ang + 0.19), sin(ang + 0.19))
+			var poly := PackedVector2Array([d1 * r_in, d1 * r_out, d2 * r_out, d2 * r_in])
+			sb.draw_colored_polygon(poly, Color(color.r, color.g, color.b, a * 0.55))
+		sb.draw_circle(Vector2.ZERO, r_in * 1.4, Color(1.0, 0.98, 0.82, a * 0.5))
+	)
+	_fx_layer.add_child(sb)
+	var tw := sb.create_tween()
+	tw.set_parallel(true)
+	tw.tween_method(func(v: float) -> void:
+		state["sc"] = v
+		sb.queue_redraw()
+	, 0.25, 1.15, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(v: float) -> void:
+		state["rot"] = v
+		sb.queue_redraw()
+	, 0.0, 0.9, 0.55)
+	tw.tween_method(func(v: float) -> void:
+		state["a"] = v
+		sb.queue_redraw()
+	, 0.85, 0.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(sb.queue_free)
+
+
+func _ensure_burst_pool() -> void:
+	if _fx_layer == null or not _burst_pool.is_empty():
+		return
+	var v_max: float = 280.0
+	for _i in range(BURST_POOL_SIZE):
+		var p := CPUParticles2D.new()
+		p.texture = _soft_square_tex
+		p.emitting = false
+		p.one_shot = true
+		p.amount = 8
+		p.lifetime = 0.30
+		p.explosiveness = 0.96
+		p.spread = 180.0
+		p.gravity = Vector2(0.0, 340.0)
+		p.initial_velocity_min = v_max * INV_PHI2
+		p.initial_velocity_max = v_max
+		p.scale_amount_max = 1.0
+		p.scale_amount_min = INV_PHI2
+		_fx_layer.add_child(p)
+		_burst_pool.append(p)
 
 
 func burst_at(world_pos: Vector2, color: Color, amount: int = 8) -> void:
 	if _fx_layer == null:
 		return
-	var p := CPUParticles2D.new()
+	_ensure_burst_pool()
+	if _burst_pool.is_empty():
+		return
+	var p: CPUParticles2D = _burst_pool[_burst_cursor]
+	_burst_cursor = (_burst_cursor + 1) % _burst_pool.size()
 	p.position = world_pos
-	p.texture = _soft_square_tex
-	p.emitting = true
-	p.one_shot = true
-	p.amount = maxi(5, amount)
-	p.lifetime = 0.30
-	p.explosiveness = 0.96
-	p.spread = 180.0
-	p.gravity = Vector2(0.0, 340.0)
-	var v_max: float = 280.0
-	p.initial_velocity_min = v_max * INV_PHI2
-	p.initial_velocity_max = v_max
-	p.scale_amount_max = 1.0
-	p.scale_amount_min = INV_PHI2
+	p.amount = clampi(amount, 5, 16)
 	p.color = color
-	p.finished.connect(p.queue_free)
-	_fx_layer.add_child(p)
+	p.restart()
+	p.emitting = true
 
 
 func spawn_golden_ring(center: Vector2, max_radius: float, color: Color) -> void:
@@ -135,19 +259,34 @@ func flash_line(center: Vector2, size: Vector2, color: Color) -> void:
 	var tex_sz: float = maxf(1.0, float(_soft_square_tex.get_width()))
 	var start_scale := Vector2(maxf(1.0, size.x) / tex_sz, maxf(1.0, size.y) / tex_sz)
 	sprite.scale = start_scale
-	sprite.modulate = Color(color.r, color.g, color.b, 0.42)
+	sprite.modulate = Color(color.r, color.g, color.b, 0.82)
 	_fx_layer.add_child(sprite)
 
+	# Beyaz-parlak çekirdek şimşek şeridi (Block Blast neon beam sweep)
+	var core := Sprite2D.new()
+	core.texture = _soft_square_tex
+	core.position = center
 	var is_horizontal: bool = size.x >= size.y
-	var end_scale := Vector2(start_scale.x * 1.05, 0.04) if is_horizontal else Vector2(0.04, start_scale.y * 1.05)
+	core.scale = Vector2(start_scale.x, start_scale.y * 0.42) if is_horizontal else Vector2(start_scale.x * 0.42, start_scale.y)
+	core.modulate = Color(1.0, 0.99, 0.90, 0.95)
+	_fx_layer.add_child(core)
 
-	var dur: float = 0.14
+	var end_scale := Vector2(start_scale.x * 1.08, 0.04) if is_horizontal else Vector2(0.04, start_scale.y * 1.08)
+
+	var dur: float = 0.24
 	var tw := sprite.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(sprite, "scale", end_scale, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(sprite, "modulate:a", 0.0, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.chain().tween_callback(sprite.queue_free)
-	spawn_golden_ring(center, minf(size.x, size.y) * PHI, color)
+	tw.tween_property(core, "scale", end_scale * 0.5, dur * 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(core, "modulate:a", 0.0, dur * 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(func() -> void:
+		if is_instance_valid(sprite):
+			sprite.queue_free()
+		if is_instance_valid(core):
+			core.queue_free()
+	)
+	spawn_golden_ring(center, minf(size.x, size.y) * PHI * 1.3, color)
 
 
 func play_all_clear_celebration(board_center: Vector2) -> void:

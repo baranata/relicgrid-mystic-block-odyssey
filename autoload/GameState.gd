@@ -132,13 +132,21 @@ var claimed_achievements: Array = []
 const ACHIEVEMENTS: Array = [
 	{"id": "lines_10", "title": "10 satır temizle", "stat": "lines", "target": 10, "coins": 50},
 	{"id": "lines_100", "title": "100 satır temizle", "stat": "lines", "target": 100, "coins": 150},
+	{"id": "lines_500", "title": "500 satır temizle", "stat": "lines", "target": 500, "coins": 300},
+	{"id": "lines_2000", "title": "2000 satır temizle", "stat": "lines", "target": 2000, "coins": 600},
 	{"id": "combo_3", "title": "3x KOMBO", "stat": "combo", "target": 3, "coins": 80},
-	{"id": "combo_5", "title": "5x KOMBO", "stat": "combo", "target": 5, "coins": 200},
-	{"id": "score_1000", "title": "1000 puan yap", "stat": "best", "target": 1000, "coins": 100},
-	{"id": "score_5000", "title": "5000 puan yap", "stat": "best", "target": 5000, "coins": 250},
+	{"id": "combo_5", "title": "5x KOMBO", "stat": "combo", "target": 5, "coins": 180},
+	{"id": "combo_10", "title": "10x KOMBO", "stat": "combo", "target": 10, "coins": 320},
+	{"id": "combo_25", "title": "25x KOMBO", "stat": "combo", "target": 25, "coins": 550},
+	{"id": "score_1000", "title": "1.000 puan yap", "stat": "best", "target": 1000, "coins": 100},
+	{"id": "score_5000", "title": "5.000 puan yap", "stat": "best", "target": 5000, "coins": 220},
+	{"id": "score_15000", "title": "15.000 puan yap", "stat": "best", "target": 15000, "coins": 400},
+	{"id": "score_50000", "title": "50.000 puan yap", "stat": "best", "target": 50000, "coins": 750},
 	{"id": "games_10", "title": "10 oyun bitir", "stat": "games", "target": 10, "coins": 100},
-	{"id": "stage_5", "title": "MACERA 5", "stat": "stage", "target": 5, "coins": 150}
-] # "YYYY-MM-DD"
+	{"id": "games_50", "title": "50 oyun bitir", "stat": "games", "target": 50, "coins": 350},
+	{"id": "stage_25", "title": "MACERA 25", "stat": "stage", "target": 25, "coins": 250},
+	{"id": "stage_100", "title": "MACERA 100", "stat": "stage", "target": 100, "coins": 650}
+]
 
 
 func can_claim_daily_login() -> bool:
@@ -418,6 +426,7 @@ func record_campaign_victory(stage: int, score: int, stars: int) -> Dictionary:
 	coins += coin_gain
 	var league_gain: int = maxi(40, int(round(float(score) * 0.25)) + stars * 35)
 	add_weekly_points(league_gain, false)
+	AnalyticsManager.log_event("campaign_stage_result", {"stage": stage, "won": true, "stars": stars, "score": score})
 	save_game()
 	state_updated.emit()
 	return {
@@ -455,6 +464,7 @@ func record_daily_victory(score: int) -> Dictionary:
 	if not already_done:
 		coins += coin_gain
 		add_weekly_points(league_gain, false)
+		AnalyticsManager.log_event("economy_flow", {"source": "daily", "coins": coin_gain, "lp": league_gain})
 	save_game()
 	state_updated.emit()
 	return {
@@ -484,14 +494,22 @@ func record_endless_run(score: int, is_special: bool = false, already_rewarded_s
 	var reward_score: int = maxi(0, score - already_rewarded_score)
 	var coin_gain: int = 0
 	var league_gain: int = 0
-	if already_rewarded_score <= 0:
-		coin_gain = maxi(10, int(floor(float(reward_score) / 35.0)))
-		league_gain = maxi(15, int(round(float(reward_score) * (0.28 if is_special else 0.22))))
-	elif reward_score > 0:
-		coin_gain = int(floor(float(reward_score) / 35.0))
-		league_gain = int(round(float(reward_score) * (0.28 if is_special else 0.22)))
+	# Azalan verimli ekonomi eğrisi: ilk 3000 skor lineer, sonrası karekök + oyun başı tavan
+	if reward_score > 0 or already_rewarded_score <= 0:
+		var lin_s: float = minf(float(reward_score), 3000.0)
+		var tail_s: float = maxf(0.0, float(reward_score) - 3000.0)
+		var lp_mult: float = 0.12 if is_special else 0.10
+		var raw_coins: int = int(floor(lin_s / 50.0 + sqrt(tail_s / 15.0)))
+		var raw_lp: int = int(round(lin_s * lp_mult + sqrt(tail_s * (7.5 if is_special else 5.5))))
+		if already_rewarded_score <= 0:
+			coin_gain = clampi(raw_coins, 10, 180)
+			league_gain = clampi(raw_lp, 15, 700)
+		else:
+			coin_gain = clampi(raw_coins, 0, 120)
+			league_gain = clampi(raw_lp, 0, 450)
 	coins += coin_gain
 	add_weekly_points(league_gain, false)
+	AnalyticsManager.log_event("economy_flow", {"source": "endless", "coins": coin_gain, "lp": league_gain})
 	save_game()
 	state_updated.emit()
 	return {
@@ -507,13 +525,14 @@ func record_failed_attempt_points(score: int, already_rewarded_score: int = 0) -
 	if reward_score <= 0:
 		return {"league_gain": 0, "coin_gain": 0}
 	var first_time: bool = already_rewarded_score <= 0
-	var coin_gain: int = int(floor(float(reward_score) / 60.0))
-	var league_gain: int = int(round(float(reward_score) * 0.10))
+	var coin_gain: int = mini(60, int(floor(float(reward_score) / 60.0)))
+	var league_gain: int = mini(220, int(round(float(reward_score) * 0.10)))
 	if first_time:
 		coin_gain = maxi(5, coin_gain)
 		league_gain = maxi(10, league_gain)
 	coins += coin_gain
 	add_weekly_points(league_gain, false)
+	AnalyticsManager.log_event("economy_flow", {"source": "failed_attempt", "coins": coin_gain, "lp": league_gain})
 	save_game()
 	state_updated.emit()
 	return {"league_gain": league_gain, "coin_gain": coin_gain}

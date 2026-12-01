@@ -237,6 +237,7 @@ func _run_interstitial(placement: String, then_do: Callable) -> void:
 	_recover_pending = _backoff_level > 0
 	_roll_jitter()
 	_save()
+	AnalyticsManager.log_event("interstitial_shown", {"placement": placement})
 	interstitial_finished.emit(placement)
 	_show_gift_wheel(then_do)
 

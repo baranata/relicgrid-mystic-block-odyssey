@@ -38,6 +38,8 @@ func _ready() -> void:
 	move_child(_bg_rect, 0)
 
 	_build_ui()
+	if has_node("SafeMargin"):
+		ThemeManager.apply_safe_area_margins($SafeMargin)
 	_refresh_standings()
 
 

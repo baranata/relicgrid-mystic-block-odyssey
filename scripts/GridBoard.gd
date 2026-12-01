@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 			var cell: Dictionary = row_arr[c]
 			var anim_t: float = float(cell.get("pop_t", 1.0))
 			if anim_t < 1.0:
-				cell["pop_t"] = minf(1.0, anim_t + delta / 0.05)
+				cell["pop_t"] = minf(1.0, anim_t + delta / 0.12)
 				needs_redraw = true
 			var flash_t: float = float(cell.get("flash_t", 0.0))
 			if flash_t > 0.0:
@@ -335,15 +335,17 @@ func _spawn_pooled_wave_pop(r: int, c: int, col: Color, delay: float) -> void:
 		return
 
 	var world_pos: Vector2 = get_cell_global_center(r, c)
+	var tile_w: float = rect.size.x
 	var tw := create_tween()
 	if delay > 0.001:
 		tw.tween_interval(delay)
 	tw.tween_callback(func() -> void:
-		JuicyEffectsManager.burst_at(world_pos, col, 8)
+		JuicyEffectsManager.shatter_tile_at(world_pos, tile_w, col)
+		JuicyEffectsManager.burst_at(world_pos, col, 9)
 	)
-	tw.tween_property(sp, "scale", Vector2(base_scale * 1.32, base_scale * 1.32), 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(sp, "scale", Vector2(0.05, 0.05), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(sp, "modulate:a", 0.0, 0.14)
+	tw.tween_property(sp, "scale", Vector2(base_scale * 1.38, base_scale * 1.38), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sp, "scale", Vector2(0.05, 0.05), 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(sp, "modulate:a", 0.0, 0.10)
 	tw.tween_callback(func() -> void: _return_fx_node(sp))
 
 
@@ -910,7 +912,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 			if not bool(cell["occupied"]):
 				continue
 			var obs: int = int(cell["obstacle"])
-			var wave_delay: float = 0.0
+			var wave_delay: float = Vector2(coord).distance_to(wave_origin) * 0.032
 
 			if obs == LevelGenerator.ObstacleType.NONE:
 				var burst_col: Color = COLOR_GOLD_GLOW if bool(cell.get("special_rune", false)) else PieceLibrary.get_palette(str(cell["palette_id"]))["highlight"]
@@ -993,7 +995,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 
 	var curse_spread_count: int = _tick_cursed_seals()
 
-	if spawn_dynamic_endless and (_turn_counter % 3 == 0):
+	if spawn_dynamic_endless and (_turn_counter % 4 == 0):
 		_spawn_dynamic_special_tile()
 
 	# Puanlama
@@ -1004,7 +1006,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 
 	if scoring_mode == LevelGenerator.MODE_NORMAL_ENDLESS:
 		if lines_count > 0 and streak_count >= 2:
-			streak_mult = 1.0 + float(streak_count - 1) * 0.5
+			streak_mult = minf(6.0, 1.0 + float(streak_count - 1) * 0.45)
 		var line_pts: int = int(round(float(lines_count * 100) * combo_factor * streak_mult))
 		total_gained = place_pts + line_pts
 	elif scoring_mode == LevelGenerator.MODE_SPECIAL_ENDLESS:
@@ -1012,11 +1014,11 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		var obs_pts: float = float(obstacles_broken * 150 + (obstacles_damaged - obstacles_broken) * 35)
 		var spec_pts: float = float(special_runes_cleared * 250)
 		if lines_count > 0 and streak_count >= 2:
-			streak_mult = 1.0 + float(streak_count - 1) * 0.5
+			streak_mult = minf(6.0, 1.0 + float(streak_count - 1) * 0.45)
 		total_gained = place_pts + int(round((base_clear + obs_pts + spec_pts) * streak_mult))
 	else:
 		if lines_count > 0 and streak_count >= 2:
-			streak_mult = 1.0 + float(streak_count - 1) * 0.4
+			streak_mult = minf(5.0, 1.0 + float(streak_count - 1) * 0.4)
 		var line_pts_std: int = int(round(float(lines_count * 100) * combo_factor * streak_mult))
 		var obs_pts_std: int = obstacles_broken * 100 + (obstacles_damaged - obstacles_broken) * 25
 		total_gained = place_pts + line_pts_std + obs_pts_std
@@ -1040,7 +1042,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		fever_moves_left = maxi(0, fever_moves_left - 1)
 		fever_charge = float(fever_moves_left) / 5.0
 	elif lines_count > 0:
-		fever_charge = minf(1.0, fever_charge + 0.28 * float(lines_count) + (0.14 if streak_count >= 2 else 0.0))
+		fever_charge = minf(1.0, fever_charge + 0.20 * float(lines_count) + (0.08 if streak_count >= 2 else 0.0))
 		if fever_charge >= 1.0:
 			fever_moves_left = 5
 			fever_activated = true
@@ -1062,6 +1064,8 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		if lines_count >= 2 or streak_count >= 3:
 			var shake_amt: float = 4.5 + float(lines_count) * 1.8
 			JuicyEffectsManager.shake(shake_amt, 0.16)
+			if lines_count >= 2 or get_occupied_count() == 0:
+				JuicyEffectsManager.hit_stop(0.035)
 		_spawn_floating_text("+%d" % total_gained, anchor_center, COLOR_GOLD_GLOW, 28)
 		if special_runes_cleared > 0:
 			_spawn_floating_text("RÜN +%d" % (special_runes_cleared * 250), anchor_center + Vector2(0, 30), COLOR_GOLD_GLOW, 22)
@@ -1192,7 +1196,7 @@ func _spawn_dynamic_special_tile() -> void:
 			"skip_next_tick": false, "palette_id": "relic_stone", "rune_id": 0,
 			"special_rune": false, "pop_t": 0.0, "flash_t": 0.8
 		}
-	elif roll < 0.84:
+	elif roll < 0.84 or get_bomb_count() >= 2:
 		cells[pick.y][pick.x] = {
 			"active": true, "occupied": true, "obstacle": LevelGenerator.ObstacleType.FROZEN_RELIC,
 			"hp": 1, "max_hp": 1, "ice_layers": 2, "curse_timer": 0, "curse_max": 7,
@@ -1256,7 +1260,12 @@ func _tick_cursed_seals() -> int:
 					empty_active_total -= 1
 					spread_total += 1
 					JuicyEffectsManager.burst_at(get_cell_global_center(target.y, target.x), Color("#C084FC"), 10)
-			cell["curse_timer"] = maxi(5, int(cell.get("curse_max", 7)))
+			# Bomba 1 kez taş yaydıktan sonra sonsuz döngüye girmek yerine 1-HP çatlak taşa dönüşür
+			cell["obstacle"] = LevelGenerator.ObstacleType.CRACKED_STONE
+			cell["hp"] = 1
+			cell["max_hp"] = 1
+			cell["curse_timer"] = 0
+			cell["palette_id"] = "relic_stone"
 			cell["flash_t"] = 1.0
 		else:
 			cell["curse_timer"] = cur_t
@@ -1354,27 +1363,17 @@ func _draw() -> void:
 
 			if bool(cell["occupied"]):
 				var pop_t: float = float(cell.get("pop_t", 1.0))
-				var scale_f: float = 1.0
+				var tile_rect: Rect2 = rect
+				# Tek temiz 0.12sn Hamur Squash & Stretch eğrisi
 				if pop_t < 1.0:
-					# 0.12sn esneme (squash & stretch): 1.0 -> 1.10 -> 0.97 -> 1.0
-					if pop_t < 0.45:
-						scale_f = lerpf(1.0, 1.10, pop_t / 0.45)
-					elif pop_t < 0.78:
-						scale_f = lerpf(1.10, 0.97, (pop_t - 0.45) / 0.33)
-					else:
-						scale_f = lerpf(0.97, 1.0, (pop_t - 0.78) / 0.22)
-				var tile_rect: Rect2 = _scaled_rect(rect, scale_f)
-				# Hamur Jöle Ezilmesi (Clay Squash & Stretch): yeni düşen blok 0.05 sn ezilip geri seker!
-				var p_anim: float = float(cell.get("pop_t", 1.0))
-				if p_anim < 1.0:
-					var sq: float = sin(p_anim * PI)
+					var sq: float = sin(pop_t * PI)
 					var sx: float = 1.0 + sq * 0.16
-					var sy: float = 1.0 - sq * 0.13
+					var sy: float = 1.0 - sq * 0.12
 					var nsz := Vector2(tile_rect.size.x * sx, tile_rect.size.y * sy)
 					tile_rect = Rect2(tile_rect.get_center() - nsz * 0.5, nsz)
 				var in_clear_preview: bool = ghost_clear_rows.has(r) or ghost_clear_cols.has(c)
 				if in_clear_preview:
-					tile_rect = _scaled_rect(tile_rect, 1.0 + 0.035 * gold_wave)
+					tile_rect = _scaled_rect(tile_rect, 1.0 + 0.055 * gold_wave)
 				var glow_amt: float = (0.70 + 0.30 * gold_wave) if in_clear_preview else float(cell.get("flash_t", 0.0))
 				var preview_pal: String = str(ghost_piece.get("palette_id", "")) if (in_clear_preview and ghost_active and ghost_valid and not ghost_piece.is_empty()) else ""
 				_draw_occupied_cell(tile_rect, cell, glow_amt, in_clear_preview, preview_pal)

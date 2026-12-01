@@ -65,6 +65,12 @@ func _notification(what: int) -> void:
 		if consent_granted:
 			total_play_seconds += get_session_seconds()
 			_session_start_msec = Time.get_ticks_msec()
+			_dirty = false
+			_flush_acc = 0.0
+			_save()
+		elif _dirty:
+			_dirty = false
+			_flush_acc = 0.0
 			_save()
 
 
@@ -107,6 +113,20 @@ func clear_telemetry_data(reset_consent: bool = false) -> void:
 		consent_granted = false
 		consent_timestamp = ""
 	_save()
+
+
+var _dirty: bool = false
+var _flush_acc: float = 0.0
+
+
+func _process(delta: float) -> void:
+	if not _dirty:
+		return
+	_flush_acc += delta
+	if _flush_acc >= 15.0:
+		_flush_acc = 0.0
+		_dirty = false
+		_save()
 
 
 func _record_session_start(today: String) -> void:
@@ -154,10 +174,12 @@ func log_event(event_name: String, params: Dictionary = {}) -> void:
 			bp[b_key] = int(bp.get(b_key, 0)) + 1
 		"revive_used":
 			stats["revives_used"] = int(stats["revives_used"]) + 1
-		"ad_watched":
+		"ad_watched", "interstitial_shown":
 			stats["ads_watched"] = int(stats["ads_watched"]) + 1
 		"purchase_completed":
 			stats["purchases_made"] = int(stats["purchases_made"]) + 1
+		"economy_flow", "campaign_stage_result":
+			pass
 		"game_over":
 			var sc: int = int(params.get("score", 0))
 			stats["games_finished"] = int(stats["games_finished"]) + 1
@@ -174,7 +196,13 @@ func log_event(event_name: String, params: Dictionary = {}) -> void:
 				recent_runs.pop_front()
 			_try_upload_snapshot()
 
-	_save()
+	# Yüksek frekanslı hamle olaylarında her kare diske yazma; 15sn batch kaydına bırak
+	if event_name == "piece_placed" or event_name == "line_cleared":
+		_dirty = true
+	else:
+		_dirty = false
+		_flush_acc = 0.0
+		_save()
 
 
 func get_session_seconds() -> int:

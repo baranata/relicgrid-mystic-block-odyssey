@@ -49,10 +49,11 @@ func _ready() -> void:
 	move_child(dust, 1)
 
 	ThemeManager.theme_changed.connect(_on_theme_changed)
+	ThemeManager.apply_safe_area_margins($SafeMargin)
 	_rebuild_menu()
 	if not AnalyticsManager.has_consent_decision and DisplayServer.get_name() != "headless":
 		_open_kvkk_consent_popup.call_deferred()
-	elif not ThemeManager.has_chosen_appearance and DisplayServer.get_name() != "headless":
+	elif GameState.first_launch_done and not ThemeManager.has_chosen_appearance and DisplayServer.get_name() != "headless":
 		_open_theme_picker_popup.call_deferred()
 	elif GameState.can_claim_daily_login():
 		_open_daily_login_popup.call_deferred()
@@ -65,13 +66,14 @@ func _open_kvkk_consent_popup() -> void:
 	_active_overlay = kv
 	kv.decided.connect(func(_granted: bool) -> void:
 		_active_overlay = null
-		if not ThemeManager.has_chosen_appearance:
-			_open_theme_picker_popup.call_deferred()
-		elif not GameState.first_launch_done:
+		# İlk açılışta çift modal duvarını önle: doğrudan oyuna gir, tema seçiciyi ilk dönüşe bırak
+		if not GameState.first_launch_done:
 			GameState.first_launch_done = true
 			GameState.active_mode = GameState.PlayMode.MODE_NORMAL_ENDLESS
 			GameState.save_game()
 			get_tree().change_scene_to_file.call_deferred("res://scenes/GameScene.tscn")
+		elif not ThemeManager.has_chosen_appearance:
+			_open_theme_picker_popup.call_deferred()
 		else:
 			_rebuild_menu.call_deferred()
 	)
@@ -115,6 +117,13 @@ func _on_theme_changed(_tid: String) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if _active_overlay != null and is_instance_valid(_active_overlay):
+			# Zorunlu KVKK onay penceresi geri tuşuyla atlanamaz; diğer tüm paneller kapanır
+			if _active_overlay.get_script() == KvkkConsentModalScript:
+				return
+			AudioManager.play_ui_click()
+			_active_overlay.queue_free()
+			_active_overlay = null
+			_rebuild_menu.call_deferred()
 			return
 		if _endless_modal != null and is_instance_valid(_endless_modal) and _endless_modal.visible:
 			AudioManager.play_ui_click()
@@ -212,16 +221,17 @@ func _rebuild_menu() -> void:
 	hero_vb.add_child(orb_center)
 	var ribbon := Control.new()
 	ribbon.custom_minimum_size = Vector2(0, 96)
+	var ribbon_col: Color = ThemeManager.variant_bg("danger", Color("#F0857A"))
 	ribbon.draw.connect(func() -> void:
 		var rw: float = minf(ribbon.size.x, 520.0)
 		var rr := Rect2(Vector2((ribbon.size.x - rw) * 0.5, 8), Vector2(rw, 76))
-		ClayArt.puffy(ribbon, rr, Color("#F0857A"), 38.0, 9.0)
+		ClayArt.puffy(ribbon, rr, ribbon_col, 38.0, 9.0)
 	)
 	var title_lbl := ThemeManager.make_title("RelicGrid", 60, Color("#FFFFFF"))
 	title_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	title_lbl.offset_bottom = -6
 	title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title_lbl.add_theme_color_override("font_outline_color", Color("#B5524A"))
+	title_lbl.add_theme_color_override("font_outline_color", ribbon_col.darkened(0.45))
 	title_lbl.add_theme_constant_override("outline_size", 10)
 	ribbon.add_child(title_lbl)
 	hero_vb.add_child(ribbon)
@@ -256,7 +266,10 @@ func _rebuild_menu() -> void:
 	if saved_endless_mode != -1 and saved_endless_score > 0:
 		endless_btn_txt = "%s  ·  %d" % [ThemeManager.t("endless"), saved_endless_score]
 
+	var endless_row := HBoxContainer.new()
+	endless_row.add_theme_constant_override("separation", 10)
 	var btn_endless := ThemeManager.make_button(endless_btn_txt, 36, "danger", 30, "play")
+	btn_endless.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_endless.custom_minimum_size = Vector2(0, 112)
 	btn_endless.pressed.connect(func() -> void:
 		AudioManager.play_pickup()
@@ -267,14 +280,25 @@ func _rebuild_menu() -> void:
 		else:
 			_endless_modal.visible = true
 	)
-	action_vb.add_child(btn_endless)
+	endless_row.add_child(btn_endless)
+
+	# Kayıtlı oyun varken de Normal/Özel Sonsuz seçimine erişim sağlayan kompakt mod butonu
+	if saved_endless_mode != -1:
+		var btn_switch := ThemeManager.make_button("MOD", 18, "purple", 26, "refresh")
+		btn_switch.custom_minimum_size = Vector2(114, 112)
+		btn_switch.pressed.connect(func() -> void:
+			AudioManager.play_ui_click()
+			_endless_modal.visible = true
+		)
+		endless_row.add_child(btn_switch)
+	action_vb.add_child(endless_row)
 
 	# 2'li temiz yan modlar: MACERA + GÜNLÜK
 	var sub_grid := GridContainer.new()
 	sub_grid.columns = 2
 	sub_grid.add_theme_constant_override("h_separation", 14)
 
-	var btn_camp := _make_mode_button("%s%d/100" % [ThemeManager.t("adventure_prefix"), GameState.unlocked_stage], "sword", "emerald", func() -> void:
+	var btn_camp := _make_mode_button("%s%d/%d" % [ThemeManager.t("adventure_prefix"), GameState.unlocked_stage, GameState.MAX_CAMPAIGN_STAGE], "sword", "emerald", func() -> void:
 		GameState.campaign_page = int((GameState.unlocked_stage - 1) / 20)
 		get_tree().change_scene_to_file("res://scenes/CampaignMap.tscn")
 	)
