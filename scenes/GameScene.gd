@@ -47,6 +47,7 @@ var piece_tray: PieceTray
 # Üst Bar ve HUD
 var _bg_rect: ColorRect
 var _score_holder: Control
+var _combo_pause_announced: bool = false
 var _title_lbl: Label
 var _coin_lbl: Label
 var _sound_btn: Button
@@ -275,7 +276,7 @@ func _build_layout() -> void:
 	_combo_grace_row.add_theme_constant_override("separation", 8)
 	_combo_grace_row.visible = false
 
-	_combo_hud_label = ThemeManager.make_label("COMBO x1 (2 hamle)", 13, "gold_light")
+	_combo_hud_label = ThemeManager.make_title("", 18, "gold_light", false)
 	_combo_grace_row.add_child(_combo_hud_label)
 
 	_combo_grace_bar = ProgressBar.new()
@@ -720,9 +721,19 @@ func _on_combo_changed(combo_streak: int, remaining_grace: int, max_grace: int) 
 		_combo_grace_row.visible = false
 		return
 	_combo_grace_row.visible = true
-	_combo_hud_label.text = "COMBO x%d (%d hamle)" % [combo_streak, remaining_grace]
-	_combo_grace_bar.max_value = float(maxi(1, max_grace))
-	_combo_grace_bar.value = float(remaining_grace)
+	if grid_board != null and grid_board.combo_paused:
+		_combo_hud_label.text = ThemeManager.localize("KOMBO x%d DURAKLADI · İLK TAŞLA TEMİZLE!") % combo_streak
+		_combo_grace_bar.max_value = 1.0
+		_combo_grace_bar.value = 1.0
+		if not _combo_pause_announced:
+			_combo_pause_announced = true
+			show_combo_popup(ThemeManager.localize("KOMBO DURAKLADI!"), Color("#F97316"))
+	else:
+		_combo_pause_announced = false
+		var safe: bool = grid_board != null and grid_board.round_had_clear
+		_combo_hud_label.text = (ThemeManager.localize("KOMBO x%d · GÜVENDE") % combo_streak) if safe else (ThemeManager.localize("KOMBO x%d · %d TAŞTA TEMİZLE") % [combo_streak, remaining_grace])
+		_combo_grace_bar.max_value = float(maxi(1, max_grace))
+		_combo_grace_bar.value = float(remaining_grace)
 
 
 # --- PAUSE, SES, TİTREŞİM ---
@@ -1057,7 +1068,10 @@ func _on_piece_placed(summary: Dictionary) -> void:
 			var to_p: Vector2 = _score_holder.global_position + _score_holder.size * 0.5
 			JuicyEffectsManager.fly_orbs_to(from_p, to_p, Color("#FDE047"), mini(8, 3 + lines_c * 2), _bounce_score_pill)
 
-		if bool(summary.get("fever_activated", false)):
+		if bool(summary.get("combo_rescued", false)):
+			show_combo_popup(ThemeManager.localize("KOMBO KURTARILDI! x%d") % streak_c, Color("#34D399"))
+			JuicyEffectsManager.shake(6.0, 0.18)
+		elif bool(summary.get("fever_activated", false)):
 			show_combo_popup("★ FEVER x2! ★", Color("#F97316"))
 		else:
 			var hype_level: int = maxi(lines_c, streak_c)
@@ -1073,8 +1087,12 @@ func _on_piece_placed(summary: Dictionary) -> void:
 
 		# All-Clear Bonusu: 8x8 alanda blok kalmayınca ekstra +500 puan + 0.45 sn kutlama yazısı!
 		if int(summary.get("occupied_count", 1)) == 0:
-			var bonus: int = 500
-			var gold_bonus: int = 25
+			# Tahta temizlendi: büyük ödül (komboyla büyür) + Fever dolar
+			var bonus: int = 1500 + 400 * maxi(0, streak_c - 1)
+			var gold_bonus: int = 40 + 10 * mini(streak_c, 10)
+			grid_board.fever_charge = 1.0
+			grid_board.fever_moves_left = maxi(grid_board.fever_moves_left, 5)
+			grid_board.fever_changed.emit(grid_board.fever_charge, grid_board.fever_moves_left)
 			_add_score(bonus)
 			GameState.add_coins(gold_bonus, true)
 			AudioManager.play_all_clear()

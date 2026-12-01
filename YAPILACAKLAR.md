@@ -33,6 +33,13 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
    imkânsız parça vermek. Parça üretimi adil kalacak.
 6. **"Güçlendirici kullan" diye takılan ekran geri getirilmeyecek.** Bilerek kaldırıldı.
 7. **Günlük görevlerde reklam izleme görevi olmayacak.**
+8. **Oyun ortası geçiş reklamları AÇIK kalacak.** `AdManager.try_mid_game_break` kapatılmayacak
+   (proje sahibinin kararı; iki kez kapatıldı, iki kez geri açıldı). Sıklığı AYAR TABLOSU'ndan ayarlanır.
+9. **Kombo kuralı:** Her 3'lü turda en az bir temizleme yapılırsa kombo sürer. x3 ve üstü kombo bir turu
+   kaçırırsa duraklar; sonraki turun ilk taşı temizlerse kurtulur (zincir başına bir kez).
+   Kod: `GridBoard.end_round`, `place_piece`.
+10. **Parça dağıtımı adil:** `PieceTray._plan_tray` her seti vermeden önce dener; 3 parçanın da yerleşebildiği
+   ve temizleme fırsatı veren setleri seçer. Bilerek imkânsız set verilmez.
 
 **Çalışma şekli**
 - Her iş için ayrı commit at, mesajı ne yaptığını anlatsın.

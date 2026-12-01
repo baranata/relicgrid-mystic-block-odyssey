@@ -203,8 +203,14 @@ func get_current_threshold() -> float:
 ## (bkz. AYAR TABLOSU). protected_moment: Rekor Bölgesi ya da büyük kombo gibi oyuncunun
 ## keyif aldığı an; o zaman reklam bir sonraki araya kalır.
 ## Reklam gösterildiyse true döner; then_do çark kapanınca çalışır.
-func try_mid_game_break(_then_do: Callable, _protected_moment: bool = false) -> bool:
-	return false
+## ÖNEMLİ (proje sahibinin kararı): Oyun ortası geçiş reklamları AÇIK kalacak. Kapatmayın.
+## Sıklık sabit değil, reklam baskısına bağlı; ödüllü teklif reddedildikten hemen sonra,
+## Rekor Bölgesi'nde ve büyük kombolarda zaten çıkmaz. Ayar için AYAR TABLOSU'na bakın.
+func try_mid_game_break(then_do: Callable, protected_moment: bool = false) -> bool:
+	if protected_moment or not _should_show_interstitial():
+		return false
+	_run_interstitial("mid_game", then_do)
+	return true
 
 
 ## Oyun sonu ekranından ayrılırken (Tekrar / Ana Menü / Sonraki Bölüm) çağrılır.

@@ -44,6 +44,14 @@ var _booster_hover_cell: Vector2i = Vector2i(-1, -1)
 # Combo Grace durumu + FEVER / ATEŞ MODU durumu
 var streak_count: int = 0
 var moves_since_clear: int = 0
+## Tur tabanlı kombo: her 3'lü turda en az bir temizleme -> kombo sürer.
+## Yüksek komboda (COMBO_PAUSE_MIN+) bir tur kaçarsa kombo DURAKLAR; sonraki turun
+## ilk taşı temizlerse KURTULUR (zincir başına bir kez). Aksi halde kombo biter.
+const COMBO_PAUSE_MIN: int = 3
+var round_had_clear: bool = false
+var round_moves: int = 0
+var combo_paused: bool = false
+var combo_rescue_used: bool = false
 var fever_charge: float = 0.0
 var fever_moves_left: int = 0
 
@@ -140,6 +148,10 @@ func setup_from_level(config: Dictionary) -> void:
 	_turn_counter = 0
 	streak_count = 0
 	moves_since_clear = 0
+	round_had_clear = false
+	round_moves = 0
+	combo_paused = false
+	combo_rescue_used = false
 	fever_charge = 0.0
 	fever_moves_left = 0
 	fever_changed.emit(fever_charge, fever_moves_left)
@@ -266,16 +278,23 @@ func get_bomb_count() -> int:
 func get_remaining_grace_moves() -> int:
 	if streak_count <= 0:
 		return 0
-	return maxi(0, COMBO_GRACE_MAX - moves_since_clear)
+	if combo_paused:
+		return 1
+	# Bu turda temizleme yapıldıysa kombo güvende (3); yoksa kalan taş sayısı
+	return 3 if round_had_clear else maxi(0, 3 - round_moves)
 
 
 func _emit_combo_state() -> void:
-	combo_changed.emit(streak_count, get_remaining_grace_moves(), COMBO_GRACE_MAX)
+	combo_changed.emit(streak_count, get_remaining_grace_moves(), 3)
 
 
 func restore_combo_state(saved_streak: int, saved_moves_since_clear: int) -> void:
 	streak_count = maxi(0, saved_streak)
 	moves_since_clear = clampi(saved_moves_since_clear, 0, COMBO_GRACE_MAX)
+	round_had_clear = streak_count > 0
+	round_moves = 0
+	combo_paused = false
+	combo_rescue_used = false
 	_emit_combo_state()
 
 
@@ -829,9 +848,16 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 
 	var wave_origin: Vector2 = Vector2(float(anchor.x), float(anchor.y))
 
+	var combo_rescued: bool = false
+	var combo_lost: bool = false
 	if lines_count > 0:
+		if combo_paused:
+			combo_paused = false
+			combo_rescue_used = true
+			combo_rescued = true
 		streak_count += 1
 		moves_since_clear = 0
+		round_had_clear = true
 
 		# Satır ve sütun ışık dalgaları (JuicyEffectsManager.flash_line)
 		for r in full_rows:
@@ -955,12 +981,15 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 						nb_cell["pop_t"] = 0.35
 						JuicyEffectsManager.burst_at(get_cell_global_center(nb.y, nb.x), Color("#FDE68A"), 8)
 	else:
-		# 2 hamlelik Combo Grace: hemen sıfırlama, 2 boş hamleye kadar koru!
+		# Duraklamış kombo: yeni turun ilk taşı temizlemediyse kombo biter
+		if combo_paused and round_moves == 0:
+			combo_paused = false
+			combo_lost = streak_count > 0
+			streak_count = 0
+			combo_rescue_used = false
 		if streak_count > 0:
 			moves_since_clear += 1
-			if moves_since_clear >= COMBO_GRACE_MAX:
-				streak_count = 0
-				moves_since_clear = 0
+	round_moves += 1
 
 	var curse_spread_count: int = _tick_cursed_seals()
 
@@ -975,7 +1004,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 
 	if scoring_mode == LevelGenerator.MODE_NORMAL_ENDLESS:
 		if lines_count > 0 and streak_count >= 2:
-			streak_mult = 1.0 + float(streak_count - 1) * 0.35
+			streak_mult = 1.0 + float(streak_count - 1) * 0.5
 		var line_pts: int = int(round(float(lines_count * 100) * combo_factor * streak_mult))
 		total_gained = place_pts + line_pts
 	elif scoring_mode == LevelGenerator.MODE_SPECIAL_ENDLESS:
@@ -983,11 +1012,11 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		var obs_pts: float = float(obstacles_broken * 150 + (obstacles_damaged - obstacles_broken) * 35)
 		var spec_pts: float = float(special_runes_cleared * 250)
 		if lines_count > 0 and streak_count >= 2:
-			streak_mult = 1.0 + float(streak_count - 1) * 0.40
+			streak_mult = 1.0 + float(streak_count - 1) * 0.5
 		total_gained = place_pts + int(round((base_clear + obs_pts + spec_pts) * streak_mult))
 	else:
 		if lines_count > 0 and streak_count >= 2:
-			streak_mult = 1.0 + float(streak_count - 1) * 0.30
+			streak_mult = 1.0 + float(streak_count - 1) * 0.4
 		var line_pts_std: int = int(round(float(lines_count * 100) * combo_factor * streak_mult))
 		var obs_pts_std: int = obstacles_broken * 100 + (obstacles_damaged - obstacles_broken) * 25
 		total_gained = place_pts + line_pts_std + obs_pts_std
@@ -1063,6 +1092,9 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		"curse_spread": curse_spread_count,
 		"fever_active": fever_moves_left > 0,
 		"fever_activated": fever_activated,
+		"combo_paused": combo_paused,
+		"combo_rescued": combo_rescued,
+		"combo_lost": combo_lost,
 		"anchor_global": get_global_transform() * anchor_center
 	}
 	board_resolved.emit(summary)
@@ -1745,3 +1777,17 @@ func generate_gap_clearing_tray(shape_pool: Array[Dictionary], rng: RandomNumber
 					v_occ[r][c] = false
 
 	return chosen
+
+
+## 3'lü tur bitti (tepsi boşaldı). Tur içinde hiç temizleme yoksa kombo duraklar ya da biter.
+func end_round() -> void:
+	if streak_count > 0 and not round_had_clear:
+		if streak_count >= COMBO_PAUSE_MIN and not combo_rescue_used and not combo_paused:
+			combo_paused = true
+		else:
+			streak_count = 0
+			combo_paused = false
+			combo_rescue_used = false
+	round_had_clear = false
+	round_moves = 0
+	_emit_combo_state()

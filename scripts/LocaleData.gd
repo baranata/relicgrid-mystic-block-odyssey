@@ -49,7 +49,8 @@ const EXACT: Dictionary = {
 		"Aşağıdaki parçayı parmağınla tut ve tahtada parlayan boşluğa sürükle. Satır dolunca temizlenir.": "Hold the piece below and drag it to the glowing gap. A full row clears.",
 		"Harika! Şimdi kareyi koyup iki satırı aynı anda doldur. Buna KOMBO denir, daha çok puan verir.": "Great! Now place the square to fill two rows at once. That's a COMBO and scores more.",
 		"Sütunlar da temizlenir. Dikey parçayı parlayan yere koy.": "Columns clear too. Put the vertical piece in the glowing spot.",
-		"ŞİMDİ SEN OYNA": "YOUR TURN", "KARANLIK MOD": "DARK MODE",
+		"ŞİMDİ SEN OYNA": "YOUR TURN", "KOMBO DURAKLADI!": "COMBO PAUSED!", "KOMBO x%d DURAKLADI · İLK TAŞLA TEMİZLE!": "COMBO x%d PAUSED · CLEAR WITH YOUR FIRST PIECE!",
+		"KOMBO x%d · GÜVENDE": "COMBO x%d · SAFE", "KOMBO x%d · %d TAŞTA TEMİZLE": "COMBO x%d · CLEAR WITHIN %d", "KOMBO KURTARILDI! x%d": "COMBO SAVED! x%d", "GİT": "GO", "KARANLIK MOD": "DARK MODE",
 		"Parçalar tahtaya sığmazsa oyun biter, tahtayı boş tutmaya çalış.": "If no piece fits, the game ends. Keep the board clear.",
 		"Hedef": "Goal", "ÖZEL ∞": "SPECIAL ∞",
 		"REKLAM  ·  NO ADS": "AD  ·  NO ADS", "GÜNLÜK ÖDÜL": "DAILY REWARD", "KAPAT": "CLOSE"

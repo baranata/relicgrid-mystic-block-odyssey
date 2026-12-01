@@ -27,6 +27,13 @@ var _arrow_base: Vector2 = Vector2.ZERO
 var _time: float = 0.0
 var _dark: bool = false
 var _nodes: Dictionary = {}
+## Harita 20'şer bölümlük bölgelere bölünür (telefonda dev tek sayfa yerine): 0 = 1-20, 1 = 21-40 ...
+var _chapter: int = 0
+var _first: int = 1
+var _last: int = 20
+var _chapter_lbl: Label
+var _prev_btn: Button
+var _next_btn: Button
 var _drag_press_pos: Vector2 = Vector2.ZERO
 var _scroll_drag_moved: bool = false
 
@@ -59,6 +66,7 @@ func _ready() -> void:
 	_bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_bg_rect)
 	move_child(_bg_rect, 0)
+	_chapter = _chapter_of(GameState.unlocked_stage)
 	_build_ui()
 	_scroll_to_stage.call_deferred(GameState.unlocked_stage)
 
@@ -94,7 +102,7 @@ func _build_ui() -> void:
 	var title_lbl := ThemeManager.make_title("MACERA", 30, "gold_light", true)
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.add_child(title_lbl)
-	var focus_btn := ThemeManager.make_button("BÖLÜMÜM", 15, "emerald", 16)
+	var focus_btn := ThemeManager.make_button("GİT", 16, "emerald", 16, "play")
 	focus_btn.custom_minimum_size = Vector2(114, 52)
 	focus_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -107,6 +115,21 @@ func _build_ui() -> void:
 	top_bar.add_child(star_pill)
 	main_vbox.add_child(top_bar)
 
+	var nav := HBoxContainer.new()
+	nav.add_theme_constant_override("separation", 8)
+	_prev_btn = ThemeManager.make_button("", 18, "stone", 18, "back")
+	_prev_btn.custom_minimum_size = Vector2(64, 50)
+	_prev_btn.pressed.connect(func() -> void: _set_chapter(_chapter - 1, true))
+	nav.add_child(_prev_btn)
+	_chapter_lbl = ThemeManager.make_label("", 18, "text_main", true)
+	_chapter_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nav.add_child(_chapter_lbl)
+	_next_btn = ThemeManager.make_button("", 18, "stone", 18, "play")
+	_next_btn.custom_minimum_size = Vector2(64, 50)
+	_next_btn.pressed.connect(func() -> void: _set_chapter(_chapter + 1, false))
+	nav.add_child(_next_btn)
+	main_vbox.add_child(nav)
+
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -116,17 +139,12 @@ func _build_ui() -> void:
 	_map = Control.new()
 	_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_map.mouse_filter = Control.MOUSE_FILTER_PASS
-	_map.custom_minimum_size = Vector2(0, TOP_PAD + float(GameState.MAX_CAMPAIGN_STAGE) * ROW_H + BOTTOM_PAD)
+	_map.custom_minimum_size = Vector2(0, TOP_PAD + float(STAGES_PER_BIOME) * ROW_H + BOTTOM_PAD)
 	_map.draw.connect(_draw_map)
 	_map.resized.connect(_layout_nodes)
 	_scroll.add_child(_map)
 	main_vbox.add_child(_scroll)
 	_scroll.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _map.queue_redraw())
-
-	for st in range(1, GameState.MAX_CAMPAIGN_STAGE + 1):
-		var node := _create_stage_node(st)
-		_map.add_child(node)
-		_nodes[st] = node
 
 	_arrow = Control.new()
 	_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -137,11 +155,49 @@ func _build_ui() -> void:
 		_arrow.draw_colored_polygon(pts, Color("#F6CB47"))
 	)
 	_map.add_child(_arrow)
+	_rebuild_chapter()
+
+
+func _chapter_of(st: int) -> int:
+	return clampi((st - 1) / STAGES_PER_BIOME, 0, (GameState.MAX_CAMPAIGN_STAGE - 1) / STAGES_PER_BIOME)
+
+
+func _rebuild_chapter() -> void:
+	_first = _chapter * STAGES_PER_BIOME + 1
+	_last = mini(_first + STAGES_PER_BIOME - 1, GameState.MAX_CAMPAIGN_STAGE)
+	for st in _nodes.keys():
+		(_nodes[st] as Control).queue_free()
+	_nodes.clear()
+	for st in range(_first, _last + 1):
+		var node := _create_stage_node(st)
+		_map.add_child(node)
+		_nodes[st] = node
+	_map.move_child(_arrow, -1)
+	var biome: String = ThemeManager.localize(LevelGenerator.get_biome_name_for_stage(_first).to_upper())
+	_chapter_lbl.text = "%s  ·  %d-%d" % [biome, _first, _last]
+	_prev_btn.disabled = _chapter <= 0
+	_next_btn.disabled = _last >= GameState.MAX_CAMPAIGN_STAGE
+	var cur: int = GameState.unlocked_stage
+	_arrow.visible = cur >= _first and cur <= _last
+	_layout_nodes.call_deferred()
+
+
+## Bölge değiştir; geri giderken haritanın tepesinden, ileri giderken dibinden başla.
+func _set_chapter(c: int, from_top: bool) -> void:
+	var nc: int = clampi(c, 0, (GameState.MAX_CAMPAIGN_STAGE - 1) / STAGES_PER_BIOME)
+	if nc == _chapter:
+		return
+	AudioManager.play_sfx("ui_click")
+	_chapter = nc
+	_rebuild_chapter()
+	await get_tree().process_frame
+	_scroll.scroll_vertical = 0 if from_top else int(_map.custom_minimum_size.y)
+	_map.queue_redraw()
 
 
 func _node_center(st: int) -> Vector2:
 	var w: float = maxf(300.0, _map.size.x)
-	var y: float = _map.custom_minimum_size.y - BOTTOM_PAD - float(st - 1) * ROW_H
+	var y: float = _map.custom_minimum_size.y - BOTTOM_PAD - float(st - _first) * ROW_H
 	var x: float = w * 0.5 + sin(float(st - 1) * 0.85) * w * 0.27
 	return Vector2(x, y)
 
@@ -150,7 +206,7 @@ func _layout_nodes() -> void:
 	for st in _nodes.keys():
 		var n: Control = _nodes[st]
 		n.position = _node_center(st) - n.size * 0.5
-	var cur: int = clampi(GameState.unlocked_stage, 1, GameState.MAX_CAMPAIGN_STAGE)
+	var cur: int = clampi(GameState.unlocked_stage, _first, _last)
 	_arrow_base = _node_center(cur) + Vector2(-20, -CUR_D * 0.5 - 50)
 	_map.queue_redraw()
 
@@ -167,13 +223,14 @@ func _create_stage_node(st: int) -> Control:
 	holder.size = Vector2(d, d + 26)
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	# Düğmeler temadan bağımsız parlak: karanlık / gece modunda zemine karışmasınlar
 	var col: Color
 	if current:
-		col = v["amber_solid"][0] if v.has("amber_solid") else Color("#F6CB47")
+		col = Color("#F6CB47")
 	elif unlocked:
-		col = v["emerald"][0] if v.has("emerald") else Color("#86D39A")
+		col = Color("#86D39A")
 	else:
-		col = td["card_bg"] if not _dark else td["card_dark"]
+		col = Color("#FFF4E6") if not _dark else Color("#565068")
 	var btn := Button.new()
 	btn.size = Vector2(d, d)
 	btn.focus_mode = Control.FOCUS_NONE
@@ -187,7 +244,7 @@ func _create_stage_node(st: int) -> Control:
 	prs.border_width_bottom = 2
 	btn.add_theme_stylebox_override("pressed", prs)
 	btn.add_theme_stylebox_override("disabled", sb)
-	var txt_col: Color = (v["emerald"][2] if (unlocked and not current and v.has("emerald")) else (v["amber_solid"][2] if (current and v.has("amber_solid")) else td["text_dim"]))
+	var txt_col: Color = Color("#1F5E33") if (unlocked and not current) else (Color("#6A3F0A") if current else (Color("#9C7F6C") if not _dark else Color("#E4DCEB")))
 	if unlocked:
 		btn.text = str(st)
 		if ThemeManager.font_display != null:
@@ -201,7 +258,7 @@ func _create_stage_node(st: int) -> Control:
 		btn.icon = ThemeManager.get_icon("lock")
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.expand_icon = false
-		btn.add_theme_color_override("icon_disabled_color", td["text_dim"])
+		btn.add_theme_color_override("icon_disabled_color", txt_col)
 	btn.pressed.connect(func() -> void:
 		if _scroll_drag_moved:
 			return
@@ -211,7 +268,9 @@ func _create_stage_node(st: int) -> Control:
 	holder.add_child(btn)
 
 	if not unlocked:
-		var num_lbl := ThemeManager.make_label(str(st), 15, td["text_dim"], true)
+		var num_lbl := ThemeManager.make_label(str(st), 15, Color("#F4EDE4") if _dark else td["text_dim"], true)
+		num_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5) if _dark else Color(1, 1, 1, 0.6))
+		num_lbl.add_theme_constant_override("outline_size", 4)
 		num_lbl.position = Vector2(0, d - 2)
 		num_lbl.size = Vector2(d, 20)
 		num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -242,12 +301,12 @@ func _biome_idx(st: int) -> int:
 
 func _path_x(y: float) -> float:
 	var total_h: float = _map.custom_minimum_size.y
-	var f: float = (total_h - BOTTOM_PAD - y) / ROW_H + 1.0
-	var st: int = clampi(int(floor(f)), 1, GameState.MAX_CAMPAIGN_STAGE)
-	if f <= 1.0:
-		return _node_center(1).x
-	if st >= GameState.MAX_CAMPAIGN_STAGE:
-		return _node_center(GameState.MAX_CAMPAIGN_STAGE).x
+	var f: float = (total_h - BOTTOM_PAD - y) / ROW_H + float(_first)
+	var st: int = clampi(int(floor(f)), _first, _last)
+	if f <= float(_first):
+		return _node_center(_first).x
+	if st >= _last:
+		return _node_center(_last).x
 	var u: float = clampf(f - float(st), 0.0, 1.0)
 	return lerpf(_node_center(st).x, _node_center(st + 1).x, u * u * (3.0 - 2.0 * u))
 
@@ -282,7 +341,7 @@ func _row_decor(st: int) -> Array:
 			continue
 		var near_node: bool = false
 		for nst in [st - 1, st, st + 1]:
-			if nst >= 1 and nst <= GameState.MAX_CAMPAIGN_STAGE:
+			if nst >= _first and nst <= _last:
 				var nc: Vector2 = _node_center(nst)
 				if Vector2(x, y).distance_to(nc) < 95.0 or Vector2(x, top_y).distance_to(nc) < 95.0:
 					near_node = true
@@ -300,17 +359,17 @@ func _draw_map() -> void:
 	var td: Dictionary = ThemeManager.get_theme_data()
 	var font: Font = ThemeManager.font_display if ThemeManager.font_display != null else ThemeDB.fallback_font
 
-	var min_st: int = clampi(int((total_h - BOTTOM_PAD - bot) / ROW_H), 1, GameState.MAX_CAMPAIGN_STAGE)
-	var max_st: int = clampi(int((total_h - BOTTOM_PAD - top) / ROW_H) + 2, 1, GameState.MAX_CAMPAIGN_STAGE)
+	var min_st: int = clampi(int((total_h - BOTTOM_PAD - bot) / ROW_H) + _first, _first, _last)
+	var max_st: int = clampi(int((total_h - BOTTOM_PAD - top) / ROW_H) + 2 + _first, _first, _last)
 
 	# 1) Zemin (her satır kendi bölgesinin renginde, satır satır çok hafif ton farkı)
 	for st in range(min_st, max_st + 1):
 		var g: Color = BIOME_GROUND[_biome_idx(st)][1 if _dark else 0]
 		var cy: float = _node_center(st).y
 		_map.draw_rect(Rect2(Vector2(0, cy - ROW_H * 0.5), Vector2(w, ROW_H + 1)), g.lightened(0.02 if st % 2 == 0 else 0.0), true)
-	if min_st == 1:
-		_map.draw_rect(Rect2(Vector2(0, _node_center(1).y + ROW_H * 0.5 - 1), Vector2(w, BOTTOM_PAD + 4)), BIOME_GROUND[0][1 if _dark else 0], true)
-	if max_st == GameState.MAX_CAMPAIGN_STAGE:
+	if min_st == _first:
+		_map.draw_rect(Rect2(Vector2(0, _node_center(_first).y + ROW_H * 0.5 - 1), Vector2(w, BOTTOM_PAD + 4)), BIOME_GROUND[0][1 if _dark else 0], true)
+	if max_st == _last:
 		_map.draw_rect(Rect2(Vector2(0, 0), Vector2(w, TOP_PAD)), BIOME_GROUND[_biome_idx(max_st)][1 if _dark else 0], true)
 
 	# 2) Arkadaki tombul tepeler (kenarlarda, yarısı ekran dışında)
@@ -376,7 +435,7 @@ func _draw_map() -> void:
 				ClayArt.cloud(_map, Vector2(cx, cc.y - ROW_H * 0.35), 64.0)
 
 	# 6) Mevcut bölümün etrafında ışık huzmeleri
-	var cur: int = clampi(GameState.unlocked_stage, 1, GameState.MAX_CAMPAIGN_STAGE)
+	var cur: int = GameState.unlocked_stage
 	if cur >= min_st and cur <= max_st:
 		var cc2: Vector2 = _node_center(cur)
 		for r in range(10):
@@ -399,10 +458,14 @@ func _draw_map() -> void:
 
 
 func _scroll_to_stage(st: int) -> void:
+	var want: int = _chapter_of(st)
+	if want != _chapter:
+		_chapter = want
+		_rebuild_chapter()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_layout_nodes()
-	var c: Vector2 = _node_center(clampi(st, 1, GameState.MAX_CAMPAIGN_STAGE))
+	var c: Vector2 = _node_center(clampi(st, _first, _last))
 	_scroll.scroll_vertical = int(maxf(0.0, c.y - _scroll.size.y * 0.6))
 	_map.queue_redraw()
 

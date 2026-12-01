@@ -143,29 +143,20 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 	var bomb_counter: int = int(round(lerpf(9.0, 7.0, dda_t)))
 	var max_bombs: int = 1 if dda_t < 0.55 else 2
 
-	var fittable: Array[Dictionary] = []
-	var ai_planned: Array[Dictionary] = []
 	var occupancy: float = 0.0
 	var current_bombs: int = 0
+	var planned: Array = []
 	if grid_board != null:
-		fittable = grid_board.get_fittable_shapes(tier_filtered)
 		occupancy = grid_board.get_occupancy_ratio()
 		current_bombs = grid_board.get_bomb_count()
-		# 8x8 Boşluk Tahmin & Tamamlama Algoritması:
-		# Satır/sütun boşluk ısı haritasından en kritik eksikleri bulup birebir tamamlayan 3 farklı blok üretir!
-		ai_planned = grid_board.generate_gap_clearing_tray(tier_filtered, _rng)
-
-	if grid_board != null and fittable.is_empty() and ai_planned.is_empty():
-		fittable = grid_board.get_fittable_shapes(all_shapes)
-		if fittable.is_empty() and guarantee_fit:
-			fittable = [PieceLibrary.get_shape_by_id("mono_1")]
+		# Adil + kombo dostu planlayıcı (aşağıda): 3 parçanın da yerleşebildiği ve
+		# temizleme fırsatı veren seti seçer. Rekor Bölgesi'nde büyük parçalar serbest.
+		planned = _plan_tray(tier_filtered, guarantee_fit or not record_zone)
 
 	for i in range(SLOT_COUNT):
 		var chosen_shape: Dictionary
-		if i < ai_planned.size():
-			chosen_shape = ai_planned[i]
-		elif not fittable.is_empty():
-			chosen_shape = _pick_weighted_shape(fittable, occupancy, dda_t)
+		if i < planned.size():
+			chosen_shape = planned[i]
 		else:
 			chosen_shape = _pick_weighted_shape(tier_filtered, occupancy, dda_t)
 
@@ -178,7 +169,7 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 			elif roll_spec < bomb_chance + ice_chance:
 				specs = {"type": "ice", "value": 2}
 		# Sürpriz YILDIRIM Süper Bloğu: Her ~3 tepside bir 1 parçaya düşer (+ çapraz patlatma!)
-		if specs.is_empty() and i == 1 and _rng.randf() < 0.35:
+		if specs.is_empty() and i == 1 and _rng.randf() < 0.15:
 			specs = {"type": "lightning"}
 
 		var make_special: bool = special_mode and specs.is_empty() and (_rng.randf() < 0.28)
@@ -468,6 +459,9 @@ func _finish_drag(global_pointer: Vector2) -> void:
 
 		if not _interaction_locked:
 			if is_tray_empty():
+				# 3'lü tur bitti: kombo kuralı (tur içinde temizleme yoksa duraklat / kopar)
+				if grid_board != null:
+					grid_board.end_round()
 				refill_tray()
 			else:
 				check_moves_still_possible()
@@ -564,3 +558,280 @@ func _draw_piece_centered(
 		else:
 			PieceLibrary.draw_relic_tile(self, r, pal_id, rune_id, alpha, 0.15, is_spec and idx == 0)
 		idx += 1
+
+
+# =============================================================================
+# ADİL VE KOMBO DOSTU TEPSİ PLANLAYICI
+# Her yeni 3'lü seti vermeden önce tahtanın kopyasında dener:
+#  1) Üç parçanın da (bir sırayla) yerleşebileceği bir set arar (kolay, adil oyun).
+#  2) En az bir parçanın satır/sütun temizleyebildiği setleri öne alır (kombo sürsün).
+#  3) Kombo aktifken birden çok temizleme fırsatı olan setleri daha çok sever.
+#  4) Büyük parçalar seyrek, tahta doldukça küçük parçalar sıklaşır.
+# =============================================================================
+
+const PLAN_CANDIDATES: int = 18
+const BIG_SHAPES: Array = ["sq_3x3", "penta_h", "penta_v", "big_l_bl", "big_l_br", "big_l_tl", "big_l_tr", "rect_2x3", "rect_3x2", "plus_5", "big_t", "u_up", "u_down"]
+
+
+func _board_snapshot() -> Dictionary:
+	var R: int = grid_board.rows
+	var C: int = grid_board.cols
+	var occ := PackedByteArray()
+	var act := PackedByteArray()
+	occ.resize(R * C)
+	act.resize(R * C)
+	for r in range(R):
+		for c in range(C):
+			var cell: Dictionary = grid_board.cells[r][c]
+			act[r * C + c] = 1 if bool(cell["active"]) else 0
+			occ[r * C + c] = 1 if bool(cell["occupied"]) else 0
+	return {"R": R, "C": C, "occ": occ, "act": act}
+
+
+func _sim_fits(b: Dictionary, sh_cells: Array, ax: int, ay: int) -> bool:
+	var C: int = b["C"]
+	var occ: PackedByteArray = b["occ"]
+	var act: PackedByteArray = b["act"]
+	for off in sh_cells:
+		var v: Vector2i = off
+		var i: int = (ay + v.y) * C + (ax + v.x)
+		if act[i] == 0 or occ[i] == 1:
+			return false
+	return true
+
+
+## Parçayı koyar, dolan satır/sütunları temizler; temizlenen çizgi sayısını döndürür.
+func _sim_apply(b: Dictionary, sh_cells: Array, ax: int, ay: int) -> int:
+	var R: int = b["R"]
+	var C: int = b["C"]
+	var occ: PackedByteArray = b["occ"]
+	var act: PackedByteArray = b["act"]
+	var rows_hit: Dictionary = {}
+	var cols_hit: Dictionary = {}
+	for off in sh_cells:
+		var v: Vector2i = off
+		occ[(ay + v.y) * C + (ax + v.x)] = 1
+		rows_hit[ay + v.y] = true
+		cols_hit[ax + v.x] = true
+	var full_r: Array = []
+	var full_c: Array = []
+	for r in rows_hit.keys():
+		var any_act: bool = false
+		var full: bool = true
+		for c in range(C):
+			if act[r * C + c] == 1:
+				any_act = true
+				if occ[r * C + c] == 0:
+					full = false
+					break
+		if any_act and full:
+			full_r.append(r)
+	for c in cols_hit.keys():
+		var any_act2: bool = false
+		var full2: bool = true
+		for r in range(R):
+			if act[r * C + c] == 1:
+				any_act2 = true
+				if occ[r * C + c] == 0:
+					full2 = false
+					break
+		if any_act2 and full2:
+			full_c.append(c)
+	for r in full_r:
+		for c in range(C):
+			occ[r * C + c] = 0
+	for c in full_c:
+		for r in range(R):
+			occ[r * C + c] = 0
+	b["occ"] = occ
+	return full_r.size() + full_c.size()
+
+
+## Parça için en iyi yer: önce en çok temizleyen, sonra en sıkı oturan (boşluk bırakmayan).
+## Hızlı: tahtayı kopyalamaz, satır/sütun boşluk sayılarıyla temizlemeyi hesaplar.
+func _sim_best_move(b: Dictionary, sh: Dictionary) -> Dictionary:
+	var R: int = b["R"]
+	var C: int = b["C"]
+	var sh_cells: Array = sh["cells"]
+	var w: int = int(sh["width"])
+	var h: int = int(sh["height"])
+	var occ: PackedByteArray = b["occ"]
+	var act: PackedByteArray = b["act"]
+	var row_empty := PackedInt32Array()
+	var col_empty := PackedInt32Array()
+	row_empty.resize(R)
+	col_empty.resize(C)
+	for r in range(R):
+		for c in range(C):
+			if act[r * C + c] == 1 and occ[r * C + c] == 0:
+				row_empty[r] += 1
+				col_empty[c] += 1
+	var best: Dictionary = {}
+	var best_score: int = -1
+	var pr := PackedInt32Array()
+	var pc := PackedInt32Array()
+	pr.resize(R)
+	pc.resize(C)
+	for ay in range(R - h + 1):
+		for ax in range(C - w + 1):
+			var ok: bool = true
+			for off in sh_cells:
+				var v: Vector2i = off
+				var i2: int = (ay + v.y) * C + (ax + v.x)
+				if act[i2] == 0 or occ[i2] == 1:
+					ok = false
+					break
+			if not ok:
+				continue
+			pr.fill(0)
+			pc.fill(0)
+			var contacts: int = 0
+			for off in sh_cells:
+				var v: Vector2i = off
+				var yy: int = ay + v.y
+				var xx: int = ax + v.x
+				pr[yy] += 1
+				pc[xx] += 1
+				if xx == 0 or occ[yy * C + xx - 1] == 1 or act[yy * C + xx - 1] == 0:
+					contacts += 1
+				if xx == C - 1 or occ[yy * C + xx + 1] == 1 or act[yy * C + xx + 1] == 0:
+					contacts += 1
+				if yy == 0 or occ[(yy - 1) * C + xx] == 1 or act[(yy - 1) * C + xx] == 0:
+					contacts += 1
+				if yy == R - 1 or occ[(yy + 1) * C + xx] == 1 or act[(yy + 1) * C + xx] == 0:
+					contacts += 1
+			var lines: int = 0
+			for r in range(R):
+				if pr[r] > 0 and pr[r] == row_empty[r]:
+					lines += 1
+			for c in range(C):
+				if pc[c] > 0 and pc[c] == col_empty[c]:
+					lines += 1
+			var score: int = lines * 1000 + contacts
+			if score > best_score:
+				best_score = score
+				best = {"x": ax, "y": ay, "lines": lines}
+	return best
+
+
+## Bir 3'lü set: en iyi sırayla hepsi yerleşiyor mu, toplam kaç çizgi temizleniyor?
+func _sim_eval_tray(b: Dictionary, shapes: Array) -> Dictionary:
+	var orders: Array = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+	var best: Dictionary = {"solvable": false, "lines": 0, "placed": 0}
+	for order in orders:
+		var sim: Dictionary = {"R": b["R"], "C": b["C"], "occ": (b["occ"] as PackedByteArray).duplicate(), "act": b["act"]}
+		var placed: int = 0
+		var lines: int = 0
+		for idx in order:
+			var mv: Dictionary = _sim_best_move(sim, shapes[idx])
+			if mv.is_empty():
+				break
+			lines += _sim_apply(sim, shapes[idx]["cells"], int(mv["x"]), int(mv["y"]))
+			placed += 1
+		var solvable: bool = placed == 3
+		if (solvable and not bool(best["solvable"])) or (solvable == bool(best["solvable"]) and (placed > int(best["placed"]) or (placed == int(best["placed"]) and lines > int(best["lines"])))):
+			best = {"solvable": solvable, "lines": lines, "placed": placed}
+		if solvable and lines >= 3:
+			break
+	return best
+
+
+func _shape_weight(sh: Dictionary, occupancy: float) -> float:
+	var sid: String = str(sh.get("id", ""))
+	var n: int = (sh.get("cells", []) as Array).size()
+	var w: float = float(maxi(1, int(sh.get("weight", 5))))
+	# Zorluk eğrisi: 0 puanda yumuşak, ~8000 puanda büyük parçalar daha sık
+	var ramp: float = clampf(float(current_score_hint) / 8000.0, 0.0, 1.0)
+	if BIG_SHAPES.has(sid):
+		w *= lerpf(0.55, 1.5, ramp) if occupancy < 0.45 else lerpf(0.25, 0.6, ramp)
+	elif n <= 2:
+		w *= (0.55 if occupancy < 0.4 else lerpf(1.6, 0.9, ramp))
+	elif n == 3 or n == 4:
+		w *= 1.25
+	return maxf(0.05, w)
+
+
+func _weighted_pick(pool: Array, occupancy: float, exclude: Dictionary) -> Dictionary:
+	var total: float = 0.0
+	var ws: Array = []
+	for sh in pool:
+		var w: float = 0.0 if exclude.has(str(sh["id"])) else _shape_weight(sh, occupancy)
+		ws.append(w)
+		total += w
+	if total <= 0.0:
+		return pool[_rng.randi_range(0, pool.size() - 1)]
+	var roll: float = _rng.randf() * total
+	for i in range(pool.size()):
+		roll -= float(ws[i])
+		if roll <= 0.0:
+			return pool[i]
+	return pool[pool.size() - 1]
+
+
+## 3 parçalık seti planlar. Döndürdüğü dizi her zaman 3 şekil içerir.
+func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
+	var b: Dictionary = _board_snapshot()
+	var occupancy: float = grid_board.get_occupancy_ratio()
+	var combo_on: bool = grid_board.streak_count >= 1 or grid_board.combo_paused
+
+	# Şu an tek başına temizleme yapabilen şekiller (kombo için tohum)
+	var clearers: Array = []
+	var fitting: Array = []
+	for sh in pool:
+		var mv: Dictionary = _sim_best_move(b, sh)
+		if mv.is_empty():
+			continue
+		fitting.append(sh)
+		if int(mv["lines"]) >= 1:
+			clearers.append(sh)
+	if fitting.is_empty():
+		fitting = pool.duplicate()
+
+	var best_set: Array = []
+	var best_val: float = -1e9
+	var tries: int = PLAN_CANDIDATES + (12 if occupancy > 0.55 else 0)
+	for t in range(tries):
+		var chosen: Array = []
+		var used: Dictionary = {}
+		# Adayların yarısında ilk parça temizleyebilen bir şekil olsun
+		if not clearers.is_empty() and (t % 2 == 0 or combo_on):
+			var c0: Dictionary = _weighted_pick(clearers, occupancy, used)
+			chosen.append(c0)
+			used[str(c0["id"])] = true
+		# Tahta doluysa sadece sığanlardan seç; değilse tüm havuzdan
+		var src: Array = fitting if (occupancy > 0.5 or t >= tries / 2) else pool
+		while chosen.size() < 3:
+			var p: Dictionary = _weighted_pick(src, occupancy, used)
+			chosen.append(p)
+			used[str(p["id"])] = true
+		var ev: Dictionary = _sim_eval_tray(b, chosen)
+		var lines: int = int(ev["lines"])
+		var val: float = 0.0
+		val += 10000.0 if bool(ev["solvable"]) else float(ev["placed"]) * 1500.0
+		val += float(mini(lines, 4)) * 450.0
+		if lines >= 1:
+			val += 700.0
+		if combo_on and lines >= 2:
+			val += 600.0
+		var cells_total: int = 0
+		for sh in chosen:
+			cells_total += (sh["cells"] as Array).size()
+		if occupancy < 0.35 and cells_total < 7:
+			val -= 400.0
+		val += _rng.randf() * 160.0
+		if val > best_val:
+			best_val = val
+			best_set = chosen
+		if bool(ev["solvable"]) and lines >= (2 if combo_on else 1) and t >= 6:
+			break
+
+	# Hiç yerleşebilir set bulunamadıysa ve garanti isteniyorsa küçük parçalarla dene
+	if guarantee_fit and best_val < 10000.0:
+		var small: Array = []
+		for sh in pool:
+			if (sh["cells"] as Array).size() <= 3:
+				small.append(sh)
+		if small.is_empty():
+			small = [PieceLibrary.get_shape_by_id("mono_1")]
+		best_set = [_weighted_pick(small, 1.0, {}), _weighted_pick(small, 1.0, {}), PieceLibrary.get_shape_by_id("mono_1")]
+	return best_set
