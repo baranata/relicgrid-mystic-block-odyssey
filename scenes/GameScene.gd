@@ -571,6 +571,7 @@ func _build_layout() -> void:
 func _start_configured_level(clear_save: bool = true) -> void:
 	if clear_save:
 		BoardSaveManager.clear_saved_run(int(GameState.active_mode), GameState.selected_stage)
+	AnalyticsManager.log_event("game_started", {"mode": int(GameState.active_mode), "stage": GameState.selected_stage, "resumed": not clear_save})
 
 	session_ended = false
 	is_paused = false
@@ -1290,6 +1291,7 @@ func _compute_earned_stars() -> int:
 
 
 func _trigger_stage_clear() -> void:
+	AnalyticsManager.log_event("stage_cleared", {"mode": int(GameState.active_mode), "stage": GameState.selected_stage, "score": current_score})
 	session_ended = true
 	_offer_shown = false
 	_offer_taken = false

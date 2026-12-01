@@ -40,6 +40,23 @@ var stats: Dictionary = {
 }
 var recent_runs: Array = []
 
+# ---------------- A/B TESTLERİ ----------------
+## Her oyuncu her deneyde kalıcı olarak bir gruba atanır (oyuncu kimliğinden, rastgele ama sabit).
+## Grup, analitik oturum kaydına ve Firebase kullanıcı özelliğine ("ab_<deney>") yazılır;
+## böylece D1/D7 geri dönüş, reklam sayısı ve satın almalar gruplara göre karşılaştırılabilir.
+## Yeni deney: buraya bir satır ekle, kodda AnalyticsManager.ab_value("ad", varsayılan) ile oku.
+## Bir deneyi bitirmek için kazanan değeri koda yaz ve satırı sil.
+## A her zaman mevcut (kontrol) değer olsun.
+const AB_TESTS: Dictionary = {
+	# Oyun ortası reklam sıklığı: eşik çarpanı (küçük = daha sık reklam)
+	"ad_freq": {"A": 1.0, "B": 0.8, "C": 1.25},
+	# Sürüklerken parçanın parmağın ne kadar üstünde durduğu (hücre)
+	"lift_gap": {"A": 0.9, "B": 0.6, "C": 1.2},
+	# Hediyeli reklam ön ekranında geri sayım (saniye)
+	"gift_intro": {"A": 5, "B": 3},
+}
+var ab_assignments: Dictionary = {}
+
 var _firebase: Object = null
 var _session_start_msec: int = 0
 var _http: HTTPRequest = null
@@ -52,6 +69,7 @@ func _ready() -> void:
 	_load()
 	if player_uuid == "":
 		player_uuid = _generate_uuid()
+	_assign_ab_groups()
 	var today: String = GameState.get_today_key()
 	if first_day == "":
 		first_day = today
@@ -138,7 +156,8 @@ func _record_session_start(today: String) -> void:
 		"days_active": active_days.size(),
 		"os": OS.get_name(),
 		"lang": ThemeManager.lang,
-		"theme": ThemeManager.appearance_mode
+		"theme": ThemeManager.appearance_mode,
+		"ab": ab_label()
 	})
 
 
@@ -222,6 +241,7 @@ func export_telemetry_snapshot() -> Dictionary:
 		"total_play_seconds": total_play_seconds + get_session_seconds(),
 		"active_days_count": active_days.size(),
 		"stats": stats,
+		"ab": ab_assignments,
 		"recent_runs": recent_runs
 	}
 
@@ -260,6 +280,7 @@ func _save() -> void:
 		"total_play_seconds": total_play_seconds,
 		"active_days": active_days,
 		"milestones": milestones,
+		"ab_assignments": ab_assignments,
 		"stats": stats,
 		"recent_runs": recent_runs
 	}
@@ -290,6 +311,9 @@ func _load() -> void:
 	var raw_days: Variant = d.get("active_days", [])
 	if typeof(raw_days) == TYPE_ARRAY:
 		active_days = raw_days
+	var raw_ab: Variant = d.get("ab_assignments", {})
+	if typeof(raw_ab) == TYPE_DICTIONARY:
+		ab_assignments = raw_ab
 	var raw_m: Variant = d.get("milestones", {})
 	if typeof(raw_m) == TYPE_DICTIONARY:
 		milestones = raw_m
@@ -301,3 +325,44 @@ func _load() -> void:
 	var raw_r: Variant = d.get("recent_runs", [])
 	if typeof(raw_r) == TYPE_ARRAY:
 		recent_runs = raw_r
+
+
+# --- A/B ---
+
+func _assign_ab_groups() -> void:
+	for test in AB_TESTS.keys():
+		var groups: Array = (AB_TESTS[test] as Dictionary).keys()
+		groups.sort()
+		var cur: String = str(ab_assignments.get(test, ""))
+		if not groups.has(cur):
+			ab_assignments[test] = groups[absi(hash(player_uuid + ":" + str(test))) % groups.size()]
+	# Biten deneyleri kayıttan temizle
+	for test in ab_assignments.keys():
+		if not AB_TESTS.has(test):
+			ab_assignments.erase(test)
+	if _firebase != null and _firebase.has_method("set_user_property"):
+		for test in ab_assignments.keys():
+			_firebase.call("set_user_property", "ab_" + str(test), str(ab_assignments[test]))
+
+
+## Oyuncunun bu deneydeki grubu ("A", "B", ...).
+func ab_group(test: String) -> String:
+	return str(ab_assignments.get(test, "A"))
+
+
+## Oyuncunun grubuna ait değer. Deney yoksa varsayılan döner.
+func ab_value(test: String, default_value: Variant) -> Variant:
+	if not AB_TESTS.has(test):
+		return default_value
+	var table: Dictionary = AB_TESTS[test]
+	return table.get(ab_group(test), default_value)
+
+
+## "ad_freq=B,lift_gap=A" gibi kısa etiket (olay kayıtlarına eklenir).
+func ab_label() -> String:
+	var parts: Array = []
+	var keys: Array = ab_assignments.keys()
+	keys.sort()
+	for k in keys:
+		parts.append("%s=%s" % [k, ab_assignments[k]])
+	return ",".join(parts)
