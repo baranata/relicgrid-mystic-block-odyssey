@@ -10,8 +10,8 @@ signal piece_rotated
 signal symmetric_rotate_rejected
 
 const SLOT_COUNT: int = 3
-## Parça parmaktan biraz daha hızlı gider: tahtanın üstüne ulaşmak için parmağı çok kaydırmak gerekmez.
-const DRAG_SENSITIVITY: float = 1.65
+## Block Blast gibi: parça parmakla birebir (1:1) hareket eder, parmağın biraz üstünde durur.
+const DRAG_SENSITIVITY: float = 1.0
 ## Parçanın alt kenarı ile parmak arasındaki boşluk (hücre cinsinden).
 const LIFT_GAP_CELLS: float = 0.9
 
@@ -330,7 +330,8 @@ func _get_active_lift_offset() -> Vector2:
 	var piece_h: float = cell_sz
 	if _dragging_slot >= 0 and not slots[_dragging_slot].is_empty():
 		piece_h = float(slots[_dragging_slot]["height"]) * (cell_sz + gap) - gap
-	return Vector2(0.0, -(piece_h * 0.5 + cell_sz * LIFT_GAP_CELLS)) * _drag_lift_t
+	var lift_gap: float = float(AnalyticsManager.ab_value("lift_gap", LIFT_GAP_CELLS))  # A/B testi
+	return Vector2(0.0, -(piece_h * 0.5 + cell_sz * lift_gap)) * _drag_lift_t
 
 
 ## Sürüklenen parçanın ekrandaki merkezi: parmak hareketi DRAG_SENSITIVITY ile büyütülür.
