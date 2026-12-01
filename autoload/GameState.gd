@@ -82,6 +82,13 @@ var sound_enabled: bool = true
 # Ekonomi, No Ads, Güçlendiriciler ve Temalar
 var coins: int = 300
 var no_ads: bool = false
+## Başlangıç paketi: kurulumdan sonraki ilk STARTER_PACK_DAYS gün içinde, bir kez alınabilir.
+const STARTER_PACK_DAYS: int = 3
+const STARTER_PACK_COINS: int = 1500
+const STARTER_PACK_BOOSTERS: int = 3
+var install_day_key: String = ""
+var starter_pack_bought: bool = false
+var starter_last_shown_key: String = ""
 var boosters: Dictionary = {
 	"hammer": 2,
 	"rotate": 2,
@@ -323,9 +330,14 @@ func get_stage_best_score(stage: int) -> int:
 
 # --- EKONOMİ, NO ADS, GÜÇLENDİRİCİ VE TEMA API ---
 
-func add_coins(amount: int, should_save: bool = true) -> void:
+## apply_bonus=false: satın alınan altına Reklam Yolu bonusu eklenmez (ne aldıysa o).
+func add_coins(amount: int, should_save: bool = true, apply_bonus: bool = true) -> void:
 	if amount <= 0:
 		return
+	# Reklam Yolu'ndan açılan kalıcı altın bonusu (oyun içi kazançlar)
+	var bonus_pct: int = AdManager.get_coin_bonus_pct() if (apply_bonus and AdManager != null) else 0
+	if bonus_pct > 0:
+		amount = int(round(float(amount) * (1.0 + float(bonus_pct) / 100.0)))
 	coins += amount
 	if should_save:
 		save_game()
@@ -903,6 +915,9 @@ func save_game() -> void:
 		"endless_high_score": maxi(best_normal_endless, best_special_endless),
 		"coins": coins,
 		"no_ads": no_ads,
+		"install_day_key": install_day_key,
+		"starter_pack_bought": starter_pack_bought,
+		"starter_last_shown_key": starter_last_shown_key,
 		"boosters": boosters,
 		"unlocked_themes": unlocked_themes,
 		"active_theme": active_theme,
@@ -964,6 +979,9 @@ func load_save() -> void:
 
 	coins = maxi(0, int(data.get("coins", 300)))
 	no_ads = bool(data.get("no_ads", false))
+	install_day_key = str(data.get("install_day_key", ""))
+	starter_pack_bought = bool(data.get("starter_pack_bought", false))
+	starter_last_shown_key = str(data.get("starter_last_shown_key", ""))
 
 	var raw_boosters: Variant = data.get("boosters", {})
 	if typeof(raw_boosters) == TYPE_DICTIONARY:
@@ -1107,3 +1125,46 @@ func get_unclaimed_achievement_count() -> int:
 		if can_claim_achievement(ach):
 			count += 1
 	return count
+
+
+# --- BAŞLANGIÇ PAKETİ ---
+
+func _ensure_install_day() -> void:
+	if install_day_key == "":
+		install_day_key = get_today_key()
+		save_game()
+
+
+## Kalan gün (0 = süresi doldu).
+func starter_pack_days_left() -> int:
+	_ensure_install_day()
+	var start: int = _date_to_epoch_day(_parse_date_key(install_day_key))
+	var now: int = _date_to_epoch_day(get_today_dict())
+	return maxi(0, STARTER_PACK_DAYS - (now - start))
+
+
+func is_starter_pack_available() -> bool:
+	return not starter_pack_bought and starter_pack_days_left() > 0
+
+
+## Ana menüde kendiliğinden gösterilsin mi? Günde en fazla bir kez, ilk 2 oyundan sonra.
+func should_auto_show_starter_pack() -> bool:
+	return is_starter_pack_available() and stat_games_played >= 2 and starter_last_shown_key != get_today_key()
+
+
+func mark_starter_pack_shown() -> void:
+	starter_last_shown_key = get_today_key()
+	save_game()
+
+
+## Satın alma onaylanınca çağrılır. Bir kez verilir (geri yüklemede tekrar vermez).
+func grant_starter_pack() -> bool:
+	if starter_pack_bought:
+		return false
+	starter_pack_bought = true
+	coins += STARTER_PACK_COINS
+	for bid in ["hammer", "rotate", "refresh", "bomb"]:
+		boosters[bid] = get_booster_count(bid) + STARTER_PACK_BOOSTERS
+	save_game()
+	state_updated.emit()
+	return true

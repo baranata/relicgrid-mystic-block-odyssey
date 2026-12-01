@@ -134,6 +134,13 @@ func _rebuild_shop() -> void:
 	no_ads_card.add_child(na_hb)
 	content_vb.add_child(no_ads_card)
 
+	# 2b) BAŞLANGIÇ PAKETİ (ilk günlerde, bir kez)
+	if GameState.is_starter_pack_available():
+		content_vb.add_child(_make_starter_card())
+
+	# 2c) REKLAM YOLU (izlenen reklamlarla açılan kalıcı ödüller)
+	content_vb.add_child(_make_ad_road_card())
+
 	# 3) JOKER KARTLARI (2x2 RESİMLİ RÜN KARTLARI)
 	content_vb.add_child(ThemeManager.make_title("JOKER KARTLARI", 26, "gold_light", false))
 
@@ -377,4 +384,74 @@ func _make_theme_card(theme_id: String) -> PanelContainer:
 		hb.add_child(unlock_btn)
 
 	card.add_child(hb)
+	return card
+
+
+func _make_starter_card() -> PanelContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", ThemeManager.make_card_style(ThemeManager.variant_bg("emerald", Color("#0F2E22")), Color("#34D399"), 18, 18, 16))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+	var icon := ThemeManager.make_icon("gift", 44, "gold_light")
+	icon.custom_minimum_size = Vector2(56, 0)
+	hb.add_child(icon)
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(ThemeManager.make_label("BAŞLANGIÇ PAKETİ", 24, "gold_light"))
+	vb.add_child(ThemeManager.make_label(ThemeManager.localize("%d Altın + 4x%d güçlendirici · %d gün kaldı") % [GameState.STARTER_PACK_COINS, GameState.STARTER_PACK_BOOSTERS, GameState.starter_pack_days_left()], 15, "text_dim"))
+	hb.add_child(vb)
+	var buy := ThemeManager.make_button(BillingManager.STARTER_PACK_PRICE_LABEL, 20, "emerald")
+	buy.custom_minimum_size = Vector2(150, 56)
+	buy.pressed.connect(func() -> void:
+		buy.disabled = true
+		AnalyticsManager.log_event("starter_pack_buy_tapped", {"from": "shop"})
+		BillingManager.purchase_product(BillingManager.SKU_STARTER_PACK, func(ok: bool) -> void:
+			if ok and GameState.grant_starter_pack():
+				AudioManager.play_sfx("purchase")
+			_rebuild_shop.call_deferred()
+		)
+	)
+	hb.add_child(buy)
+	card.add_child(hb)
+	return card
+
+
+func _make_ad_road_card() -> PanelContainer:
+	var card := ThemeManager.make_card_panel(false, 18, 14)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	head.add_child(ThemeManager.make_icon("star", 28, "gold_light"))
+	var t := ThemeManager.make_label("REKLAM YOLU", 22, "gold_light")
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	head.add_child(ThemeManager.make_label(ThemeManager.localize("%d reklam") % AdManager.get_ads_total(), 18, "text_dim"))
+	vb.add_child(head)
+
+	var nxt: Dictionary = AdManager.get_next_milestone()
+	if nxt.is_empty():
+		vb.add_child(ThemeManager.make_label("Tüm kalıcı ödüller açıldı. Teşekkürler!", 16, "text_main"))
+	else:
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(0, 16)
+		bar.max_value = float(int(nxt["ads"]))
+		bar.value = float(AdManager.get_ads_total())
+		vb.add_child(bar)
+		vb.add_child(ThemeManager.make_label(ThemeManager.localize("Sıradaki (%d): %s") % [int(nxt["ads"]), ThemeManager.localize(str(nxt["text"]))], 16, "text_main"))
+	var bonus: int = AdManager.get_coin_bonus_pct()
+	var got: Array = AdManager.get_unlocked_milestones()
+	if not got.is_empty():
+		var names: Array = []
+		for m in got:
+			if str(m["type"]) != "coins":
+				names.append(ThemeManager.localize(str(m["text"])))
+		if bonus > 0 or not names.is_empty():
+			var l := ThemeManager.make_label(ThemeManager.localize("Açık: ") + ", ".join(names), 14, "text_dim")
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			vb.add_child(l)
+	vb.add_child(ThemeManager.make_label("Ödüllü ve hediyeli reklamlar sayılır.", 13, "text_dim"))
+	card.add_child(vb)
 	return card

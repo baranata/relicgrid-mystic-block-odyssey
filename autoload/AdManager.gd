@@ -14,7 +14,13 @@ extends Node
 ##     * Reklamdan hemen sonra oyunu kapatma (kaçma belirtisi) varsa geri çekilir
 ##   Korunan anlar: oyuncu ödüllü reklam teklifini REDDETTİĞİ an zorunlu reklam
 ##   çıkmaz; Rekor Bölgesi'nde ve büyük kombodan hemen sonra çıkmaz.
-##   Her geçiş reklamından sonra Hediye Çarkı çıkar.
+##   HEDİYELİ REKLAM: Geçiş reklamı Google'ın "rewarded interstitial" kuralına uygun çalışır.
+##   Reklamdan ÖNCE "Hediyeli reklam: izlersen Hediye Çarkı" ekranı çıkar, geri sayım biter ve
+##   reklam başlar; oyuncu "Hayır, teşekkürler" diyerek geçebilir (o zaman ne reklam ne hediye).
+##   Bu ekran olmadan reklam karşılığı ödül vermek AdMob politikasına aykırı (hesap kapanabilir).
+##   Gerçek SDK bağlanınca geçiş reklamı birimi "Rewarded interstitial" türünde açılmalı.
+## - REKLAM YOLU (kalıcı ödüller): İzlenen tüm reklamlar (ödüllü + hediyeli) sayılır; belli
+##   sayılarda kalıcı ödül açılır (AD_MILESTONES). Proje sahibinin kararı.
 ## - Günlük ödüllü reklam hakları (mağazada güçlendirici) günde sınırlıdır.
 
 signal rewarded_ad_finished(placement: String, completed: bool)
@@ -56,9 +62,28 @@ const NEW_PLAYER_SECONDS: float = 300.0     # ilk kez oynayana ilk 5 dk reklam y
 const SESSION_WARMUP_SECONDS: float = 60.0  # her oturumda ilk 1 dk reklam yok
 const MIN_GAP_SECONDS: float = 75.0         # iki reklam arası en az (aktif oyun)
 const AFTER_DECLINE_SECONDS: float = 45.0   # ödüllü teklif reddedilince en az bu kadar oyun
+## Hediyeli reklam ön ekranı (rewarded interstitial). false yapılırsa eski düz geçiş reklamına döner
+## AMA o zaman reklamdan sonra hediye çarkı da kapatılmalı (politika).
+const GIFTED_INTERSTITIAL: bool = true
+const GIFT_INTRO_SECONDS: int = 5
+## Oyuncu hediyeli reklamı geçerse baskının bu kadarı kalır (sonraki teklif biraz daha erken gelir).
+const SKIP_PRESSURE_KEEP: float = 0.5
+## Reklam Yolu: toplam izlenen reklam sayısına göre KALICI ödüller (sırayla açılır).
+##   coins: bir kerelik altın · coin_bonus: kalıcı +% altın · daily_booster: her gün bedava güçlendirici
+const AD_MILESTONES: Array = [
+	{"ads": 5, "type": "coins", "amount": 200, "text": "+200 Altın"},
+	{"ads": 15, "type": "coin_bonus", "amount": 5, "text": "Kalıcı +%5 altın kazancı"},
+	{"ads": 30, "type": "daily_booster", "id": "refresh", "text": "Her gün 1 bedava Yenile"},
+	{"ads": 50, "type": "coins", "amount": 750, "text": "+750 Altın"},
+	{"ads": 75, "type": "coin_bonus", "amount": 5, "text": "Kalıcı +%5 altın kazancı (toplam %10)"},
+	{"ads": 100, "type": "daily_booster", "id": "hammer", "text": "Her gün 1 bedava Çekiç"},
+	{"ads": 150, "type": "coin_bonus", "amount": 10, "text": "Kalıcı +%10 altın kazancı (toplam %20)"},
+	{"ads": 200, "type": "daily_booster", "id": "bomb", "text": "Her gün 1 bedava Bomba"},
+]
 # ------------------------------------------------------------------------------
 
 const GiftWheelScript := preload("res://scripts/GiftWheel.gd")
+const NoticeModalScript := preload("res://scripts/NoticeModal.gd")
 
 var _rng := RandomNumberGenerator.new()
 var _showing: bool = false
@@ -80,6 +105,11 @@ var _recover_pending: bool = false
 var _daily_key: String = ""
 var _daily_shop_rewarded_used: int = 0
 var _rewarded_today: int = 0
+
+var _ads_total: int = 0
+var _milestones_claimed: int = 0
+var _perk_day: String = ""
+var _pending_notices: Array = []
 
 
 func _ready() -> void:
@@ -114,6 +144,7 @@ func show_rewarded(placement: String, on_done: Callable) -> void:
 	# Oyuncu zaten reklam izledi; baskı sıfırlanır, hemen ardından geçiş reklamı gelmez.
 	_sync_day()
 	_rewarded_today += 1
+	_count_ad()
 	_pressure = 0.0
 	_play_seconds_since_ad = 0.0
 	_save()
@@ -194,6 +225,7 @@ func get_current_threshold() -> float:
 	if BattlePass.premium:
 		mult *= PREMIUM_MULT
 	mult *= 1.0 + BACKOFF_STEP * float(_backoff_level)
+	mult *= float(AnalyticsManager.ab_value("ad_freq", 1.0))  # A/B testi
 	return base * mult
 
 
@@ -230,7 +262,22 @@ func on_game_end_continue(then_do: Callable, declined_rewarded: bool = false) ->
 func _run_interstitial(placement: String, then_do: Callable) -> void:
 	# _showing çark kapanana kadar açık kalır: o sırada oynama süresi sayılmaz.
 	_showing = true
+	if GIFTED_INTERSTITIAL:
+		AnalyticsManager.log_event("gift_ad_offered", {"placement": placement})
+		var accepted: bool = await _ask_gift_intro()
+		if not accepted:
+			# Oyuncu geçti: reklam yok, hediye yok. Arka arkaya sormamak için arada süre bırak.
+			AnalyticsManager.log_event("gift_ad_skipped", {"placement": placement})
+			_pressure *= SKIP_PRESSURE_KEEP
+			_play_seconds_since_ad = 0.0
+			_roll_jitter()
+			_save()
+			_showing = false
+			then_do.call()
+			return
 	await _play_test_ad("REKLAM (TEST)")
+	_count_ad()
+	AnalyticsManager.log_event("ad_watched", {"type": "gifted_interstitial", "placement": placement})
 	_pressure = 0.0
 	_play_seconds_since_ad = 0.0
 	_watching_for_quick_quit = true
@@ -269,8 +316,10 @@ func _show_gift_wheel(then_do: Callable) -> void:
 	get_tree().root.add_child(layer)
 	wheel.closed.connect(func() -> void:
 		layer.queue_free()
-		_showing = false
-		then_do.call()
+		_show_pending_notices(func() -> void:
+			_showing = false
+			then_do.call()
+		)
 	)
 
 
@@ -324,7 +373,10 @@ func _save() -> void:
 		"backoff_level": _backoff_level,
 		"daily_key": _daily_key,
 		"daily_shop_rewarded_used": _daily_shop_rewarded_used,
-		"rewarded_today": _rewarded_today
+		"rewarded_today": _rewarded_today,
+		"ads_total": _ads_total,
+		"milestones_claimed": _milestones_claimed,
+		"perk_day": _perk_day
 	}, "\t"))
 	file.close()
 
@@ -350,3 +402,136 @@ func _load() -> void:
 	_daily_key = str(d.get("daily_key", ""))
 	_daily_shop_rewarded_used = int(d.get("daily_shop_rewarded_used", 0))
 	_rewarded_today = int(d.get("rewarded_today", 0))
+	_ads_total = maxi(0, int(d.get("ads_total", 0)))
+	_milestones_claimed = clampi(int(d.get("milestones_claimed", 0)), 0, AD_MILESTONES.size())
+	_perk_day = str(d.get("perk_day", ""))
+
+
+# --- HEDİYELİ REKLAM ÖN EKRANI ---
+
+## "Hediyeli reklam" ekranını gösterir. Geri sayım biterse ya da İZLE'ye basılırsa true,
+## "Hayır, teşekkürler" denirse false döner.
+func _ask_gift_intro() -> bool:
+	var layer := CanvasLayer.new()
+	layer.layer = 92
+	var m: Control = NoticeModalScript.new()
+	m.title_text = "HEDİYELİ REKLAM"
+	m.body_lines = ["Kısa bir reklam izle, ardından Hediye Çarkı'nı çevir!", _next_milestone_line()]
+	m.primary_text = "İZLE"
+	m.secondary_text = "Hayır, teşekkürler"
+	m.countdown = int(AnalyticsManager.ab_value("gift_intro", GIFT_INTRO_SECONDS))  # A/B testi
+	var result: Array = [false]
+	m.primary_pressed.connect(func() -> void: result[0] = true)
+	layer.add_child(m)
+	get_tree().root.add_child(layer)
+	await m.closed
+	layer.queue_free()
+	return bool(result[0])
+
+
+# --- REKLAM YOLU (KALICI ÖDÜLLER) ---
+
+func get_ads_total() -> int:
+	return _ads_total
+
+
+## Sıradaki kilometre taşı ({} = hepsi açıldı).
+func get_next_milestone() -> Dictionary:
+	if _milestones_claimed >= AD_MILESTONES.size():
+		return {}
+	return AD_MILESTONES[_milestones_claimed]
+
+
+func get_unlocked_milestones() -> Array:
+	return AD_MILESTONES.slice(0, _milestones_claimed)
+
+
+## Açılmış kalıcı altın bonusu (yüzde).
+func get_coin_bonus_pct() -> int:
+	var pct: int = 0
+	for i in range(_milestones_claimed):
+		var m: Dictionary = AD_MILESTONES[i]
+		if str(m["type"]) == "coin_bonus":
+			pct += int(m["amount"])
+	return pct
+
+
+func _next_milestone_line() -> String:
+	var m: Dictionary = get_next_milestone()
+	if m.is_empty():
+		return ThemeManager.localize("Reklam Yolu tamamlandı. Teşekkürler!")
+	return ThemeManager.localize("Reklam Yolu: %d/%d · Sıradaki: %s") % [_ads_total, int(m["ads"]), ThemeManager.localize(str(m["text"]))]
+
+
+func _count_ad() -> void:
+	_ads_total += 1
+	while _milestones_claimed < AD_MILESTONES.size() and _ads_total >= int(AD_MILESTONES[_milestones_claimed]["ads"]):
+		var m: Dictionary = AD_MILESTONES[_milestones_claimed]
+		_milestones_claimed += 1
+		match str(m["type"]):
+			"coins":
+				GameState.add_coins(int(m["amount"]), true)
+			"daily_booster":
+				# Açıldığı gün de hemen bir tane ver
+				_grant_booster(str(m["id"]), 1)
+		_pending_notices.append(str(m["text"]))
+		AnalyticsManager.log_event("ad_milestone", {"ads": int(m["ads"]), "type": str(m["type"])})
+	_save()
+
+
+func _grant_booster(bid: String, amount: int) -> void:
+	GameState.boosters[bid] = GameState.get_booster_count(bid) + amount
+	GameState.save_game()
+	GameState.state_updated.emit()
+
+
+## Günün ilk açılışında bedava güçlendiricileri verir. Verilenlerin açıklamalarını döndürür.
+## (Açıldığı gün zaten verildiği için o gün ikinci kez verilmez.)
+func claim_daily_perks() -> Array:
+	var today: String = GameState.get_today_key()
+	if _perk_day == today:
+		return []
+	var first_time: bool = _perk_day == ""
+	_perk_day = today
+	var given: Array = []
+	if not first_time:
+		var names: Dictionary = {"hammer": "Çekiç", "rotate": "Döndür", "refresh": "Yenile", "bomb": "Bomba"}
+		for i in range(_milestones_claimed):
+			var m: Dictionary = AD_MILESTONES[i]
+			if str(m["type"]) == "daily_booster":
+				_grant_booster(str(m["id"]), 1)
+				given.append("+1 " + ThemeManager.localize(str(names.get(str(m["id"]), "Güçlendirici"))))
+	_save()
+	return given
+
+
+## Bekleyen "kalıcı ödül açıldı" bildirimlerini alır (ana menü gösterir).
+func pop_notices() -> Array:
+	var out: Array = _pending_notices.duplicate()
+	_pending_notices.clear()
+	return out
+
+
+## Bekleyen bildirimleri sırayla gösterip sonra then_do'yu çağırır.
+func _show_pending_notices(then_do: Callable) -> void:
+	var notes: Array = pop_notices()
+	if notes.is_empty():
+		then_do.call()
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 92
+	var m: Control = NoticeModalScript.new()
+	m.title_text = "KALICI ÖDÜL AÇILDI!"
+	var lines: Array = []
+	for n in notes:
+		lines.append(ThemeManager.localize(str(n)))
+	lines.append(_next_milestone_line())
+	m.body_lines = lines
+	m.primary_text = "HARİKA"
+	m.icon_name = "star"
+	layer.add_child(m)
+	get_tree().root.add_child(layer)
+	m.closed.connect(func() -> void:
+		layer.queue_free()
+		then_do.call()
+	)

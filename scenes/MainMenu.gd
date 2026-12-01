@@ -20,6 +20,9 @@ var _exit_modal: ColorRect
 var _active_overlay: Control = null
 
 
+const NoticeModalScript := preload("res://scripts/NoticeModal.gd")
+
+
 func _ready() -> void:
 	# 0 Saniye Başlangıç: KVKK + Tema seçildiyse ve ilk oyunsa doğrudan tahtaya girer.
 	if AnalyticsManager.has_consent_decision and ThemeManager.has_chosen_appearance and not GameState.first_launch_done and DisplayServer.get_name() != "headless":
@@ -57,6 +60,8 @@ func _ready() -> void:
 		_open_theme_picker_popup.call_deferred()
 	elif GameState.can_claim_daily_login():
 		_open_daily_login_popup.call_deferred()
+	elif DisplayServer.get_name() != "headless":
+		_show_menu_extras.call_deferred()
 
 
 func _open_kvkk_consent_popup() -> void:
@@ -106,6 +111,7 @@ func _open_daily_login_popup() -> void:
 	dl.closed.connect(func() -> void:
 		_active_overlay = null
 		_rebuild_menu.call_deferred()
+		_show_menu_extras.call_deferred()
 	)
 	add_child(dl)
 
@@ -681,3 +687,74 @@ func _draw_weekly_mosaic_strip() -> void:
 				18,
 				day_col
 			)
+
+
+# --- Menü açılışı: günlük bedava güçlendiriciler, açılan kalıcı ödüller, başlangıç paketi ---
+
+func _show_menu_extras() -> void:
+	if _active_overlay != null and is_instance_valid(_active_overlay):
+		return
+	var queue: Array = []
+	var perks: Array = AdManager.claim_daily_perks()
+	if not perks.is_empty():
+		queue.append({"title": "GÜNLÜK HEDİYEN", "lines": perks + [ThemeManager.localize("Reklam Yolu ödülü, her gün yenilenir.")], "icon": "gift"})
+	var notes: Array = AdManager.pop_notices()
+	if not notes.is_empty():
+		var lines: Array = []
+		for n in notes:
+			lines.append(ThemeManager.localize(str(n)))
+		queue.append({"title": "KALICI ÖDÜL AÇILDI!", "lines": lines, "icon": "star"})
+	if GameState.should_auto_show_starter_pack():
+		queue.append({"starter": true})
+	_run_extras_queue(queue)
+
+
+func _run_extras_queue(queue: Array) -> void:
+	if queue.is_empty():
+		return
+	var item: Dictionary = queue.pop_front()
+	if bool(item.get("starter", false)):
+		GameState.mark_starter_pack_shown()
+		_active_overlay = open_starter_pack_modal(self, func() -> void:
+			_active_overlay = null
+			_rebuild_menu.call_deferred()
+			_run_extras_queue(queue)
+		)
+		return
+	var m: Control = NoticeModalScript.new()
+	m.title_text = str(item["title"])
+	m.body_lines = item["lines"]
+	m.primary_text = "HARİKA"
+	m.icon_name = str(item.get("icon", "gift"))
+	_active_overlay = m
+	m.closed.connect(func() -> void:
+		_active_overlay = null
+		_rebuild_menu.call_deferred()
+		_run_extras_queue(queue)
+	)
+	add_child(m)
+
+
+## Başlangıç paketi teklifi. Mağaza da bunu kullanır. Pencereyi döndürür.
+static func open_starter_pack_modal(parent: Node, on_closed: Callable) -> Control:
+	var m: Control = NoticeModalScript.new()
+	m.title_text = "BAŞLANGIÇ PAKETİ"
+	m.body_lines = [
+		ThemeManager.localize("%d Altın + her güçlendiriciden %d tane") % [GameState.STARTER_PACK_COINS, GameState.STARTER_PACK_BOOSTERS],
+		ThemeManager.localize("Sadece bir kez · %d gün kaldı") % GameState.starter_pack_days_left(),
+	]
+	m.primary_text = ThemeManager.localize("SATIN AL") + " " + BillingManager.STARTER_PACK_PRICE_LABEL
+	m.secondary_text = "Belki sonra"
+	m.icon_name = "gift"
+	m.primary_pressed.connect(func() -> void:
+		AnalyticsManager.log_event("starter_pack_buy_tapped")
+		BillingManager.purchase_product(BillingManager.SKU_STARTER_PACK, func(ok: bool) -> void:
+			if ok and GameState.grant_starter_pack():
+				AudioManager.play_sfx("purchase")
+		)
+	)
+	m.secondary_pressed.connect(func() -> void: AnalyticsManager.log_event("starter_pack_dismissed"))
+	m.closed.connect(on_closed)
+	AnalyticsManager.log_event("starter_pack_shown")
+	parent.add_child(m)
+	return m

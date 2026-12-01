@@ -11,6 +11,10 @@ const SKU_PREMIUM_PASS: String = "relicgrid_premium_pass"
 const SKU_COINS_500: String = "relicgrid_coins_500"
 const SKU_COINS_1500: String = "relicgrid_coins_1500"
 const SKU_COINS_5000: String = "relicgrid_coins_5000"
+## Başlangıç paketi (tek seferlik, tüketilmez). Play Console'da aynı kimlikle açılmalı.
+const SKU_STARTER_PACK: String = "relicgrid_starter_pack"
+## Mağazada gösterilecek fiyat. Gerçek fiyat Play Console'dan gelir; bağlanınca ondan okunmalı.
+const STARTER_PACK_PRICE_LABEL: String = "₺49,99"
 
 ## Sezonluk Premium Pass (28 günlük) tüketilebilir olmalı ki sonraki sezonda tekrar alınabilsin.
 const CONSUMABLE_SKUS: Array[String] = [
@@ -76,7 +80,7 @@ func restore_purchases() -> void:
 func _on_billing_connected() -> void:
 	_connected = true
 	_billing.querySkuDetails(
-		[SKU_NO_ADS, SKU_PREMIUM_PASS, SKU_COINS_500, SKU_COINS_1500, SKU_COINS_5000],
+		[SKU_NO_ADS, SKU_PREMIUM_PASS, SKU_COINS_500, SKU_COINS_1500, SKU_COINS_5000, SKU_STARTER_PACK],
 		"inapp"
 	)
 	restore_purchases()
@@ -126,11 +130,13 @@ func _grant_entitlement(sku: String) -> void:
 		SKU_PREMIUM_PASS:
 			BattlePass.purchase_premium()
 		SKU_COINS_500:
-			GameState.add_coins(500, true)
+			GameState.add_coins(500, true, false)
 		SKU_COINS_1500:
-			GameState.add_coins(1500, true)
+			GameState.add_coins(1500, true, false)
 		SKU_COINS_5000:
-			GameState.add_coins(5000, true)
+			GameState.add_coins(5000, true, false)
+		SKU_STARTER_PACK:
+			GameState.grant_starter_pack()
 
 
 func _finish_callback(sku: String, ok: bool) -> void:
