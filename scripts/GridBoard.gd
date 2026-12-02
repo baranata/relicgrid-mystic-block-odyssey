@@ -1052,7 +1052,8 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 
 	var coins_gained: int = 0
 	if lines_count > 0:
-		coins_gained = lines_count * 4 + maxi(0, lines_count - 1) * 3 + obstacles_broken * 3 + special_runes_cleared * 6
+		# Oyun içi altın (eskiden satır başı 4: çok oynayan oyuncuda günlük gelirin en büyük kalemiydi)
+		coins_gained = lines_count * 2 + maxi(0, lines_count - 1) * 2 + obstacles_broken * 2 + special_runes_cleared * 4
 		if was_fever:
 			coins_gained *= 2
 

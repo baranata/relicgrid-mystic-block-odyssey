@@ -8,6 +8,11 @@ signal sku_details_loaded(prices: Dictionary)
 
 const SKU_NO_ADS: String = "relicgrid_no_ads"
 const SKU_PREMIUM_PASS: String = "relicgrid_premium_pass"
+## Altın paketlerinin içeriği (SKU adları eski kalır). Büyük paket daha avantajlı:
+## günlük ortalama kazanç ~300-400 altın; küçük paket ~2, orta ~6, büyük ~18 günlük kazanç.
+const COINS_SMALL: int = 800
+const COINS_MEDIUM: int = 2500
+const COINS_LARGE: int = 7000
 const SKU_COINS_500: String = "relicgrid_coins_500"
 const SKU_COINS_1500: String = "relicgrid_coins_1500"
 const SKU_COINS_5000: String = "relicgrid_coins_5000"
@@ -130,11 +135,11 @@ func _grant_entitlement(sku: String) -> void:
 		SKU_PREMIUM_PASS:
 			BattlePass.purchase_premium()
 		SKU_COINS_500:
-			GameState.add_coins(500, true, false)
+			GameState.add_coins(COINS_SMALL, true, false)
 		SKU_COINS_1500:
-			GameState.add_coins(1500, true, false)
+			GameState.add_coins(COINS_MEDIUM, true, false)
 		SKU_COINS_5000:
-			GameState.add_coins(5000, true, false)
+			GameState.add_coins(COINS_LARGE, true, false)
 		SKU_STARTER_PACK:
 			GameState.grant_starter_pack()
 

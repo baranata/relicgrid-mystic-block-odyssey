@@ -16,11 +16,12 @@ enum PlayMode {
 	MODE_SPECIAL_ENDLESS = 3
 }
 
+## Günlük ortalama kazanç ~500-600 altın (sıradan oyuncu): günde 3-4 güçlendirici alınabilir.
 const BOOSTER_COSTS: Dictionary = {
-	"hammer": 120,
-	"rotate": 100,
-	"refresh": 90,
-	"bomb": 180
+	"hammer": 150,
+	"rotate": 120,
+	"refresh": 110,
+	"bomb": 220
 }
 
 const LEAGUE_TIERS: Array = [

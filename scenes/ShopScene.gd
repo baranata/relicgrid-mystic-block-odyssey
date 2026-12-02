@@ -179,9 +179,9 @@ func _rebuild_shop() -> void:
 	content_vb.add_child(ThemeManager.make_title("ALTIN HAZİNESİ", 26, "gold_light", false))
 	var coin_row := HBoxContainer.new()
 	coin_row.add_theme_constant_override("separation", 12)
-	coin_row.add_child(_make_coin_pack_card("coin_stack", "ALTIN YIĞINI", 150, true))
-	coin_row.add_child(_make_coin_pack_card("coin_bag", "ALTIN KESESİ", 500, false))
-	coin_row.add_child(_make_coin_pack_card("coin_chest", "HAZİNE SANDIĞI", 1500, false))
+	coin_row.add_child(_make_coin_pack_card("coin_stack", "ALTIN YIĞINI", 100, true))
+	coin_row.add_child(_make_coin_pack_card("coin_bag", "ALTIN KESESİ", BillingManager.COINS_SMALL, false))
+	coin_row.add_child(_make_coin_pack_card("coin_chest", "HAZİNE SANDIĞI", BillingManager.COINS_MEDIUM, false))
 	content_vb.add_child(coin_row)
 
 	# 5) TEMALAR
@@ -310,7 +310,7 @@ func _make_coin_pack_card(art_name: String, title_txt: String, amount: int, is_a
 		)
 		vb.add_child(ad_btn)
 	else:
-		var sku: String = BillingManager.SKU_COINS_500 if amount <= 600 else (BillingManager.SKU_COINS_1500 if amount <= 2000 else BillingManager.SKU_COINS_5000)
+		var sku: String = BillingManager.SKU_COINS_500 if amount <= BillingManager.COINS_SMALL else (BillingManager.SKU_COINS_1500 if amount <= BillingManager.COINS_MEDIUM else BillingManager.SKU_COINS_5000)
 		var price_lbl: String = BillingManager.get_formatted_price(sku, "AL")
 		var get_btn := ThemeManager.make_button(price_lbl, 18, "amber_solid", 12, "coin")
 		get_btn.custom_minimum_size = Vector2(0, 50)

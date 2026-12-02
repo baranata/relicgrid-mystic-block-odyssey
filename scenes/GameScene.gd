@@ -26,6 +26,13 @@ var _offer_taken: bool = false
 # Revive öncesi Game Over'da ödülü verilmiş skor (aynı puanlar iki kez ödüllendirilmesin)
 var _rewarded_score: int = 0
 var _next_booster_score: int = 1500
+var _free_boosters_given: int = 0
+## Oyun içi bedava güçlendirici: 2.500, 6.000, 10.500 puanda (aralık her seferinde 1.000 büyür), oyun başına en fazla 3.
+## Eskiden her 1.500 puanda bir veriliyordu: uzun oyunda düzinelerce, güçlendirici satın almanın anlamı kalmıyordu.
+const FREE_BOOSTER_FIRST: int = 2500
+const FREE_BOOSTER_GAP: int = 3500
+const FREE_BOOSTER_GAP_GROWTH: int = 1000
+const FREE_BOOSTERS_PER_GAME: int = 3
 var _run_initial_best: int = 0
 var _new_best_announced: bool = false
 var _record_zone_active: bool = false
@@ -582,7 +589,8 @@ func _start_configured_level(clear_save: bool = true) -> void:
 	_revive_used = false
 	_quest_game_counted = false
 	_rewarded_score = 0
-	_next_booster_score = 1500
+	_next_booster_score = FREE_BOOSTER_FIRST
+	_free_boosters_given = 0
 	_new_best_announced = false
 	_record_zone_active = false
 	_update_record_banner()
@@ -660,6 +668,7 @@ func save_current_progress() -> void:
 		"rotate": GameState.get_booster_count("rotate"),
 		"refresh": GameState.get_booster_count("refresh"),
 		"next_booster_score": _next_booster_score,
+		"free_boosters_given": _free_boosters_given,
 		"revive_used": _revive_used,
 		"occupied_cells": grid_board.export_occupied_cells(),
 		"tray_slots": piece_tray.export_tray_slots()
@@ -691,7 +700,8 @@ func _try_resume_saved_run() -> bool:
 		_score_holder.queue_redraw()
 	broken_obstacles = maxi(0, int(data.get("broken_obstacles", 0)))
 	moves_used = maxi(0, int(data.get("moves_used", 0)))
-	_next_booster_score = maxi(1500, int(data.get("next_booster_score", 1500)))
+	_next_booster_score = maxi(FREE_BOOSTER_FIRST, int(data.get("next_booster_score", FREE_BOOSTER_FIRST)))
+	_free_boosters_given = clampi(int(data.get("free_boosters_given", 0)), 0, FREE_BOOSTERS_PER_GAME)
 	_revive_used = bool(data.get("revive_used", false))
 	_rewarded_score = clampi(int(data.get("rewarded_score", 0)), 0, current_score)
 	_new_best_announced = (_run_initial_best > 0 and current_score > _run_initial_best)
@@ -996,9 +1006,10 @@ func _add_score(delta_pts: int) -> void:
 		show_combo_popup("★ YENİ REKOR! ★", Color("#FDE047"))
 		show_status("YENİ REKOR!", Color("#FDE68A"))
 
-	# Her 1500 puanda en az sahip olunan güçlendiriciye +1 ödül (tavan 9)
-	while current_score >= _next_booster_score:
-		_next_booster_score += 1500
+	# Puan eşiklerinde en az sahip olunan güçlendiriciye +1 (oyun başına en fazla 3, eldeki tavan 5)
+	while current_score >= _next_booster_score and _free_boosters_given < FREE_BOOSTERS_PER_GAME:
+		_free_boosters_given += 1
+		_next_booster_score += FREE_BOOSTER_GAP + FREE_BOOSTER_GAP_GROWTH * (_free_boosters_given - 1)
 		_grant_booster_reward()
 
 
@@ -1075,7 +1086,7 @@ func _update_record_banner() -> void:
 
 
 func _grant_booster_reward() -> void:
-	var awarded: String = GameState.grant_lowest_booster(9)
+	var awarded: String = GameState.grant_lowest_booster(5)
 	if awarded == "":
 		return
 	AudioManager.play_booster()
@@ -1182,7 +1193,7 @@ func _on_piece_placed(summary: Dictionary) -> void:
 			# sıklık reklam baskısına bağlı (AdManager AYAR TABLOSU), önce "hediyeli reklam" ekranı
 			# çıkar ve oyuncu geçebilir. Sıklık A/B testi: AnalyticsManager.AB_TESTS["ad_freq"].
 			# Bunu kapatmayın (dört kez kapatıldı, dört kez geri açıldı). Bkz. YAPILACAKLAR.md kural 8.
-			_maybe_mid_game_ad.call_deferred(_record_zone_active or lines_c >= 2 or streak_c >= 3)
+			_maybe_mid_game_ad.call_deferred(_is_record_chase() or lines_c >= 2 or streak_c >= 3)
 
 
 ## Oyuncu bu oyun sonu ekranında ödüllü teklifi gördü ama almadıysa true.
@@ -1197,6 +1208,12 @@ func _is_actively_playing() -> bool:
 	if _modal_backdrop != null and _modal_backdrop.visible:
 		return false
 	return not AdManager.is_showing()
+
+
+## Rekor kovalanırken reklam araya girmesin; ama rekor %10 aşıldıktan sonra koruma biter.
+## (Eskiden rekorun %85'ine gelen oyuncu o oyunda bir daha hiç reklam görmüyordu.)
+func _is_record_chase() -> bool:
+	return _record_zone_active and current_score <= int(float(_run_initial_best) * 1.10)
 
 
 func _maybe_mid_game_ad(protected_moment: bool = false) -> void:
@@ -1838,7 +1855,8 @@ func _advance_tutorial(lines: int) -> void:
 	_score_val_lbl.text = "0"
 	if _score_holder != null:
 		_score_holder.queue_redraw()
-	_next_booster_score = 1500
+	_next_booster_score = FREE_BOOSTER_FIRST
+	_free_boosters_given = 0
 	_refresh_hud()
 	_tutorial_title_lbl.text = ThemeManager.localize("ŞİMDİ SEN OYNA")
 	_tutorial_tip_lbl.text = ThemeManager.localize("Parçalar tahtaya sığmazsa oyun biter, tahtayı boş tutmaya çalış.") + " " + ThemeManager.localize("Hedef") + ": %d" % target_score

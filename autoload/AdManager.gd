@@ -29,7 +29,7 @@ signal interstitial_finished(placement: String)
 
 const SAVE_PATH: String = "user://ads.json"
 const TEST_AD_SECONDS: float = 1.5
-const DAILY_SHOP_REWARDED_LIMIT: int = 5
+const DAILY_SHOP_REWARDED_LIMIT: int = 4  # x100 altın (eskiden 5 x 150 = günde 750: paketleri anlamsızlaştırıyordu)
 
 # Google AdMob Yayın Yapılandırması (Android eklentisi kurulduğunda otomatik devreye girer)
 # Canlıya çıkarken kendi AdMob birim kimliklerinizle değiştirin:
@@ -407,7 +407,7 @@ func _ask_gift_intro() -> bool:
 	layer.layer = 92
 	var m: Control = NoticeModalScript.new()
 	m.title_text = "HEDİYELİ REKLAM"
-	m.body_lines = ["Kısa bir reklam izle, ardından Hediye Çarkı'nı çevir!", _next_milestone_line()]
+	m.body_lines = ["Kısa bir reklam izle, ardından Hediye Çarkı'nı çevir!", "Kesin ödül: en az 25 altın ya da 1 güçlendirici.", _next_milestone_line()]
 	m.primary_text = "İZLE"
 	m.secondary_text = "Hayır, teşekkürler"
 	m.countdown = int(AnalyticsManager.ab_value("gift_intro", GIFT_INTRO_SECONDS))  # A/B testi

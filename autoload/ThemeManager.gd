@@ -110,7 +110,7 @@ const THEMES: Dictionary = {
 	"obsidian_gold": {
 		"id": "obsidian_gold",
 		"name": "Obsidyen Altın",
-		"cost": 450,
+		"cost": 1500,  # altın harcama hedefi (eskiden 450: birkaç günde alınıyordu)
 		"bg_deep": Color("#18151B"),
 		"card_bg": Color("#231F28"),
 		"card_dark": Color("#1C1820"),
@@ -128,7 +128,7 @@ const THEMES: Dictionary = {
 	"glacier_rune": {
 		"id": "glacier_rune",
 		"name": "Buzul Rünü",
-		"cost": 650,
+		"cost": 2500,
 		"bg_deep": Color("#131B22"),
 		"card_bg": Color("#1B2731"),
 		"card_dark": Color("#162029"),

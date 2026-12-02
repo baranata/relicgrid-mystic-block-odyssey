@@ -109,6 +109,9 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
 - [ ] **Gizlilik politikası ve ayarlarda link.** Mağazalar istiyor.
   *(Taslak hazır: `GIZLILIK_POLITIKASI.md`. Köşeli parantezli yerler doldurulup bir web
   adresinde yayınlanacak, sonra ayarlara link eklenecek.)*
+- [ ] **Altın paketlerinin içeriği değişti:** `relicgrid_coins_500` = 800, `relicgrid_coins_1500` = 2.500,
+  `relicgrid_coins_5000` = 7.000 altın (`BillingManager.COINS_*`). Play Console'daki ürün açıklamaları
+  buna göre yazılmalı. Kimlikler eski kaldı, değiştirmeyin.
 - [ ] **Başlangıç paketi Play Console'da açılacak.** Kimlik: `relicgrid_starter_pack`
   (tek seferlik, tüketilmez). Oyundaki fiyat yazısı `BillingManager.STARTER_PACK_PRICE_LABEL`.
   Billing bağlanınca fiyat mağazadan okunmalı.
