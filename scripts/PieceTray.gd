@@ -171,6 +171,7 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 				for cc in range(8):
 					row_a[cc] = 1 if bool(grid_board.cells[rr][cc]["occupied"]) else 0
 				b8[rr] = row_a
+			_block_spawner.difficulty = difficulty_for_score(current_score_hint)
 			var trio: Array[BlockSpawner.BlockShape] = _block_spawner.generate_trio(b8)
 			for bs: BlockSpawner.BlockShape in trio:
 				var sh_dict: Dictionary = PieceLibrary.get_shape_by_id(bs.id)
@@ -958,3 +959,11 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 			small = [PieceLibrary.get_shape_by_id("mono_1")]
 		best_set = [_weighted_pick(small, 1.0, {}), _weighted_pick(small, 1.0, {}), PieceLibrary.get_shape_by_id("mono_1")]
 	return best_set
+
+
+## Normal Sonsuz zorluk artışı (A/B: difficulty_ramp). 5.000 puana kadar 0, 50.000 puanda tam.
+const RAMP_START_SCORE: float = 5000.0
+const RAMP_FULL_SCORE: float = 50000.0
+static func difficulty_for_score(score: int) -> float:
+	var strength: float = float(AnalyticsManager.ab_value("difficulty_ramp", 0.0))
+	return clampf((float(score) - RAMP_START_SCORE) / (RAMP_FULL_SCORE - RAMP_START_SCORE), 0.0, 1.0) * strength

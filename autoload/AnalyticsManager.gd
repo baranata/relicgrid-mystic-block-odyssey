@@ -55,6 +55,13 @@ const AB_TESTS: Dictionary = {
 	"lift_gap": {"A": 0.9, "B": 0.6, "C": 1.2},
 	# Hediyeli reklam ön ekranında geri sayım (saniye)
 	"gift_intro": {"A": 5, "B": 3},
+	# Normal Sonsuz zorluk artışı: puan yükseldikçe büyük parça olasılığı artar (0 = artış yok).
+	# Her set yine çözülebilir kalır (BlockSpawner.is_trio_solvable). Zayıf oyuncu etkilenmez (5.000 puandan sonra başlar).
+	"difficulty_ramp": {"A": 0.0, "B": 1.0, "C": 2.0},
+	# Fever dolum hızı (satır başına). Küçük = Fever daha nadir, daha özel.
+	"fever_charge": {"A": 0.20, "B": 0.10},
+	# Sonsuz modlarda tur kombosu çarpanı: [artış, tavan]. A = mevcut, B = daha yavaş, tavan 4.
+	"combo_curve": {"A": [0.45, 6.0], "B": [0.25, 4.0]},
 }
 var ab_assignments: Dictionary = {}
 

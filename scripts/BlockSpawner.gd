@@ -13,6 +13,10 @@ const MAX_SEARCH_ATTEMPTS: int = 25
 const RESCUE_OCCUPANCY_THRESHOLD: float = 0.65
 const FILTER_OVERSIZED_THRESHOLD: float = 0.70
 
+## 0..1: puan arttıkça PieceTray ayarlar. Büyük parçaların ağırlığı artar, "hemen satır temizleyen"
+## kurtarıcı parçanın verilme olasılığı azalır. Güvenlik ağları (%65 kurtarma, %70 filtre) aynen kalır.
+var difficulty: float = 0.0
+
 const PERMUTATIONS: Array[Array] = [
 	[0, 1, 2],
 	[0, 2, 1],
@@ -129,7 +133,7 @@ func generate_trio(board: Array[Array]) -> Array[BlockShape]:
 
 		if needs_rescue:
 			candidate.append(_pick_weighted(rescue_candidates))
-		elif not rescue_candidates.is_empty() and _rng.randf() < 0.65:
+		elif not rescue_candidates.is_empty() and _rng.randf() < 0.65 - 0.35 * difficulty:
 			candidate.append(_pick_weighted(rescue_candidates))
 
 		var guard: int = 0
@@ -213,13 +217,17 @@ func _violates_duplicate_rule(current: Array[BlockShape], candidate: BlockShape)
 func _pick_weighted(pool: Array[BlockShape]) -> BlockShape:
 	var total_weight: float = 0.0
 	for s: BlockShape in pool:
-		total_weight += s.weight
+		total_weight += _weight_of(s)
 	var roll: float = _rng.randf() * total_weight
 	for s: BlockShape in pool:
-		roll -= s.weight
+		roll -= _weight_of(s)
 		if roll <= 0.0:
 			return s
 	return pool[pool.size() - 1]
+
+
+func _weight_of(s: BlockShape) -> float:
+	return s.weight * (1.0 + 1.2 * difficulty) if s.is_oversized else s.weight
 
 
 func _get_occupancy(board: Array[Array]) -> float:

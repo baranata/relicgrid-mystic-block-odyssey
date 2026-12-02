@@ -54,6 +54,9 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
    grup analitiğe yazılır. Yeni deney = tabloya bir satır. A her zaman mevcut değer (kontrol).
    Deney bitince kazanan değeri koda yaz, satırı sil. Sonuçlara reklam gelirinin yanında
    D1/D7 geri dönüşe de bakılacak (bkz. bölüm 6).
+   Açık deneyler: `ad_freq`, `lift_gap`, `gift_intro`, `difficulty_ramp` (puan arttıkça
+   zorlaşma), `fever_charge` (Fever sıklığı), `combo_curve` (kombo çarpanı eğrisi ve tavanı).
+   Oyun dengesi deneylerinde ana ölçü D1/D7 geri dönüş ve oyun başına süre; sadece puana bakmayın.
 
 **Çalışma şekli**
 - Her iş için ayrı commit at, mesajı ne yaptığını anlatsın.
