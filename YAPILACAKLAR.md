@@ -33,8 +33,10 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
    imkânsız parça vermek. Parça üretimi adil kalacak.
 6. **"Güçlendirici kullan" diye takılan ekran geri getirilmeyecek.** Bilerek kaldırıldı.
 7. **Günlük görevlerde reklam izleme görevi olmayacak.**
-8. **Oyun ortası geçiş reklamları AÇIK kalacak.** `AdManager.try_mid_game_break` kapatılmayacak
-   (proje sahibinin kararı; iki kez kapatıldı, iki kez geri açıldı). Sıklığı AYAR TABLOSU'ndan ayarlanır.
+8. **Oyun ortası geçiş reklamları AÇIK kalacak, SONSUZ MODLAR DAHİL.** `AdManager.try_mid_game_break`
+   ve `GameScene._on_piece_placed` içindeki çağrı kapatılmayacak, mod bazında da kapatılmayacak
+   (proje sahibinin kararı; dört kez kapatıldı, dört kez geri açıldı). "Akış bölünmesin" diye
+   kapatmak yerine sıklığı AYAR TABLOSU'ndan ya da A/B testinden (`ad_freq`) ayarlayın.
 9. **Kombo kuralı:** Her 3'lü turda en az bir temizleme yapılırsa kombo sürer. x3 ve üstü kombo bir turu
    kaçırırsa duraklar; sonraki turun ilk taşı temizlerse kurtulur (zincir başına bir kez).
    Kod: `GridBoard.end_round`, `place_piece`.

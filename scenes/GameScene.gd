@@ -583,7 +583,6 @@ func _start_configured_level(clear_save: bool = true) -> void:
 	_record_zone_active = false
 	_update_record_banner()
 	_hide_modal()
-	AnalyticsManager.log_event("game_started", {"mode": str(int(GameState.active_mode)), "stage": GameState.selected_stage})
 
 	match GameState.active_mode:
 		GameState.PlayMode.CAMPAIGN:
@@ -1170,10 +1169,12 @@ func _on_piece_placed(summary: Dictionary) -> void:
 			DailyQuests.report("combo", 1)
 		if piece_tray.is_tray_empty():
 			AdManager.note_tray_finished()
-			# Sonsuz modda kesintisiz Block Blast akışı: oyun ortası reklam akışı bölmez
-			var is_endless_mode: bool = GameState.active_mode in [GameState.PlayMode.MODE_NORMAL_ENDLESS, GameState.PlayMode.MODE_SPECIAL_ENDLESS]
-			if not is_endless_mode:
-				_maybe_mid_game_ad.call_deferred(_record_zone_active or lines_c >= 2 or streak_c >= 3)
+			# ÖNEMLİ (proje sahibinin kararı): Oyun ortası reklamlar SONSUZ MODLAR DAHİL her modda açık.
+			# Akışı bozmamak için zaten korumalar var: rekor bölgesi / büyük kombo anında çıkmaz,
+			# sıklık reklam baskısına bağlı (AdManager AYAR TABLOSU), önce "hediyeli reklam" ekranı
+			# çıkar ve oyuncu geçebilir. Sıklık A/B testi: AnalyticsManager.AB_TESTS["ad_freq"].
+			# Bunu kapatmayın (dört kez kapatıldı, dört kez geri açıldı). Bkz. YAPILACAKLAR.md kural 8.
+			_maybe_mid_game_ad.call_deferred(_record_zone_active or lines_c >= 2 or streak_c >= 3)
 
 
 ## Oyuncu bu oyun sonu ekranında ödüllü teklifi gördü ama almadıysa true.
