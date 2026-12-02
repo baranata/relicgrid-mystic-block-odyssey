@@ -401,7 +401,7 @@ func _make_starter_card() -> PanelContainer:
 	vb.add_child(ThemeManager.make_label("BAŞLANGIÇ PAKETİ", 24, "gold_light"))
 	vb.add_child(ThemeManager.make_label(ThemeManager.localize("%d Altın + 4x%d güçlendirici · %d gün kaldı") % [GameState.STARTER_PACK_COINS, GameState.STARTER_PACK_BOOSTERS, GameState.starter_pack_days_left()], 15, "text_dim"))
 	hb.add_child(vb)
-	var buy := ThemeManager.make_button(BillingManager.STARTER_PACK_PRICE_LABEL, 20, "emerald")
+	var buy := ThemeManager.make_button(BillingManager.get_formatted_price(BillingManager.SKU_STARTER_PACK, BillingManager.STARTER_PACK_PRICE_LABEL), 20, "emerald")
 	buy.custom_minimum_size = Vector2(150, 56)
 	buy.pressed.connect(func() -> void:
 		buy.disabled = true
