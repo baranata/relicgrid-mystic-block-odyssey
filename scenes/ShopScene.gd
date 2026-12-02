@@ -407,7 +407,7 @@ func _make_starter_card() -> PanelContainer:
 		buy.disabled = true
 		AnalyticsManager.log_event("starter_pack_buy_tapped", {"from": "shop"})
 		BillingManager.purchase_product(BillingManager.SKU_STARTER_PACK, func(ok: bool) -> void:
-			if ok and GameState.grant_starter_pack():
+			if ok and GameState.starter_pack_bought:  # paketi _grant_entitlement zaten verdi
 				AudioManager.play_sfx("purchase")
 			_rebuild_shop.call_deferred()
 		)

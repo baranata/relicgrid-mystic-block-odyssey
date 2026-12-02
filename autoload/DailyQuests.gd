@@ -130,11 +130,11 @@ func _auto_claim_leftovers() -> void:
 			BattlePass.add_bonus_xp(int(q["xp"]))
 			GameState.add_coins(int(q["coins"]), false)
 			given += 1
-	if all_claimed() and not bonus_claimed and given > 0:
+	if all_claimed() and not bonus_claimed:  # elle alınmış görevlerin bonusu da kaybolmasın
 		bonus_claimed = true
 		var bid: String = str(ALL_DONE_BONUS["booster"])
 		GameState.boosters[bid] = GameState.get_booster_count(bid) + int(ALL_DONE_BONUS["amount"])
-	if given > 0:
+	if given > 0 or bonus_claimed:
 		GameState.save_game()
 		AnalyticsManager.log_event("quests_auto_claimed", {"count": given})
 
@@ -205,7 +205,33 @@ func _generate_for_day(key: String) -> Array:
 
 # --- KAYIT ---
 
+## Kayıt birleştirme: aynı karede gelen kayıt istekleri tek yazmaya iner (eskiden satır temizleyen
+## bir hamlede 3-4 ayrı güvenli kayıt yapılıyordu ve takılma yaratıyordu). Bekleyen kayıt
+## uygulama arka plana atılınca / kapanınca / ağaçtan çıkarken hemen yazılır.
+var _save_queued: bool = false
+
+
 func _save() -> void:
+	if _save_queued:
+		return
+	_save_queued = true
+	_flush_queued_save.call_deferred()
+
+
+func _flush_queued_save() -> void:
+	if _save_queued:
+		_save_now()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
+		if _save_queued:
+			_save_now()
+
+
+## Hemen yazar (testler ve kritik anlar için).
+func _save_now() -> void:
+	_save_queued = false
 	SafeSave.write_json(SAVE_PATH, {"day_key": day_key, "quests": quests, "bonus_claimed": bonus_claimed})
 
 
@@ -220,8 +246,11 @@ func _load() -> void:
 	var raw: Variant = d.get("quests", [])
 	if typeof(raw) == TYPE_ARRAY:
 		for q in raw:
-			if typeof(q) == TYPE_DICTIONARY:
+			if typeof(q) == TYPE_DICTIONARY and (q as Dictionary).has("type"):  # bozuk kayıt: eksik görev atlanır, gün yeniden üretilir
 				var qd: Dictionary = q
+				qd["type"] = str(qd["type"])
+				qd["text"] = str(qd.get("text", ""))
+				qd["claimed"] = bool(qd.get("claimed", false))
 				qd["target"] = int(qd.get("target", 1))
 				qd["progress"] = int(qd.get("progress", 0))
 				qd["xp"] = int(qd.get("xp", 0))

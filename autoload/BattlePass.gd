@@ -68,7 +68,9 @@ func get_days_left() -> int:
 
 func _sync_season() -> void:
 	var cur: int = get_current_season_id()
-	if season_id == cur:
+	# Sadece yeni sezona GEÇERKEN sıfırla. Saat geri alınınca (season_id > cur) parası ödenmiş
+	# premium ve kazanılan XP silinmesin.
+	if season_id >= cur:
 		return
 	# Önceki sezondan kazanılıp alınmamış ödüller varsa kaybolmasın, otomatik dağıt
 	# DİKKAT: claim_all() burada çağrılmaz; o da _sync_season() çağırır ve sonsuz döngü olur
@@ -238,7 +240,33 @@ func purchase_premium() -> bool:
 
 # --- KAYIT ---
 
+## Kayıt birleştirme: aynı karede gelen kayıt istekleri tek yazmaya iner (eskiden satır temizleyen
+## bir hamlede 3-4 ayrı güvenli kayıt yapılıyordu ve takılma yaratıyordu). Bekleyen kayıt
+## uygulama arka plana atılınca / kapanınca / ağaçtan çıkarken hemen yazılır.
+var _save_queued: bool = false
+
+
 func _save() -> void:
+	if _save_queued:
+		return
+	_save_queued = true
+	_flush_queued_save.call_deferred()
+
+
+func _flush_queued_save() -> void:
+	if _save_queued:
+		_save_now()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
+		if _save_queued:
+			_save_now()
+
+
+## Hemen yazar (testler ve kritik anlar için).
+func _save_now() -> void:
+	_save_queued = false
 	SafeSave.write_json(SAVE_PATH, {
 		"season_id": season_id,
 		"xp": xp,

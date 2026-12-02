@@ -1,6 +1,6 @@
 extends RefCounted
 ## Güvenli JSON kaydı. Telefon kayıt sırasında kapanırsa ilerleme silinmesin diye:
-##   1) Veri önce "<dosya>.tmp" dosyasına yazılır ve geri okunarak doğrulanır.
+##   1) Veri önce "<dosya>.tmp" dosyasına yazılır ve boyutu doğrulanır.
 ##   2) Eski sağlam dosya "<dosya>.bak" olur, .tmp asıl dosyanın yerine geçer.
 ## Okurken sırayla asıl dosya, .tmp, .bak denenir; ilk sağlam olan kullanılır.
 ## Hiçbiri okunamazsa bozuk dosya "<dosya>.corrupt" olarak saklanır (silinmez, kurtarılabilir).
@@ -9,17 +9,24 @@ extends RefCounted
 
 static func write_json(path: String, data: Dictionary) -> bool:
 	var tmp: String = path + ".tmp"
+	var text: String = JSON.stringify(data, "\t")
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(data, "\t"))
+	f.store_string(text)
 	f.flush()
 	var err: int = f.get_error()
 	f.close()
 	if err != OK:
 		return false
-	# Yazılanı geri oku: yarım kalmışsa asıl dosyaya dokunma
-	if not (JSON.parse_string(FileAccess.get_file_as_string(tmp)) is Dictionary):
+	# Yazılan boyutu doğrula (yarım kaldıysa asıl dosyaya dokunma). Eskiden dosya baştan okunup
+	# ayrıştırılıyordu: kayıt maliyetinin yarısıydı ve sayfa önbelleğinden okuduğu için ek güvence vermiyordu.
+	var check := FileAccess.open(tmp, FileAccess.READ)
+	if check == null:
+		return false
+	var written: int = check.get_length()
+	check.close()
+	if written != text.to_utf8_buffer().size():
 		return false
 	var abs_path: String = ProjectSettings.globalize_path(path)
 	if FileAccess.file_exists(path):

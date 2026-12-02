@@ -138,6 +138,9 @@ func is_rewarded_ready(_placement: String) -> bool:
 ## completed == false ise oyuncu reklamı yarıda kapatmıştır; ödül verilmez.
 func show_rewarded(placement: String, on_done: Callable) -> void:
 	if _showing:
+		# Başka reklam açıkken: cevapsız bırakma, yoksa çağıran düğme kalıcı olarak kilitli kalıyordu
+		if on_done.is_valid():
+			on_done.call(false)
 		return
 	_showing = true
 	await _play_test_ad("REKLAM (TEST)")
@@ -354,12 +357,38 @@ func _sync_day() -> void:
 		_daily_shop_rewarded_used = 0
 		_rewarded_today = 0
 		_save()
-	if _last_play_day != today and _total_play_seconds > 0.0:
+	if today > _last_play_day and _total_play_seconds > 0.0:  # saat geri alınınca gün sayısı artmaz
 		_last_play_day = today
 		_days_played += 1
 
 
+## Kayıt birleştirme: aynı karede gelen kayıt istekleri tek yazmaya iner (eskiden satır temizleyen
+## bir hamlede 3-4 ayrı güvenli kayıt yapılıyordu ve takılma yaratıyordu). Bekleyen kayıt
+## uygulama arka plana atılınca / kapanınca / ağaçtan çıkarken hemen yazılır.
+var _save_queued: bool = false
+
+
 func _save() -> void:
+	if _save_queued:
+		return
+	_save_queued = true
+	_flush_queued_save.call_deferred()
+
+
+func _flush_queued_save() -> void:
+	if _save_queued:
+		_save_now()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
+		if _save_queued:
+			_save_now()
+
+
+## Hemen yazar (testler ve kritik anlar için).
+func _save_now() -> void:
+	_save_queued = false
 	_unsaved_play_seconds = 0.0
 	SafeSave.write_json(SAVE_PATH, {
 		"pressure": _pressure,

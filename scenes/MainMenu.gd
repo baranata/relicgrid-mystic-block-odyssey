@@ -753,7 +753,7 @@ static func open_starter_pack_modal(parent: Node, on_closed: Callable) -> Contro
 	m.primary_pressed.connect(func() -> void:
 		AnalyticsManager.log_event("starter_pack_buy_tapped")
 		BillingManager.purchase_product(BillingManager.SKU_STARTER_PACK, func(ok: bool) -> void:
-			if ok and GameState.grant_starter_pack():
+			if ok and GameState.starter_pack_bought:  # paketi _grant_entitlement zaten verdi
 				AudioManager.play_sfx("purchase")
 		)
 	)

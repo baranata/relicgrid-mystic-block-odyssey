@@ -129,6 +129,12 @@ func _on_sku_details_query_completed(details: Array) -> void:
 
 
 func _grant_entitlement(sku: String) -> void:
+	_grant_entitlement_inner(sku)
+	GameState.save_game_now()
+	BattlePass._save_now()
+
+
+func _grant_entitlement_inner(sku: String) -> void:
 	match sku:
 		SKU_NO_ADS:
 			GameState.purchase_no_ads()

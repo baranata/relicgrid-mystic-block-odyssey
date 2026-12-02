@@ -238,6 +238,17 @@ func get_current_week_id() -> String:
 	return "W-%d" % week_index
 
 
+## "W-<sayı>" hafta kimliklerini sayı olarak karşılaştırır. Eski/boş/tanımsız kimlik her zaman "önce" sayılır.
+func is_week_after(cur: String, stored: String) -> bool:
+	return _week_number(cur) > _week_number(stored)
+
+
+func _week_number(key: String) -> int:
+	if key.begins_with("W-") and key.substr(2).is_valid_int():
+		return int(key.substr(2))
+	return -1
+
+
 func get_current_month_id() -> String:
 	var d: Dictionary = get_today_dict()
 	return "%04d-%02d" % [int(d.get("year", 2026)), int(d.get("month", 1))]
@@ -255,7 +266,9 @@ func _sync_calendar_states() -> void:
 	var changed: bool = false
 	var cur_week: String = get_current_week_id()
 
-	if weekly_key != cur_week:
+	# Hafta/ay yalnızca İLERİ giderken kapanır. Saat geri alınınca kapanış tetiklenirse haftada iki
+	# terfi alınabiliyor ve klan sandıkları yeniden açılabiliyordu.
+	if is_week_after(cur_week, weekly_key):
 		# Hafta kapanışı: rakipler haftanın sonundaki puanlarıyla karşılaştırılır (day_progress=1.0).
 		# Eskiden bugünün (Pazartesi) düşük ilerlemesi kullanılıyordu: tek oyunla lig atlanıyordu.
 		# 0 puanla kapatan oyuncu da sıralamaya girer, yani düşebilir.
@@ -270,7 +283,7 @@ func _sync_calendar_states() -> void:
 		changed = true
 
 	var cur_month: String = get_current_month_id()
-	if monthly_key != cur_month:
+	if cur_month > monthly_key:
 		monthly_key = cur_month
 		monthly_points = 0
 		changed = true
@@ -279,13 +292,13 @@ func _sync_calendar_states() -> void:
 		all_time_points = maxi(weekly_points, monthly_points)
 		changed = true
 
-	if clan_weekly_key != cur_week:
+	if is_week_after(cur_week, clan_weekly_key):
 		clan_weekly_key = cur_week
 		clan_weekly_contribution = 0
 		clan_claimed_chests = []
 		changed = true
 
-	if mosaic_week_id != cur_week:
+	if is_week_after(cur_week, mosaic_week_id):
 		mosaic_week_id = cur_week
 		mosaic_week_days = [false, false, false, false, false, false, false]
 		changed = true
@@ -931,7 +944,33 @@ func get_top_clans_leaderboard() -> Array[Dictionary]:
 	return list
 
 
+## Kayıt birleştirme: aynı karede gelen kayıt istekleri tek yazmaya iner (eskiden satır temizleyen
+## bir hamlede 3-4 ayrı güvenli kayıt yapılıyordu ve takılma yaratıyordu). Bekleyen kayıt
+## uygulama arka plana atılınca / kapanınca / ağaçtan çıkarken hemen yazılır.
+var _save_queued: bool = false
+
+
 func save_game() -> void:
+	if _save_queued:
+		return
+	_save_queued = true
+	_flush_queued_save.call_deferred()
+
+
+func _flush_queued_save() -> void:
+	if _save_queued:
+		save_game_now()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
+		if _save_queued:
+			save_game_now()
+
+
+## Hemen yazar (testler ve kritik anlar için).
+func save_game_now() -> void:
+	_save_queued = false
 	var payload: Dictionary = {
 		"version": 2,
 		"unlocked_stage": unlocked_stage,
