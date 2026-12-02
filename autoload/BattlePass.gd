@@ -70,8 +70,10 @@ func _sync_season() -> void:
 	if season_id == cur:
 		return
 	# Önceki sezondan kazanılıp alınmamış ödüller varsa kaybolmasın, otomatik dağıt
+	# DİKKAT: claim_all() burada çağrılmaz; o da _sync_season() çağırır ve sonsuz döngü olur
+	# (sezon değişince oyun çöküyordu). Sezon numarasına dokunmayan iç fonksiyon kullanılır.
 	if season_id > 0 and xp > 0:
-		claim_all()
+		_claim_all_no_sync()
 	season_id = cur
 	xp = 0
 	premium = false
@@ -177,6 +179,11 @@ func claim(tier: int, is_premium_track: bool) -> bool:
 ## Alınabilir tüm ödülleri tek seferde toplar. Döndürdüğü değer: toplanan ödül sayısı.
 func claim_all() -> int:
 	_sync_season()
+	return _claim_all_no_sync()
+
+
+## claim_all'ın sezon kontrolü yapmayan hali (_sync_season içinden güvenle çağrılır).
+func _claim_all_no_sync() -> int:
 	var n: int = 0
 	for t in range(1, get_tier() + 1):
 		for prem in [false, true]:
