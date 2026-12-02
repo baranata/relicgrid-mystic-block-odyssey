@@ -57,8 +57,10 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
    Açık deneyler: `ad_freq`, `lift_gap`, `gift_intro`, `difficulty_ramp` (puan arttıkça
    zorlaşma), `fever_charge` (Fever sıklığı), `combo_curve` (kombo çarpanı eğrisi ve tavanı).
    Oyun dengesi deneylerinde ana ölçü D1/D7 geri dönüş ve oyun başına süre; sadece puana bakmayın.
+   Bot ölçümünde en iyi görünen: `difficulty_ramp` B, `combo_curve` B. `difficulty_ramp` C (0.5) yumuşak ara
+   değer; `fever_charge` C (0.15) A ile B arası. Gerçek veri gelene kadar kazanan ilan edilmedi.
 15. **Macera/Günlük yıldızları hamle sayısına göre.** Hamle hedefleri `LevelGenerator.STAGE_PAR_BASE`
-   tablosunda: greedy botun her bölümü bitirdiği ortanca hamle. Bölüm üreticisi (engel, mimari, hedef)
+   tablosunda: greedy botun her bölümü bitirdiği ortanca hamle (bölüm başına 20 oyun). Bölüm üreticisi (engel, mimari, hedef)
    değişirse bu tablo bot simülasyonuyla yeniden ölçülmeli, yoksa yıldızlar bozulur.
    `OBSTACLE_RESEED`: botta ani zorlaşan bölümlerin engelleri yeniden dizildi.
 

@@ -29,10 +29,10 @@ var _next_booster_score: int = 1500
 var _free_boosters_given: int = 0
 ## Oyun içi bedava güçlendirici: 2.500, 6.000, 10.500 puanda (aralık her seferinde 1.000 büyür), oyun başına en fazla 3.
 ## Eskiden her 1.500 puanda bir veriliyordu: uzun oyunda düzinelerce, güçlendirici satın almanın anlamı kalmıyordu.
-const FREE_BOOSTER_FIRST: int = 2500
+const FREE_BOOSTER_FIRST: int = 3000
 const FREE_BOOSTER_GAP: int = 3500
 const FREE_BOOSTER_GAP_GROWTH: int = 1000
-const FREE_BOOSTERS_PER_GAME: int = 3
+const FREE_BOOSTERS_PER_GAME: int = 2
 var _run_initial_best: int = 0
 var _new_best_announced: bool = false
 var _record_zone_active: bool = false

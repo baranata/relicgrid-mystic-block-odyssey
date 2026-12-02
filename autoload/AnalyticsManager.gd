@@ -57,9 +57,10 @@ const AB_TESTS: Dictionary = {
 	"gift_intro": {"A": 5, "B": 3},
 	# Normal Sonsuz zorluk artışı: puan yükseldikçe büyük parça olasılığı artar (0 = artış yok).
 	# Her set yine çözülebilir kalır (BlockSpawner.is_trio_solvable). Zayıf oyuncu etkilenmez (5.000 puandan sonra başlar).
-	"difficulty_ramp": {"A": 0.0, "B": 1.0, "C": 2.0},
+	# C eskiden 2.0 idi: oyuncuların 1/3'üne en sert rampayı vermek riskliydi, yumuşak bir ara değerle değiştirildi.
+	"difficulty_ramp": {"A": 0.0, "B": 1.0, "C": 0.5},
 	# Fever dolum hızı (satır başına). Küçük = Fever daha nadir, daha özel.
-	"fever_charge": {"A": 0.20, "B": 0.10},
+	"fever_charge": {"A": 0.20, "B": 0.10, "C": 0.15},
 	# Sonsuz modlarda tur kombosu çarpanı: [artış, tavan]. A = mevcut, B = daha yavaş, tavan 4.
 	"combo_curve": {"A": [0.45, 6.0], "B": [0.25, 4.0]},
 }

@@ -109,7 +109,10 @@ func _rebuild_shop() -> void:
 	na_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	na_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	na_vb.add_child(ThemeManager.make_label("NO ADS", 26, "gold_light"))
-	na_vb.add_child(ThemeManager.make_label("Banner reklam yok", 15, "text_dim"))
+	# Eski metin "Banner reklam yok" diyordu; oyunda banner yok, kalkan şey oyun arası reklamlar.
+	var na_sub := ThemeManager.make_label("Oyun arası reklamlar kalkar. Ödüllü reklamlar isteğe bağlı kalır.", 14, "text_dim")
+	na_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	na_vb.add_child(na_sub)
 	na_hb.add_child(na_vb)
 
 	if GameState.no_ads:
@@ -177,12 +180,17 @@ func _rebuild_shop() -> void:
 
 	# 4) ALTIN PAKETLERİ (RESİMLİ KARTLAR)
 	content_vb.add_child(ThemeManager.make_title("ALTIN HAZİNESİ", 26, "gold_light", false))
+	# 2x2: büyük paket de görünsün (eskiden COINS_LARGE hiç gösterilmiyordu)
 	var coin_row := HBoxContainer.new()
 	coin_row.add_theme_constant_override("separation", 12)
 	coin_row.add_child(_make_coin_pack_card("coin_stack", "ALTIN YIĞINI", 100, true))
 	coin_row.add_child(_make_coin_pack_card("coin_bag", "ALTIN KESESİ", BillingManager.COINS_SMALL, false))
-	coin_row.add_child(_make_coin_pack_card("coin_chest", "HAZİNE SANDIĞI", BillingManager.COINS_MEDIUM, false))
 	content_vb.add_child(coin_row)
+	var coin_row2 := HBoxContainer.new()
+	coin_row2.add_theme_constant_override("separation", 12)
+	coin_row2.add_child(_make_coin_pack_card("coin_chest", "HAZİNE SANDIĞI", BillingManager.COINS_MEDIUM, false))
+	coin_row2.add_child(_make_coin_pack_card("coin_chest", "HAZİNE ODASI", BillingManager.COINS_LARGE, false))
+	content_vb.add_child(coin_row2)
 
 	# 5) TEMALAR
 	content_vb.add_child(ThemeManager.make_title("TEMALAR", 26, "gold_light", false))
@@ -444,11 +452,14 @@ func _make_ad_road_card() -> PanelContainer:
 	var bonus: int = AdManager.get_coin_bonus_pct()
 	var got: Array = AdManager.get_unlocked_milestones()
 	if not got.is_empty():
+		# Altın bonusu tek satırda toplam olarak gösterilir (eskiden "+%5, +%5 (toplam %10)" diye tekrar ediyordu)
 		var names: Array = []
+		if bonus > 0:
+			names.append(ThemeManager.localize("Oyunda kazanılan altına +%d%%") % bonus)
 		for m in got:
-			if str(m["type"]) != "coins":
+			if str(m["type"]) == "daily_booster":
 				names.append(ThemeManager.localize(str(m["text"])))
-		if bonus > 0 or not names.is_empty():
+		if not names.is_empty():
 			var l := ThemeManager.make_label(ThemeManager.localize("Açık: ") + ", ".join(names), 14, "text_dim")
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			vb.add_child(l)
