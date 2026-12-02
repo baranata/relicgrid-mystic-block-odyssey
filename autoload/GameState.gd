@@ -51,6 +51,15 @@ const PRESET_CLANS: Array = [
 	{"id": "temple_council", "name": "Tapınak Konseyi", "palette": "jade", "rune": 5, "base_pts": 4300}
 ]
 
+## Hafta sonu lig ödülü (altın), sıraya göre. Lig başına +%25. Hafta hiç oynanmadıysa ödül yok.
+const LEAGUE_WEEK_REWARDS: Array = [
+	{"max_rank": 1, "coins": 250},
+	{"max_rank": 3, "coins": 180},
+	{"max_rank": 5, "coins": 120},
+	{"max_rank": 12, "coins": 60},
+	{"max_rank": 99, "coins": 20},
+]
+
 const CLAN_CHEST_GOALS: Array = [
 	{"pts": 3000, "own": 300, "coins": 60, "booster": "", "label": "3K"},
 	{"pts": 8000, "own": 800, "coins": 120, "booster": "hammer", "label": "8K"},
@@ -114,6 +123,8 @@ var monthly_key: String = ""
 var monthly_points: int = 0
 var all_time_points: int = 0
 var cohort_tier_index: int = 0 # 0: Bronz .. 4: Mistik
+## Biten haftanın özeti (lig sırası, terfi/düşme, ödüller). Ana menü bir kez gösterir, sonra silinir.
+var week_summary: Dictionary = {}
 var player_callsign: String = "Mistik Mimar"
 
 # Klan Sistemi verileri
@@ -268,16 +279,27 @@ func _sync_calendar_states() -> void:
 
 	# Hafta/ay yalnızca İLERİ giderken kapanır. Saat geri alınınca kapanış tetiklenirse haftada iki
 	# terfi alınabiliyor ve klan sandıkları yeniden açılabiliyordu.
+	# Kazanılmış ama açılmamış klan sandıkları hafta bitince kaybolmasın: otomatik verilir.
+	# Lig kapanışından ÖNCE yapılır, çünkü klan üyeleri eski haftanın kimliğiyle hesaplanır.
+	var clan_auto: Dictionary = {}
+	if is_week_after(cur_week, clan_weekly_key) and is_in_clan() and clan_weekly_key == weekly_key and clan_weekly_key != "":
+		clan_auto = _auto_claim_clan_chests()
+
 	if is_week_after(cur_week, weekly_key):
 		# Hafta kapanışı: rakipler haftanın sonundaki puanlarıyla karşılaştırılır (day_progress=1.0).
 		# Eskiden bugünün (Pazartesi) düşük ilerlemesi kullanılıyordu: tek oyunla lig atlanıyordu.
 		# 0 puanla kapatan oyuncu da sıralamaya girer, yani düşebilir.
 		if weekly_key != "":
+			var old_tier: int = cohort_tier_index
 			var prev_rank: int = compute_player_rank_in_cohort(weekly_key, cohort_tier_index, weekly_points, 1.0)
 			if prev_rank <= 5 and cohort_tier_index < LEAGUE_TIERS.size() - 1:
 				cohort_tier_index += 1
 			elif prev_rank >= 13 and cohort_tier_index > 0:
 				cohort_tier_index -= 1
+			var reward: int = league_week_reward(prev_rank, old_tier) if weekly_points > 0 else 0
+			coins += reward
+			week_summary = {"rank": prev_rank, "from": old_tier, "to": cohort_tier_index, "coins": reward, "points": weekly_points}
+			AnalyticsManager.log_event("league_week_closed", {"rank": prev_rank, "from": old_tier, "to": cohort_tier_index, "points": weekly_points})
 		weekly_key = cur_week
 		weekly_points = 0
 		changed = true
@@ -297,6 +319,9 @@ func _sync_calendar_states() -> void:
 		clan_weekly_contribution = 0
 		clan_claimed_chests = []
 		changed = true
+	if not clan_auto.is_empty():
+		week_summary["clan_coins"] = int(clan_auto.get("coins", 0))
+		week_summary["clan_boosters"] = clan_auto.get("boosters", [])
 
 	if is_week_after(cur_week, mosaic_week_id):
 		mosaic_week_id = cur_week
@@ -311,13 +336,51 @@ func _sync_calendar_states() -> void:
 				daily_streak = 0
 				changed = true
 
-	var auto_tier: int = _tier_for_points(weekly_points)
-	if auto_tier > cohort_tier_index:
-		cohort_tier_index = auto_tier
-		changed = true
+	# Eskiden haftalık puan bir üst ligin eşiğini geçince hafta ortasında anında (birkaç lig birden)
+	# terfi ediliyordu; hafta sonu sıralaması anlamsızlaşıyordu. Lig artık yalnızca hafta sonunda değişir.
 
 	if changed:
 		save_game()
+
+
+func league_week_reward(rank: int, tier_idx: int) -> int:
+	var base: int = 0
+	for r in LEAGUE_WEEK_REWARDS:
+		if rank <= int(r["max_rank"]):
+			base = int(r["coins"])
+			break
+	return int(round(float(base) * (1.0 + 0.25 * float(clampi(tier_idx, 0, LEAGUE_TIERS.size() - 1)))))
+
+
+## Ana menü için: biten haftanın özetini verir ve siler.
+func pop_week_summary() -> Dictionary:
+	var w: Dictionary = week_summary
+	if not w.is_empty():
+		week_summary = {}
+		save_game()
+	return w
+
+
+## Hafta kapanışında: koşulu sağlanmış (klan toplamı haftanın sonundaki haliyle) ama açılmamış sandıkları verir.
+func _auto_claim_clan_chests() -> Dictionary:
+	var total: int = get_clan_total_weekly_points(1.0)
+	var got_coins: int = 0
+	var got_boosters: Array = []
+	for i in range(CLAN_CHEST_GOALS.size()):
+		if clan_claimed_chests.has(i):
+			continue
+		var goal: Dictionary = CLAN_CHEST_GOALS[i]
+		if total >= int(goal["pts"]) and clan_weekly_contribution >= int(goal.get("own", 0)):
+			clan_claimed_chests.append(i)
+			got_coins += int(goal["coins"])
+			coins += int(goal["coins"])
+			var b_id: String = str(goal.get("booster", ""))
+			if b_id != "":
+				boosters[b_id] = get_booster_count(b_id) + 1
+				got_boosters.append(b_id)
+	if got_coins == 0:
+		return {}
+	return {"coins": got_coins, "boosters": got_boosters}
 
 
 func _tier_for_points(pts: int) -> int:
@@ -585,9 +648,6 @@ func add_weekly_points(amount: int, should_save: bool = true) -> void:
 	all_time_points += amount
 	if is_in_clan():
 		clan_weekly_contribution += amount
-	var auto_tier: int = _tier_for_points(weekly_points)
-	if auto_tier > cohort_tier_index:
-		cohort_tier_index = auto_tier
 	if should_save:
 		save_game()
 		state_updated.emit()
@@ -825,13 +885,16 @@ func leave_clan() -> void:
 	state_updated.emit()
 
 
-func get_clan_members() -> Array[Dictionary]:
+func get_clan_members(progress_override: float = -1.0) -> Array[Dictionary]:
 	if not is_in_clan():
 		return []
-	_sync_calendar_states()
+	if progress_override < 0.0:
+		_sync_calendar_states()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(abs((clan_id + "_" + weekly_key).hash())) + 8821
 	var day_progress: float = clampf((float(get_today_weekday_index()) + 0.7) / 7.0, 0.18, 1.0)
+	if progress_override >= 0.0:
+		day_progress = clampf(progress_override, 0.18, 1.0)
 	var base_scale: float = 1.0
 	for c in PRESET_CLANS:
 		if str(c["id"]) == clan_id:
@@ -868,9 +931,9 @@ func get_clan_members() -> Array[Dictionary]:
 	return members
 
 
-func get_clan_total_weekly_points() -> int:
+func get_clan_total_weekly_points(progress_override: float = -1.0) -> int:
 	var total: int = 0
-	for m in get_clan_members():
+	for m in get_clan_members(progress_override):
 		total += int(m["points"])
 	return total
 
@@ -999,6 +1062,7 @@ func save_game_now() -> void:
 		"monthly_points": monthly_points,
 		"all_time_points": all_time_points,
 		"cohort_tier_index": cohort_tier_index,
+		"week_summary": week_summary,
 		"player_callsign": player_callsign,
 		"clan_id": clan_id,
 		"clan_name": clan_name,
@@ -1069,6 +1133,8 @@ func load_save() -> void:
 	monthly_points = maxi(0, int(data.get("monthly_points", 0)))
 	all_time_points = maxi(maxi(weekly_points, monthly_points), int(data.get("all_time_points", 0)))
 	cohort_tier_index = clampi(int(data.get("cohort_tier_index", 0)), 0, LEAGUE_TIERS.size() - 1)
+	var ws: Variant = data.get("week_summary", {})
+	week_summary = ws if ws is Dictionary else {}
 	player_callsign = str(data.get("player_callsign", "Mistik Mimar"))
 	clan_id = str(data.get("clan_id", ""))
 	clan_name = str(data.get("clan_name", ""))

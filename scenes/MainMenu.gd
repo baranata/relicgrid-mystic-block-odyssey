@@ -699,6 +699,9 @@ func _show_menu_extras() -> void:
 	if _active_overlay != null and is_instance_valid(_active_overlay):
 		return
 	var queue: Array = []
+	var ws: Dictionary = GameState.pop_week_summary()
+	if not ws.is_empty():
+		queue.append(_week_summary_item(ws))
 	var perks: Array = AdManager.claim_daily_perks()
 	if not perks.is_empty():
 		queue.append({"title": "GÜNLÜK HEDİYEN", "lines": perks + [ThemeManager.localize("Reklam Yolu ödülü, her gün yenilenir.")], "icon": "gift"})
@@ -711,6 +714,31 @@ func _show_menu_extras() -> void:
 	if GameState.should_auto_show_starter_pack():
 		queue.append({"starter": true})
 	_run_extras_queue(queue)
+
+
+## Hafta kapanışı penceresi: lig sırası, terfi/düşme, ödüller.
+func _week_summary_item(ws: Dictionary) -> Dictionary:
+	var tiers: Array = GameState.LEAGUE_TIERS
+	var from_i: int = clampi(int(ws.get("from", 0)), 0, tiers.size() - 1)
+	var to_i: int = clampi(int(ws.get("to", 0)), 0, tiers.size() - 1)
+	var lines: Array = []
+	var title: String = "HAFTA BİTTİ"
+	if int(ws.get("points", 0)) > 0:
+		lines.append(ThemeManager.localize("%s Ligi'nde %d. oldun") % [ThemeManager.localize(str(tiers[from_i]["name"])), int(ws.get("rank", 0))])
+	else:
+		lines.append(ThemeManager.localize("Geçen hafta hiç oynamadın."))
+	if to_i > from_i:
+		title = "TERFİ!"
+		lines.append(ThemeManager.localize("Yeni ligin: %s") % ThemeManager.localize(str(tiers[to_i]["name"])))
+	elif to_i < from_i:
+		lines.append(ThemeManager.localize("Bu hafta %s Ligi'ndesin. İlk 5'e gir, geri dön!") % ThemeManager.localize(str(tiers[to_i]["name"])))
+	else:
+		lines.append(ThemeManager.localize("Ligde kaldın. İlk 5 bir üst lige çıkar."))
+	if int(ws.get("coins", 0)) > 0:
+		lines.append(ThemeManager.localize("Lig ödülü: +%d altın") % int(ws.get("coins", 0)))
+	if int(ws.get("clan_coins", 0)) > 0:
+		lines.append(ThemeManager.localize("Açılmamış klan sandıkların: +%d altın") % int(ws.get("clan_coins", 0)))
+	return {"title": title, "lines": lines, "icon": "star"}
 
 
 func _run_extras_queue(queue: Array) -> void:

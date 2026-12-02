@@ -215,7 +215,8 @@ func _refresh_standings() -> void:
 		if _viewing_tier == GameState.cohort_tier_index:
 			_pts_lbl.text = "#%d  ·  %d LP" % [_find_player_rank(standings), GameState.weekly_points]
 		else:
-			_pts_lbl.text = "%d+ LP" % int(tier_cfg["min_pts"])
+			# Puan eşiğiyle terfi kalktı: lige hafta sonu sıralamasıyla çıkılır
+			_pts_lbl.text = ThemeManager.localize("Haftalık ilk 5 terfi eder")
 	elif _scope == LeagueScope.MONTHLY:
 		_medal_col = Color("#86D39A")
 		standings = GameState.get_monthly_standings()

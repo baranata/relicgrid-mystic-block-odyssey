@@ -244,10 +244,8 @@ func _build_layout() -> void:
 	_goal_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_goal_pill.alignment = BoxContainer.ALIGNMENT_CENTER
 	_goal_pill.add_theme_constant_override("separation", 8)
-	_title_lbl = ThemeManager.make_label("", 17, "text_dim", true)
+	_title_lbl = ThemeManager.make_label("", 22, "text_dim", true)
 	_goal_pill.add_child(_title_lbl)
-	_goal_info_lbl = ThemeManager.make_label("", 17, Color("#34D399"), true)
-	_goal_pill.add_child(_goal_info_lbl)
 	top_bar.add_child(_goal_pill)
 
 	# Sağ üst: Tek Ayarlar (Dişli SVG) butonu
@@ -277,6 +275,11 @@ func _build_layout() -> void:
 	score_holder.add_child(_score_val_lbl)
 	hud_zone.add_child(score_holder)
 	_score_holder = score_holder
+
+	# Hedef satırı (Macera/Günlük): eskiden üst çubukta 17 punto açık yeşil yazıydı, telefonda okunmuyordu.
+	_goal_info_lbl = ThemeManager.make_label("", 26, "text_main", true)
+	_goal_info_lbl.visible = false
+	hud_zone.add_child(_goal_info_lbl)
 
 	# İnce 6px hedef ilerleme çubuğu (sadece Macera/Günlük modlarda görünür)
 	_progress_bar_canvas = Control.new()
@@ -425,9 +428,9 @@ func _build_layout() -> void:
 	quick_boost_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	for qb in [["hammer", "hammer", "emerald"], ["rotate", "rotate", "purple"], ["refresh", "refresh", "amber_solid"], ["bomb", "bomb", "danger"]]:
 		var qb_id: String = str(qb[0])
-		var qbtn := ThemeManager.make_button("x0", 16, str(qb[2]), 14, str(qb[1]))
+		var qbtn := ThemeManager.make_button("x0", 22, str(qb[2]), 16, str(qb[1]))
 		qbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		qbtn.custom_minimum_size = Vector2(0, 50)
+		qbtn.custom_minimum_size = Vector2(0, 64)
 		qbtn.pressed.connect(func() -> void: _on_booster_pressed(qb_id))
 		_quick_booster_btns[qb_id] = qbtn
 		quick_boost_hb.add_child(qbtn)
@@ -522,7 +525,9 @@ func _build_layout() -> void:
 	root_vbox.add_child(ad_zone)
 
 	# Yüzen durum bildirimi (yer kaplamayan üst katman — tahtayı itmez)
-	_status_label = ThemeManager.make_label("", 17, Color("#34D399"), true)
+	_status_label = ThemeManager.make_label("", 22, Color("#34D399"), true)
+	_status_label.add_theme_color_override("font_outline_color", Color("#1E2A24"))
+	_status_label.add_theme_constant_override("outline_size", 6)
 	_status_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_status_label.offset_left = -260
 	_status_label.offset_right = 260
@@ -1263,20 +1268,25 @@ func _refresh_hud(_last_combo: float = 1.0, _last_streak_mult: float = 1.0) -> v
 			_best_val_lbl.text = str(maxi(GameState.best_normal_endless, current_score))
 			_title_lbl.text = ""
 			_goal_info_lbl.text = ""
+			_goal_info_lbl.visible = false
 			_progress_bar_canvas.visible = false
 		GameState.PlayMode.MODE_SPECIAL_ENDLESS:
 			_best_val_lbl.text = str(maxi(GameState.best_special_endless, current_score))
 			_title_lbl.text = ThemeManager.localize("ÖZEL ∞")
 			_goal_info_lbl.text = ""
+			_goal_info_lbl.visible = false
 			_progress_bar_canvas.visible = false
 		_:
 			_best_val_lbl.text = str(maxi(_run_initial_best, current_score))
 			_title_lbl.text = ThemeManager.localize(str(level_config.get("title", "MACERA")))
+			var parts: Array = [ThemeManager.localize("Hedef %d") % target_score]
 			if target_obstacles > 0:
-				_goal_info_lbl.text = "· %d  |  %d/%d" % [target_score, mini(broken_obstacles, target_obstacles), target_obstacles]
-			else:
-				_goal_info_lbl.text = "· %d" % target_score
-			_goal_info_lbl.text += _star_moves_hint()
+				parts.append(ThemeManager.localize("Engel %d/%d") % [mini(broken_obstacles, target_obstacles), target_obstacles])
+			var hint: String = _star_moves_hint()
+			if hint != "":
+				parts.append(hint)
+			_goal_info_lbl.text = "   ·   ".join(parts)
+			_goal_info_lbl.visible = true
 			_progress_bar_canvas.visible = true
 
 	_progress_bar_canvas.queue_redraw()
@@ -1307,15 +1317,15 @@ func _draw_goal_progress_bar() -> void:
 	_progress_bar_canvas.draw_rect(full_r, td["border_stone"], false, 1.5)
 
 
-## HUD'da hangi yıldız için kaç hamle kaldığı: "  |  ★★★ 12/30"
+## HUD'da hangi yıldız için kaç hamle kaldığı: "★★★ 12/30"
 func _star_moves_hint() -> String:
 	var sm: Array = level_config.get("star_moves", [])
 	if sm.size() < 2 or _tut_step >= 0:
 		return ""
 	if moves_used <= int(sm[0]):
-		return "  |  ★★★ %d/%d" % [moves_used, int(sm[0])]
+		return "★★★ %d/%d" % [moves_used, int(sm[0])]
 	if moves_used <= int(sm[1]):
-		return "  |  ★★ %d/%d" % [moves_used, int(sm[1])]
+		return "★★ %d/%d" % [moves_used, int(sm[1])]
 	return ""
 
 
@@ -1540,7 +1550,7 @@ func _open_pause_modal() -> void:
 	# Başlık + sağ üstte büyük kapatma butonu
 	var header_hb := HBoxContainer.new()
 	header_hb.add_theme_constant_override("separation", 12)
-	var title_lbl := ThemeManager.make_title("AYARLAR", 44, "gold_light", false)
+	var title_lbl := ThemeManager.make_title("DURAKLATILDI", 44, "gold_light", false)
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header_hb.add_child(title_lbl)
