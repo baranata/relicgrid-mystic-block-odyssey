@@ -122,7 +122,7 @@ func _safe_load_tex(path: String) -> Texture2D:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		AudioManager.play_ui_click()
-		get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+		get_tree().change_scene_to_file.call_deferred("res://scenes/MainMenu.tscn")
 
 
 func _process(delta: float) -> void:
@@ -215,9 +215,13 @@ func _build_ui() -> void:
 	)
 	_premium_btn.add_child(prem_shimmer)
 	_premium_btn.pressed.connect(func() -> void:
+		if BattlePass.premium:
+			return
 		_premium_btn.disabled = true
+		# Premium'u BillingManager._grant_entitlement zaten verir; burada tekrar purchase_premium()
+		# çağrılırsa false döner, düğme yeniden açılır ve oyuncu ikinci kez ödeme yapabilir.
 		BillingManager.purchase_product(BillingManager.SKU_PREMIUM_PASS, func(ok: bool) -> void:
-			if ok and BattlePass.purchase_premium():
+			if ok and BattlePass.premium:
 				AudioManager.play_purchase()
 				_show_toast(ThemeManager.localize("PREMIUM AÇILDI!"), Color("#FDE68A"))
 			else:

@@ -33,7 +33,7 @@ func _notification(what: int) -> void:
 			shop_closed.emit()
 			queue_free()
 		else:
-			get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+			get_tree().change_scene_to_file.call_deferred("res://scenes/MainMenu.tscn")
 
 
 func _on_theme_changed(_tid: String) -> void:

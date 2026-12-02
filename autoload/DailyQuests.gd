@@ -1,4 +1,5 @@
 extends Node
+const SafeSave := preload("res://scripts/SafeSave.gd")
 ## Günlük Görevler: her gün 3 görev (gün anahtarına göre seçilir, herkes için aynı
 ## gün aynı görevler). Görev bitince oyuncu ödülünü "AL" ile alır: sezon XP'si +
 ## altın. Üçü de alınınca bonus güçlendirici.
@@ -118,6 +119,26 @@ func claim(i: int) -> bool:
 	return true
 
 
+## Gün biterken tamamlanmış ama alınmamış görev ödüllerini oyuncu adına verir (eskiden siliniyordu).
+func _auto_claim_leftovers() -> void:
+	if quests.size() != QUESTS_PER_DAY:
+		return
+	var given: int = 0
+	for q in quests:
+		if int(q["progress"]) >= int(q["target"]) and not bool(q["claimed"]):
+			q["claimed"] = true
+			BattlePass.add_bonus_xp(int(q["xp"]))
+			GameState.add_coins(int(q["coins"]), false)
+			given += 1
+	if all_claimed() and not bonus_claimed and given > 0:
+		bonus_claimed = true
+		var bid: String = str(ALL_DONE_BONUS["booster"])
+		GameState.boosters[bid] = GameState.get_booster_count(bid) + int(ALL_DONE_BONUS["amount"])
+	if given > 0:
+		GameState.save_game()
+		AnalyticsManager.log_event("quests_auto_claimed", {"count": given})
+
+
 func claim_bonus() -> bool:
 	if not can_claim_bonus():
 		return false
@@ -135,8 +156,11 @@ func claim_bonus() -> bool:
 
 func _sync_day() -> void:
 	var today: String = GameState.get_today_key()
-	if day_key == today and quests.size() == QUESTS_PER_DAY:
+	# Saat geri alınmışsa (today < day_key) görevler sıfırlanmaz: saat hilesiyle tekrar ödül alınamasın.
+	# Tarih anahtarı YYYY-AA-GG olduğu için metin karşılaştırması tarih sırasıyla aynıdır.
+	if quests.size() == QUESTS_PER_DAY and today <= day_key:
 		return
+	_auto_claim_leftovers()
 	day_key = today
 	bonus_claimed = false
 	quests = _generate_for_day(today)
@@ -182,21 +206,11 @@ func _generate_for_day(key: String) -> Array:
 # --- KAYIT ---
 
 func _save() -> void:
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file == null:
-		return
-	file.store_string(JSON.stringify({"day_key": day_key, "quests": quests, "bonus_claimed": bonus_claimed}, "\t"))
-	file.close()
+	SafeSave.write_json(SAVE_PATH, {"day_key": day_key, "quests": quests, "bonus_claimed": bonus_claimed})
 
 
 func _load() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if file == null:
-		return
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
+	var parsed: Variant = SafeSave.read_json(SAVE_PATH)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var d: Dictionary = parsed

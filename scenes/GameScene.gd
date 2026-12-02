@@ -140,6 +140,9 @@ func _notification(what: int) -> void:
 			save_current_progress()
 		AdManager.note_session_interrupted()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		# Reklam/hediye penceresi açıksa geri tuşunu o pencere kendisi işler
+		if AdManager.is_showing():
+			return
 		if _joker_drawer_open:
 			_set_joker_drawer_open(false)
 			return
@@ -1312,7 +1315,8 @@ func _trigger_stage_clear() -> void:
 	# Battle Pass XP (bugün zaten bitirilmiş günlük tekrar oynanınca ödül verilmez)
 	var first_daily: bool = bool(reward_info.get("first_clear_today", false))
 	var daily_already_claimed: bool = (GameState.active_mode == GameState.PlayMode.DAILY_MOSAIC and not first_daily)
-	var counts_as_win: bool = GameState.active_mode == GameState.PlayMode.CAMPAIGN or first_daily
+	var campaign_new: bool = bool(reward_info.get("first_clear", false)) or bool(reward_info.get("improved", false))
+	var counts_as_win: bool = (GameState.active_mode == GameState.PlayMode.CAMPAIGN and campaign_new) or first_daily
 	var xp_gain: int = 0 if daily_already_claimed else BattlePass.award_game_xp(current_score - _rewarded_score, counts_as_win, stars, first_daily)
 	_rewarded_score = current_score
 

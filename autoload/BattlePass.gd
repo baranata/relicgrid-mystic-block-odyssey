@@ -1,4 +1,5 @@
 extends Node
+const SafeSave := preload("res://scripts/SafeSave.gd")
 ## Sezonluk Battle Pass: 28 günlük sezonlar, 50 kademe, Ücretsiz + Premium ödül yolu.
 ## Her 5 kademede bir büyük ödül (kilometre taşı). Kademe ödülleri Sezon ekranından toplanır.
 ## Kayıt: user://battle_pass.json (sezon değişince ilerleme sıfırlanır).
@@ -238,27 +239,17 @@ func purchase_premium() -> bool:
 # --- KAYIT ---
 
 func _save() -> void:
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file == null:
-		return
-	file.store_string(JSON.stringify({
+	SafeSave.write_json(SAVE_PATH, {
 		"season_id": season_id,
 		"xp": xp,
 		"premium": premium,
 		"claimed_free": claimed_free,
 		"claimed_premium": claimed_premium
-	}, "\t"))
-	file.close()
+	})
 
 
 func _load() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if file == null:
-		return
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
+	var parsed: Variant = SafeSave.read_json(SAVE_PATH)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var data: Dictionary = parsed

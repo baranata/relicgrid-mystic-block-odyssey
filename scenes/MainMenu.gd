@@ -122,6 +122,10 @@ func _on_theme_changed(_tid: String) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		# Bildirim penceresi (NoticeModal) açıksa geri tuşunu o kendisi işler
+		for ch in get_children():
+			if ch.get_script() == NoticeModalScript:
+				return
 		if _active_overlay != null and is_instance_valid(_active_overlay):
 			# Zorunlu KVKK onay penceresi geri tuşuyla atlanamaz; diğer tüm paneller kapanır
 			if _active_overlay.get_script() == KvkkConsentModalScript:

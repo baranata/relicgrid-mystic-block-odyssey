@@ -1,4 +1,5 @@
 extends Node
+const SafeSave := preload("res://scripts/SafeSave.gd")
 ## Reklam yöneticisi (yer tutucu). Gerçek reklam SDK'sı (AdMob, AppLovin vb.)
 ## eklendiğinde sadece _play_test_ad() değişir; oyunun geri kalanı aynı kalır.
 ##
@@ -348,7 +349,7 @@ func _play_test_ad(text_val: String) -> void:
 
 func _sync_day() -> void:
 	var today: String = GameState.get_today_key()
-	if _daily_key != today:
+	if today > _daily_key:  # saat geri alınırsa günlük reklam sayaçları sıfırlanmaz
 		_daily_key = today
 		_daily_shop_rewarded_used = 0
 		_rewarded_today = 0
@@ -360,10 +361,7 @@ func _sync_day() -> void:
 
 func _save() -> void:
 	_unsaved_play_seconds = 0.0
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file == null:
-		return
-	file.store_string(JSON.stringify({
+	SafeSave.write_json(SAVE_PATH, {
 		"pressure": _pressure,
 		"jitter": _jitter,
 		"total_play_seconds": _total_play_seconds,
@@ -377,18 +375,11 @@ func _save() -> void:
 		"ads_total": _ads_total,
 		"milestones_claimed": _milestones_claimed,
 		"perk_day": _perk_day
-	}, "\t"))
-	file.close()
+	})
 
 
 func _load() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if file == null:
-		return
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
+	var parsed: Variant = SafeSave.read_json(SAVE_PATH)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var d: Dictionary = parsed
@@ -489,7 +480,7 @@ func _grant_booster(bid: String, amount: int) -> void:
 ## (Açıldığı gün zaten verildiği için o gün ikinci kez verilmez.)
 func claim_daily_perks() -> Array:
 	var today: String = GameState.get_today_key()
-	if _perk_day == today:
+	if today <= _perk_day:  # aynı gün ya da saat geri alınmış
 		return []
 	var first_time: bool = _perk_day == ""
 	_perk_day = today

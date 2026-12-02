@@ -1,4 +1,5 @@
 extends Node
+const SafeSave := preload("res://scripts/SafeSave.gd")
 ## Otomatik oyun içi durum kaydı ve kaldığın yerden devam yöneticisi.
 ## Her oyun modunun kendi kayıt yuvası vardır (user://saved_run_<mod>.json),
 ## kampanyada ise her bölüm ayrı kaydedilir (user://saved_run_0_s<bolum>.json):
@@ -42,7 +43,7 @@ func _migrate_legacy_save() -> void:
 
 
 func has_saved_run(mode: int, stage: int = 0) -> bool:
-	return FileAccess.file_exists(_path_for_mode(mode, stage))
+	return SafeSave.exists(_path_for_mode(mode, stage))
 
 
 func save_run(payload: Dictionary) -> void:
@@ -79,27 +80,15 @@ func get_latest_run() -> Dictionary:
 
 
 func clear_saved_run(mode: int, stage: int = 0) -> void:
-	var path: String = _path_for_mode(mode, stage)
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	SafeSave.remove(_path_for_mode(mode, stage))  # .bak/.tmp de silinir, yoksa biten oyun geri gelir
 
 
 func _write_json(path: String, data: Dictionary) -> void:
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file != null:
-		file.store_string(JSON.stringify(data, "\t"))
-		file.close()
+	SafeSave.write_json(path, data)
 
 
 func _read_json(path: String) -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return {}
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		return {}
-	var raw_text: String = file.get_as_text()
-	file.close()
-	var parsed: Variant = JSON.parse_string(raw_text)
+	var parsed: Variant = SafeSave.read_json(path)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {}
 	return parsed

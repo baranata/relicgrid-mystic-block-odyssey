@@ -1,4 +1,5 @@
 extends Node
+const SafeSave := preload("res://scripts/SafeSave.gd")
 ## KVKK & Google Play Uyumlu Oynanış Telemetri ve Analitik Yöneticisi.
 ## Kullanıcı açık rızası (consent_granted) verildiğinde tüm anonim oyun içi verileri
 ## (skor, kombo, satır, süre, mod, güçlendirici, oturum, D1/D7) user://analytics.json
@@ -284,20 +285,11 @@ func _save() -> void:
 		"stats": stats,
 		"recent_runs": recent_runs
 	}
-	var f := FileAccess.open(ANALYTICS_PATH, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(payload, "\t"))
-		f.close()
+	SafeSave.write_json(ANALYTICS_PATH, payload)
 
 
 func _load() -> void:
-	if not FileAccess.file_exists(ANALYTICS_PATH):
-		return
-	var f := FileAccess.open(ANALYTICS_PATH, FileAccess.READ)
-	if f == null:
-		return
-	var parsed: Variant = JSON.parse_string(f.get_as_text())
-	f.close()
+	var parsed: Variant = SafeSave.read_json(ANALYTICS_PATH)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var d: Dictionary = parsed

@@ -1,4 +1,5 @@
 extends Node
+const SafeSave := preload("res://scripts/SafeSave.gd")
 ## Kalıcı oyun durumu, kayıt/yükleme (user://relicgrid_save.json),
 ## 500 bölümlük kampanya, Günlük Mozaik, Normal/Özel Sonsuz modlar,
 ## Altın (coins), No Ads, Güçlendiriciler (boosters) ve Temalar yöneticisi.
@@ -50,9 +51,9 @@ const PRESET_CLANS: Array = [
 ]
 
 const CLAN_CHEST_GOALS: Array = [
-	{"pts": 3000, "coins": 60, "booster": "", "label": "3K"},
-	{"pts": 8000, "coins": 120, "booster": "hammer", "label": "8K"},
-	{"pts": 15000, "coins": 220, "booster": "bomb", "label": "15K"}
+	{"pts": 3000, "own": 300, "coins": 60, "booster": "", "label": "3K"},
+	{"pts": 8000, "own": 800, "coins": 120, "booster": "hammer", "label": "8K"},
+	{"pts": 15000, "own": 1500, "coins": 220, "booster": "bomb", "label": "15K"}
 ]
 
 const LOGIN_REWARDS: Array = [
@@ -157,7 +158,8 @@ const ACHIEVEMENTS: Array = [
 
 
 func can_claim_daily_login() -> bool:
-	return last_login_reward_key != get_today_key()
+	# Sadece ileri giden gün sayılır (saat geri alınarak ikinci kez alınamaz)
+	return get_today_key() > last_login_reward_key
 
 
 func claim_daily_login() -> Dictionary:
@@ -253,8 +255,11 @@ func _sync_calendar_states() -> void:
 	var cur_week: String = get_current_week_id()
 
 	if weekly_key != cur_week:
-		if weekly_key != "" and weekly_points > 0:
-			var prev_rank: int = compute_player_rank_in_cohort(weekly_key, cohort_tier_index, weekly_points)
+		# Hafta kapanışı: rakipler haftanın sonundaki puanlarıyla karşılaştırılır (day_progress=1.0).
+		# Eskiden bugünün (Pazartesi) düşük ilerlemesi kullanılıyordu: tek oyunla lig atlanıyordu.
+		# 0 puanla kapatan oyuncu da sıralamaya girer, yani düşebilir.
+		if weekly_key != "":
+			var prev_rank: int = compute_player_rank_in_cohort(weekly_key, cohort_tier_index, weekly_points, 1.0)
 			if prev_rank <= 5 and cohort_tier_index < LEAGUE_TIERS.size() - 1:
 				cohort_tier_index += 1
 			elif prev_rank >= 13 and cohort_tier_index > 0:
@@ -434,9 +439,15 @@ func record_campaign_victory(stage: int, score: int, stars: int) -> Dictionary:
 	if stage >= unlocked_stage and stage < MAX_CAMPAIGN_STAGE:
 		unlocked_stage = stage + 1
 
-	var coin_gain: int = 25 + stars * 15
-	coins += coin_gain
-	var league_gain: int = maxi(40, int(round(float(score) * 0.25)) + stars * 35)
+	# İlk geçiş tam ödül; tekrar oynamada sadece kazanılan YENİ yıldızlar altın verir,
+	# lig puanı da %20'ye düşer (eskiden 1. bölümü tekrar tekrar oynayarak altın/lig kasılıyordu).
+	var first_clear: bool = prev_stars <= 0
+	var new_stars: int = maxi(0, clampi(stars, 1, 3) - prev_stars)
+	var coin_gain: int = (25 + stars * 15) if first_clear else new_stars * 15
+	if coin_gain > 0:
+		add_coins(coin_gain, false)
+	var league_full: int = maxi(40, int(round(float(score) * 0.25)) + stars * 35)
+	var league_gain: int = league_full if (first_clear or new_stars > 0) else maxi(5, int(round(float(league_full) * 0.2)))
 	add_weekly_points(league_gain, false)
 	AnalyticsManager.log_event("campaign_stage_result", {"stage": stage, "won": true, "stars": stars, "score": score})
 	save_game()
@@ -444,6 +455,8 @@ func record_campaign_victory(stage: int, score: int, stars: int) -> Dictionary:
 	return {
 		"league_gain": league_gain,
 		"coin_gain": coin_gain,
+		"first_clear": first_clear,
+		"improved": new_stars > 0,
 		"new_best": score > prev_best,
 		"stars_earned": clampi(stars, 1, 3)
 	}
@@ -452,7 +465,7 @@ func record_campaign_victory(stage: int, score: int, stars: int) -> Dictionary:
 func record_daily_victory(score: int) -> Dictionary:
 	_sync_calendar_states()
 	var today_key: String = get_today_key()
-	var already_done: bool = (last_daily_completed_key == today_key)
+	var already_done: bool = (last_daily_completed_key >= today_key)
 
 	if not already_done:
 		if last_daily_completed_key != "":
@@ -609,8 +622,8 @@ func get_cohort_standings(tier_idx: int = -1) -> Array[Dictionary]:
 	return entries
 
 
-func compute_player_rank_in_cohort(week_id: String, tier_idx: int, pts: int) -> int:
-	var rivals: Array[Dictionary] = _generate_simulated_rivals(week_id, tier_idx)
+func compute_player_rank_in_cohort(week_id: String, tier_idx: int, pts: int, progress_override: float = -1.0) -> int:
+	var rivals: Array[Dictionary] = _generate_simulated_rivals(week_id, tier_idx, progress_override)
 	var rank: int = 1
 	for r in rivals:
 		if int(r["points"]) > pts:
@@ -619,13 +632,15 @@ func compute_player_rank_in_cohort(week_id: String, tier_idx: int, pts: int) -> 
 
 
 ## TODO: İleride sunucuya taşınacak — şimdilik haftalık deterministik simülasyon rakipleri üretir.
-func _generate_simulated_rivals(week_id: String, tier_idx: int) -> Array[Dictionary]:
+func _generate_simulated_rivals(week_id: String, tier_idx: int, progress_override: float = -1.0) -> Array[Dictionary]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(abs(week_id.hash())) + (tier_idx + 1) * 7919
 	var tier_cfg: Dictionary = LEAGUE_TIERS[clampi(tier_idx, 0, LEAGUE_TIERS.size() - 1)]
 	var base_pts: int = int(tier_cfg["rival_base"])
 	var span_pts: int = int(tier_cfg["rival_span"])
 	var day_progress: float = clampf((float(get_today_weekday_index()) + 0.65) / 7.0, 0.15, 1.0)
+	if progress_override > 0.0:
+		day_progress = progress_override
 
 	var pool: Array = RIVAL_NAMES.duplicate()
 	var results: Array[Dictionary] = []
@@ -850,13 +865,24 @@ func is_clan_chest_claimed(tier_idx: int) -> bool:
 	return clan_claimed_chests.has(tier_idx)
 
 
+## Sandık için hem klan toplamı hem de oyuncunun kendi haftalık katkısı ("own") gerekir;
+## yoksa hiç oynamayan oyuncu da sandıkları açabiliyordu.
+func can_claim_clan_chest(tier_idx: int) -> bool:
+	if not is_in_clan() or tier_idx < 0 or tier_idx >= CLAN_CHEST_GOALS.size():
+		return false
+	if is_clan_chest_claimed(tier_idx):
+		return false
+	var goal: Dictionary = CLAN_CHEST_GOALS[tier_idx]
+	return get_clan_total_weekly_points() >= int(goal["pts"]) and clan_weekly_contribution >= int(goal.get("own", 0))
+
+
 func claim_clan_chest(tier_idx: int) -> Dictionary:
 	if not is_in_clan() or tier_idx < 0 or tier_idx >= CLAN_CHEST_GOALS.size():
 		return {}
 	if is_clan_chest_claimed(tier_idx):
 		return {}
 	var goal: Dictionary = CLAN_CHEST_GOALS[tier_idx]
-	if get_clan_total_weekly_points() < int(goal["pts"]):
+	if not can_claim_clan_chest(tier_idx):
 		return {}
 	clan_claimed_chests.append(tier_idx)
 	var coin_amt: int = int(goal["coins"])
@@ -951,22 +977,11 @@ func save_game() -> void:
 		"stat_total_score": stat_total_score,
 		"claimed_achievements": claimed_achievements
 	}
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file != null:
-		file.store_string(JSON.stringify(payload, "\t"))
-		file.close()
+	SafeSave.write_json(SAVE_PATH, payload)
 
 
 func load_save() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if file == null:
-		return
-	var text: String = file.get_as_text()
-	file.close()
-
-	var parsed: Variant = JSON.parse_string(text)
+	var parsed: Variant = SafeSave.read_json(SAVE_PATH)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var data: Dictionary = parsed
