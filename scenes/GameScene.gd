@@ -11,6 +11,7 @@ var level_config: Dictionary = {}
 var current_score: int = 0
 var displayed_score: float = 0.0
 var broken_obstacles: int = 0
+var moves_used: int = 0  # Macera/Günlük yıldızları hamle sayısına göre (level_config.star_moves)
 var target_score: int = 0
 var target_obstacles: int = 0
 var session_ended: bool = false
@@ -604,6 +605,7 @@ func _start_configured_level(clear_save: bool = true) -> void:
 	current_score = 0
 	displayed_score = 0.0
 	broken_obstacles = 0
+	moves_used = 0
 	target_score = int(level_config.get("target_score", 0))
 	target_obstacles = int(level_config.get("target_obstacles", 0))
 
@@ -651,6 +653,7 @@ func save_current_progress() -> void:
 		"rewarded_score": _rewarded_score,
 		"best_score": maxi(_run_initial_best, current_score),
 		"broken_obstacles": broken_obstacles,
+		"moves_used": moves_used,
 		"combo_streak": grid_board.streak_count,
 		"moves_since_clear": grid_board.moves_since_clear,
 		"hammer": GameState.get_booster_count("hammer"),
@@ -687,6 +690,7 @@ func _try_resume_saved_run() -> bool:
 	if _score_holder != null:
 		_score_holder.queue_redraw()
 	broken_obstacles = maxi(0, int(data.get("broken_obstacles", 0)))
+	moves_used = maxi(0, int(data.get("moves_used", 0)))
 	_next_booster_score = maxi(1500, int(data.get("next_booster_score", 1500)))
 	_revive_used = bool(data.get("revive_used", false))
 	_rewarded_score = clampi(int(data.get("rewarded_score", 0)), 0, current_score)
@@ -1088,6 +1092,7 @@ func _on_piece_placed(summary: Dictionary) -> void:
 		return
 	_dismiss_endless_hand_tutorial()
 
+	moves_used += 1
 	_add_score(int(summary.get("score_gained", 0)))
 	broken_obstacles += int(summary.get("obstacles_broken", 0))
 	if _tut_step >= 0:
@@ -1254,6 +1259,7 @@ func _refresh_hud(_last_combo: float = 1.0, _last_streak_mult: float = 1.0) -> v
 				_goal_info_lbl.text = "· %d  |  %d/%d" % [target_score, mini(broken_obstacles, target_obstacles), target_obstacles]
 			else:
 				_goal_info_lbl.text = "· %d" % target_score
+			_goal_info_lbl.text += _star_moves_hint()
 			_progress_bar_canvas.visible = true
 
 	_progress_bar_canvas.queue_redraw()
@@ -1284,7 +1290,27 @@ func _draw_goal_progress_bar() -> void:
 	_progress_bar_canvas.draw_rect(full_r, td["border_stone"], false, 1.5)
 
 
+## HUD'da hangi yıldız için kaç hamle kaldığı: "  |  ★★★ 12/30"
+func _star_moves_hint() -> String:
+	var sm: Array = level_config.get("star_moves", [])
+	if sm.size() < 2 or _tut_step >= 0:
+		return ""
+	if moves_used <= int(sm[0]):
+		return "  |  ★★★ %d/%d" % [moves_used, int(sm[0])]
+	if moves_used <= int(sm[1]):
+		return "  |  ★★ %d/%d" % [moves_used, int(sm[1])]
+	return ""
+
+
 func _compute_earned_stars() -> int:
+	# Macera/Günlük: yıldız hamle sayısına göre (az hamlede bitiren 3 yıldız alır)
+	var sm: Array = level_config.get("star_moves", [])
+	if sm.size() >= 2:
+		if moves_used <= int(sm[0]):
+			return 3
+		if moves_used <= int(sm[1]):
+			return 2
+		return 1
 	var thresholds: Array = level_config.get("star_thresholds", [target_score, int(target_score * 1.35), int(target_score * 1.75)])
 	var stars: int = 1
 	if thresholds.size() >= 2 and current_score >= int(thresholds[1]):

@@ -245,6 +245,9 @@ static func _tutorial_steps() -> Array:
 	]
 
 
+## Bölüm -> yeniden dizme sayısı. Bot (10 oyun) bu bölümlerde %60 ve altı kazanıyordu, çevresi ~%90.
+const OBSTACLE_RESEED: Dictionary = {17: 1, 18: 3, 81: 1, 111: 1, 121: 1, 143: 1, 160: 1, 190: 1}
+
 static func generate_campaign_level(stage_num: int) -> Dictionary:
 	var stage: int = clampi(stage_num, 1, MAX_STAGE)
 	if stage <= 6:
@@ -298,6 +301,9 @@ static func generate_campaign_level(stage_num: int) -> Dictionary:
 	var allow_frozen: bool = (stage >= 12)
 	var allow_cursed: bool = (stage >= 20)
 
+	# Bot testinde engel yerleşimi yüzünden ani zorlaşan bölümler: engeller farklı tohumla yeniden dizilir.
+	if OBSTACLE_RESEED.has(stage):
+		rng.seed = int(stage) * 2654435761 + int(OBSTACLE_RESEED[stage]) * 97
 	var initial_cells: Array[Dictionary] = _place_deterministic_obstacles(
 		rng, rows, cols, mask, obstacle_count, allow_cracked_2hp, allow_frozen, allow_cursed, stage
 	)
@@ -313,6 +319,8 @@ static func generate_campaign_level(stage_num: int) -> Dictionary:
 	var star_1: int = target_score
 	var star_2: int = int(round(float(target_score) * 1.35 / 25.0)) * 25
 	var star_3: int = int(round(float(target_score) * 1.75 / 25.0)) * 25
+	# Yıldızlar hamle sayısına göre (beceri): ilk bölümlerde cömert, ilerledikçe sıkılaşır.
+	var star_moves: Array = stage_star_moves(stage, initial_cells, lerpf(PAR_SLACK_EARLY, PAR_SLACK_LATE, progress))
 
 	return {
 		"mode": MODE_CAMPAIGN,
@@ -332,9 +340,47 @@ static func generate_campaign_level(stage_num: int) -> Dictionary:
 		"target_score": target_score,
 		"target_obstacles": target_obstacles,
 		"star_thresholds": [star_1, star_2, star_3],
+		"star_moves": star_moves,
 		"piece_seed": int(stage) * 747796405 + 98765,
 		"max_shape_tier": max_shape_tier
 	}
+
+
+## Yıldız için hamle hedefleri [3 yıldız, 2 yıldız]. Taban: botun o bölümü bitirdiği ortanca hamle.
+## slack > 1 cömert (ilk bölümler), < 1 sıkı (son bölümler: 3 yıldız için bottan iyi oynamak gerekir).
+const PAR_SLACK_EARLY: float = 1.3
+const PAR_SLACK_LATE: float = 0.85
+const PAR_SLACK_DAILY: float = 0.95
+const PAR_TWO_STAR: float = 1.6
+
+## Greedy botun bölümü bitirdiği hamle sayısının ortancası (10 oyun, 10..90 aralığına kırpılmış).
+## Dizin = bölüm numarası (1-6 öğretici, yıldızı puandan). Üretici değişirse yeniden ölçülmeli.
+const STAGE_PAR_BASE: PackedInt32Array = [
+	0, 0, 0, 0, 0, 0, 0, 36, 10, 34, 21, 37, 90, 73, 10, 60, 58, 55, 63, 48,
+	40, 27, 10, 22, 24, 62, 29, 13, 16, 12, 30, 55, 27, 40, 13, 12, 37, 19, 43, 24,
+	54, 15, 90, 22, 28, 90, 42, 49, 40, 15, 58, 72, 22, 44, 41, 28, 34, 14, 24, 34,
+	46, 73, 19, 32, 22, 37, 18, 22, 34, 40, 37, 52, 30, 48, 17, 31, 81, 58, 64, 19,
+	27, 28, 90, 35, 11, 46, 90, 34, 22, 43, 46, 90, 90, 43, 56, 29, 16, 44, 26, 55,
+	37, 25, 34, 28, 28, 78, 43, 26, 27, 34, 55, 19, 20, 48, 29, 69, 40, 27, 41, 51,
+	57, 15, 40, 74, 26, 28, 37, 52, 84, 30, 27, 47, 33, 22, 33, 52, 37, 52, 48, 34,
+	33, 41, 34, 19, 26, 24, 22, 50, 30, 51, 32, 63, 36, 37, 57, 61, 52, 27, 42, 46,
+	56, 31, 66, 79, 37, 34, 39, 25, 34, 45, 25, 45, 28, 30, 43, 52, 27, 59, 39, 34,
+	29, 78, 37, 37, 33, 54, 31, 36, 28, 39, 26, 36, 47, 28, 71, 27, 90, 21, 40, 28,
+	43,
+]
+
+
+static func stage_star_moves(stage: int, cells: Array, slack: float) -> Array:
+	if stage < 0 or stage >= STAGE_PAR_BASE.size() or STAGE_PAR_BASE[stage] <= 0:
+		return star_moves_for(cells, slack)
+	var par3: int = maxi(8, int(round(float(STAGE_PAR_BASE[stage]) * slack)))
+	return [par3, int(ceil(float(par3) * PAR_TWO_STAR))]
+
+
+## Tablo dışı (günlük bulmaca, yeni bölümler): engel başına ~4 hamle (bot ölçümü).
+static func star_moves_for(cells: Array, slack: float) -> Array:
+	var par3: int = maxi(8, int(round(4.0 * float(cells.size()) * slack)))
+	return [par3, int(ceil(float(par3) * PAR_TWO_STAR))]
 
 
 static func generate_daily_level(date_dict: Dictionary) -> Dictionary:
@@ -361,12 +407,13 @@ static func generate_daily_level(date_dict: Dictionary) -> Dictionary:
 	var mask: Array = arch_data["mask"]
 	var active_count: int = int(arch_data["active_count"])
 
-	var obs_count: int = clampi(rng.randi_range(6, 9), 5, int(floor(float(active_count) * 0.20)))
+	# Günlük bulmaca orta-zor bir Macera bölümü kadar: daha çok engel, daha çok 2 canlı taş.
+	var obs_count: int = clampi(rng.randi_range(8, 11), 6, int(floor(float(active_count) * 0.22)))
 	var initial_cells: Array[Dictionary] = _place_deterministic_obstacles(
-		rng, rows, cols, mask, obs_count, true, true, true, 90
+		rng, rows, cols, mask, obs_count, true, true, true, 160
 	)
 
-	var target_score: int = 950 + rng.randi_range(0, 6) * 75
+	var target_score: int = 1400 + rng.randi_range(0, 6) * 100
 	return {
 		"mode": MODE_DAILY,
 		"scoring_mode": "standard",
@@ -383,6 +430,7 @@ static func generate_daily_level(date_dict: Dictionary) -> Dictionary:
 		"target_score": target_score,
 		"target_obstacles": initial_cells.size(),
 		"star_thresholds": [target_score, int(target_score * 1.35), int(target_score * 1.75)],
+		"star_moves": star_moves_for(initial_cells, PAR_SLACK_DAILY),
 		"piece_seed": date_seed * 1597334677 + 31337,
 		"max_shape_tier": 2
 	}
