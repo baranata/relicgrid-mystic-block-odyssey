@@ -125,6 +125,15 @@ func _apply_safe_area_margins() -> void:
 		top_pad = maxi(16, int(ceil(float(safe.position.y) * scale_y)) + 6)
 		var bot_inset: int = maxi(0, win_sz.y - (safe.position.y + safe.size.y))
 		bot_pad = maxi(12, int(ceil(float(bot_inset) * scale_y)) + 6)
+	# Uzun ekranlarda (ör. 20:9) üst/alt boşluğu ve eleman aralığını dengele
+	var extra_h: float = maxf(0.0, vp_sz.y - 1280.0)
+	if extra_h > 40.0:
+		var pad_add: int = int(round(minf(extra_h * 0.14, 48.0)))
+		top_pad += pad_add
+		bot_pad += pad_add
+		var root_vbox: VBoxContainer = get_node_or_null("SafeMargin/RootVBox")
+		if root_vbox != null:
+			root_vbox.add_theme_constant_override("separation", 6 + int(round(minf(extra_h * 0.04, 14.0))))
 	margin.add_theme_constant_override("margin_left", 18)
 	margin.add_theme_constant_override("margin_right", 18)
 	margin.add_theme_constant_override("margin_top", top_pad)
@@ -212,13 +221,8 @@ func _build_layout() -> void:
 	var top_bar := HBoxContainer.new()
 	top_bar.add_theme_constant_override("separation", 10)
 
-	# Sol üst: Joker butonu (basınca altından 4 joker kartı açılır)
-	_joker_toggle_btn = ThemeManager.make_button("0", 20, "amber_solid", 16, "joker")
-	_joker_toggle_btn.custom_minimum_size = Vector2(78, 54)
-	_joker_toggle_btn.pressed.connect(_on_joker_toggle_pressed)
-	top_bar.add_child(_joker_toggle_btn)
-
-	# Sol üst yan: En Yüksek Skor (taç/kupa ikonu + skor)
+	# Sol üst: En Yüksek Skor (kupa ikonu + skor; etiketsiz taç/joker butonu kaldırıldı, 4 joker altta etiketli)
+	_joker_toggle_btn = null
 	var best_panel := PanelContainer.new()
 	best_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bsb := StyleBoxFlat.new()
@@ -423,19 +427,26 @@ func _build_layout() -> void:
 	tray_zone.size_flags_stretch_ratio = 0.21
 	tray_zone.add_theme_constant_override("separation", 6)
 
-	# Tek el başparmak erişimi: tepsi üstünde kompakt 1-dokunuş Joker şeridi (canlı adet rozetli)
+	# Tek el başparmak erişimi: tepsi üstünde düz ikon + altında kısa etiketli 4'lü Joker şeridi
 	_quick_booster_btns.clear()
 	var quick_boost_hb := HBoxContainer.new()
 	quick_boost_hb.add_theme_constant_override("separation", 8)
 	quick_boost_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	for qb in [["hammer", "hammer", "emerald"], ["rotate", "rotate", "purple"], ["refresh", "refresh", "amber_solid"], ["bomb", "bomb", "danger"]]:
+	for qb in [["hammer", "hammer", "emerald", "ÇEKİÇ"], ["rotate", "rotate", "purple", "DÖNDÜR"], ["refresh", "refresh", "amber_solid", "YENİLE"], ["bomb", "bomb", "danger", "BOMBA"]]:
 		var qb_id: String = str(qb[0])
-		var qbtn := ThemeManager.make_button("x0", 22, str(qb[2]), 16, str(qb[1]))
+		var qb_col := VBoxContainer.new()
+		qb_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		qb_col.add_theme_constant_override("separation", 3)
+		var qbtn := ThemeManager.make_button("x0", 20, str(qb[2]), 16, str(qb[1]))
 		qbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		qbtn.custom_minimum_size = Vector2(0, 64)
+		qbtn.custom_minimum_size = Vector2(0, 56)
 		qbtn.pressed.connect(func() -> void: _on_booster_pressed(qb_id))
 		_quick_booster_btns[qb_id] = qbtn
-		quick_boost_hb.add_child(qbtn)
+		qb_col.add_child(qbtn)
+		var qlbl := ThemeManager.make_label(str(qb[3]), 14, "text_dim", true)
+		qlbl.clip_text = true
+		qb_col.add_child(qlbl)
+		quick_boost_hb.add_child(qb_col)
 	tray_zone.add_child(quick_boost_hb)
 
 	piece_tray = PieceTray.new()
@@ -876,7 +887,7 @@ func _update_booster_buttons() -> void:
 			continue
 		var is_act: bool = (qid == active_b) or (qid == "rotate" and rot_active)
 		var cnt: int = int(counts_map.get(qid, 0))
-		qb.text = "İPTAL" if is_act else (("x%d" % cnt) if cnt > 0 else "+")
+		qb.text = ThemeManager.localize("İPTAL") if is_act else (("x%d" % cnt) if cnt > 0 else "+")
 		qb.modulate = Color(1.18, 1.12, 0.85, 1.0) if is_act else (Color.WHITE if cnt > 0 else Color(0.75, 0.78, 0.80, 0.85))
 	var total_jokers: int = hc + rotc + rc + bc
 	var any_active: bool = (active_b != "" or rot_active)
@@ -1326,15 +1337,15 @@ func _draw_goal_progress_bar() -> void:
 	_progress_bar_canvas.draw_rect(full_r, td["border_stone"], false, 1.5)
 
 
-## HUD'da hangi yıldız için kaç hamle kaldığı: "★★★ 12/30"
+## HUD'da hangi yıldız için kaç hamle kaldığı: "★★★ için 8/116 hamle"
 func _star_moves_hint() -> String:
 	var sm: Array = level_config.get("star_moves", [])
 	if sm.size() < 2 or _tut_step >= 0:
 		return ""
 	if moves_used <= int(sm[0]):
-		return "★★★ %d/%d" % [moves_used, int(sm[0])]
+		return ThemeManager.localize("★★★ için %d/%d hamle") % [moves_used, int(sm[0])]
 	if moves_used <= int(sm[1]):
-		return "★★ %d/%d" % [moves_used, int(sm[1])]
+		return ThemeManager.localize("★★ için %d/%d hamle") % [moves_used, int(sm[1])]
 	return ""
 
 
@@ -1482,12 +1493,23 @@ func _trigger_game_over() -> void:
 	_clear_modal_children()
 	_modal_backdrop.visible = true
 
-	_modal_box.add_child(ThemeManager.make_title("YENİ REKOR!" if new_record else "HAMLE YOK", 40, "gold_light" if new_record else Color("#FCA5A5")))
+	var is_goal_mode: bool = GameState.active_mode in [GameState.PlayMode.CAMPAIGN, GameState.PlayMode.DAILY_MOSAIC]
+	var score_left: int = maxi(0, target_score - current_score)
+	var obs_left: int = maxi(0, target_obstacles - broken_obstacles)
+	var close_to_goal: bool = is_goal_mode and target_score > 0 and float(current_score) >= float(target_score) * 0.70
+	var lose_title: String = "YENİ REKOR!" if new_record else (("ÇOK YAKLAŞTIN!" if close_to_goal else "BÖLÜM BİTMEDİ") if is_goal_mode else "HAMLE YOK")
+	var title_col: Variant = "gold_light" if (new_record or close_to_goal) else Color("#FCA5A5")
+
+	_modal_box.add_child(ThemeManager.make_title(lose_title, 42, title_col))
 	_modal_box.add_child(ThemeManager.make_label("%d" % current_score, 84, "text_main", true))
+
+	# Macera / Günlük kaybında hedefe ne kadar kaldığını göster
+	if is_goal_mode and (score_left > 0 or obs_left > 0):
+		_modal_box.add_child(_make_goal_gap_box(score_left, obs_left))
 
 	# Rekora ne kadar kaldığını göster (revive için en güçlü motivasyon)
 	var best_now: int = _run_initial_best
-	if not new_record and best_now > 0 and current_score < best_now:
+	if not is_goal_mode and not new_record and best_now > 0 and current_score < best_now:
 		_modal_box.add_child(_make_record_gap_box(current_score, best_now))
 
 	# Tek Seferlik İkinci Şans (Revive): SADECE ödüllü reklamla. Altınla veya
@@ -1779,6 +1801,47 @@ func _make_reward_row(coin_gain: int, lp_gain: int, xp_gain: int) -> HBoxContain
 		box.add_child(vb)
 		row.add_child(box)
 	return row
+
+
+## Macera/Günlük kaybı: "Hedefe X puan kaldı" + ilerleme çubuğu
+func _make_goal_gap_box(score_left: int, obs_left: int) -> PanelContainer:
+	var box := _make_inset_box()
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	var gap_txt: String = ""
+	if score_left > 0 and obs_left > 0:
+		gap_txt = ThemeManager.localize("Hedefe %d puan · %d engel kaldı") % [score_left, obs_left]
+	elif score_left > 0:
+		gap_txt = ThemeManager.localize("Hedefe %d puan kaldı") % score_left
+	else:
+		gap_txt = ThemeManager.localize("%d engel kaldı") % obs_left
+	var hb := HBoxContainer.new()
+	var l1 := ThemeManager.make_label(gap_txt, 24, "gold_light")
+	l1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hb.add_child(l1)
+	if target_score > 0:
+		hb.add_child(ThemeManager.make_label(ThemeManager.localize("Hedef %d") % target_score, 18, "text_dim"))
+	vb.add_child(hb)
+	if target_score > 0:
+		var bar := ProgressBar.new()
+		bar.max_value = target_score
+		bar.value = mini(current_score, target_score)
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(0, 16)
+		var bg_sb := StyleBoxFlat.new()
+		bg_sb.bg_color = ThemeManager.get_color("bg_deep")
+		bg_sb.border_color = ThemeManager.get_color("border_stone")
+		bg_sb.set_border_width_all(1)
+		bg_sb.set_corner_radius_all(4)
+		var fill_sb := StyleBoxFlat.new()
+		fill_sb.bg_color = Color("#F59E0B")
+		fill_sb.set_corner_radius_all(4)
+		bar.add_theme_stylebox_override("background", bg_sb)
+		bar.add_theme_stylebox_override("fill", fill_sb)
+		vb.add_child(bar)
+	box.add_child(vb)
+	return box
 
 
 ## "Rekora X puan kaldı" + ilerleme çubuğu

@@ -38,10 +38,7 @@ func _rebuild() -> void:
 	# Üst Çubuk
 	var top_bar := HBoxContainer.new()
 	top_bar.add_theme_constant_override("separation", 10)
-	var back_btn := ThemeManager.make_button("", 22, "amber_solid", 18, "back")
-	back_btn.custom_minimum_size = Vector2(72, 52)
-	back_btn.pressed.connect(func() -> void:
-		AudioManager.play_sfx("ui_click")
+	var back_btn := ThemeManager.make_back_button(func() -> void:
 		get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 	)
 	top_bar.add_child(back_btn)

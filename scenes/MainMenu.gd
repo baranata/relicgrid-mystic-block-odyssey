@@ -49,6 +49,7 @@ func _ready() -> void:
 
 	ThemeManager.theme_changed.connect(_on_theme_changed)
 	ThemeManager.apply_safe_area_margins($SafeMargin)
+	get_viewport().size_changed.connect(_apply_tall_screen_balance)
 	_rebuild_menu()
 	if not AnalyticsManager.has_consent_decision and DisplayServer.get_name() != "headless":
 		_open_kvkk_consent_popup.call_deferred()
@@ -174,9 +175,22 @@ func _process(delta: float) -> void:
 		_mosaic_strip.queue_redraw()
 
 
+func _apply_tall_screen_balance() -> void:
+	var margin: MarginContainer = get_node_or_null("SafeMargin")
+	if margin == null:
+		return
+	var vp_h: float = get_viewport_rect().size.y
+	var extra_h: float = maxf(0.0, vp_h - 1280.0)
+	var pad_add: int = int(round(minf(extra_h * 0.14, 48.0)))
+	ThemeManager.apply_safe_area_margins(margin, 24, 24 + pad_add, 24, 22 + pad_add)
+	var main_vbox: VBoxContainer = get_node_or_null("SafeMargin/MainVBox")
+	if main_vbox != null:
+		main_vbox.add_theme_constant_override("separation", 18 + int(round(minf(extra_h * 0.04, 14.0))))
+
+
 func _rebuild_menu() -> void:
 	var main_vbox: VBoxContainer = $SafeMargin/MainVBox
-	main_vbox.add_theme_constant_override("separation", 18)
+	_apply_tall_screen_balance()
 	for ch in main_vbox.get_children():
 		ch.queue_free()
 	if _endless_modal != null and is_instance_valid(_endless_modal):
@@ -342,14 +356,30 @@ func _rebuild_menu() -> void:
 	sub_grid.add_child(btn_daily)
 	action_vb.add_child(sub_grid)
 
-	# 7 Günlük Mozaik Rün Şeridi (kompakt seri takibi)
+	# 7 Günlük Mozaik Rün Şeridi (başlıklı kompakt seri takibi)
 	var mosaic_card := _make_flat_card()
+	var mosaic_vb := VBoxContainer.new()
+	mosaic_vb.add_theme_constant_override("separation", 6)
+	var mosaic_head := HBoxContainer.new()
+	var mosaic_title := ThemeManager.make_label("HAFTALIK MOZAİK", 16, "gold_light")
+	mosaic_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mosaic_head.add_child(mosaic_title)
+	if GameState.daily_streak > 0:
+		mosaic_head.add_child(ThemeManager.make_label(ThemeManager.localize("%d gün seri") % GameState.daily_streak, 15, "text_dim"))
+	mosaic_vb.add_child(mosaic_head)
 	_mosaic_strip = Control.new()
-	_mosaic_strip.custom_minimum_size = Vector2(0, 72)
+	_mosaic_strip.custom_minimum_size = Vector2(0, 74)
 	_mosaic_strip.draw.connect(_draw_weekly_mosaic_strip)
-	mosaic_card.add_child(_mosaic_strip)
+	mosaic_vb.add_child(_mosaic_strip)
+	mosaic_card.add_child(mosaic_vb)
 	action_vb.add_child(mosaic_card)
 	main_vbox.add_child(action_vb)
+
+	# Uzun ekranlarda (ör. 20:9) aksiyon bloğu ile alt menü arasında dengeli nefes alanı
+	var mid_spacer := Control.new()
+	mid_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid_spacer.size_flags_stretch_ratio = 0.25
+	main_vbox.add_child(mid_spacer)
 
 	# 4) ALT GEZİNTİ ÇUBUĞU (5 eşit simetrik sekme: Görev · Sezon · Lig · Klan · Profil)
 	var nav_bar := HBoxContainer.new()
@@ -416,7 +446,7 @@ func _make_nav_tab(icon_name: String, variant: String, badge_count: int, on_pres
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size = Vector2(0, 74)
 	col.add_child(b)
-	col.add_child(ThemeManager.make_label(str(names.get(icon_name, "")), 14, "text_dim", true))
+	col.add_child(ThemeManager.make_label(str(names.get(icon_name, "")), 17, "text_main", true))
 	b.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		on_press.call()

@@ -62,6 +62,7 @@ var _pool_tile_tex: ImageTexture = null
 # Görsel animasyon durumları
 var _pulse_time: float = 0.0
 var _rng := RandomNumberGenerator.new()
+var _active_floating_labels: Array[Label] = []
 
 
 func _ready() -> void:
@@ -1297,6 +1298,26 @@ func _compute_piece_visual_center(coords: Array[Vector2i]) -> Vector2:
 
 
 func _spawn_floating_text(text_val: String, pos: Vector2, col: Color, font_sz: int) -> void:
+	# Süresi dolmuş etiketleri temizle
+	var alive: Array[Label] = []
+	for prev in _active_floating_labels:
+		if is_instance_valid(prev) and not prev.is_queued_for_deletion():
+			alive.append(prev)
+	_active_floating_labels = alive
+
+	var target_pos: Vector2 = pos - Vector2(130, 22)
+	# Çakışma önleme: yakın konumda aktif uçan yazı varsa yukarı kaydır
+	for _pass in range(6):
+		var overlaps: bool = false
+		for prev in _active_floating_labels:
+			if absf(prev.position.y - target_pos.y) < 38.0 and absf(prev.position.x - target_pos.x) < 130.0:
+				target_pos.y -= 40.0
+				overlaps = true
+				break
+		if not overlaps:
+			break
+	target_pos.y = maxf(4.0, target_pos.y)
+
 	var lbl := Label.new()
 	lbl.text = text_val
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1305,17 +1326,22 @@ func _spawn_floating_text(text_val: String, pos: Vector2, col: Color, font_sz: i
 	lbl.add_theme_color_override("font_outline_color", Color("#06100C"))
 	lbl.add_theme_constant_override("outline_size", 6)
 	lbl.size = Vector2(260, 44)
-	lbl.position = pos - Vector2(130, 22)
+	lbl.position = target_pos
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.z_index = 20
 	add_child(lbl)
+	_active_floating_labels.append(lbl)
 
 	if is_inside_tree():
 		var tw := create_tween()
 		tw.set_parallel(true)
 		tw.tween_property(lbl, "position:y", lbl.position.y - 52.0, 0.72).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		tw.tween_property(lbl, "modulate:a", 0.0, 0.72).set_delay(0.16)
-		tw.chain().tween_callback(lbl.queue_free)
+		tw.chain().tween_callback(func() -> void:
+			_active_floating_labels.erase(lbl)
+			if is_instance_valid(lbl):
+				lbl.queue_free()
+		)
 
 
 func _draw() -> void:

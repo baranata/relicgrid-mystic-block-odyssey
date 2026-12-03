@@ -190,10 +190,6 @@ const SETTINGS_PATH: String = "user://settings.cfg"
 const ICON_DIR: String = "res://assets/icons/"
 const ART_DIR: String = "res://assets/art/"
 const ART_ICONS: Dictionary = {
-	"hammer": "icon_hammer",
-	"rotate": "icon_rotate",
-	"refresh": "icon_refresh",
-	"bomb": "icon_bomb",
 	"coin": "icon_coin"
 }
 ## Yazı tipleri (OFL): dosyalar yoksa Godot'un varsayılan yazı tipi kullanılır.
@@ -1178,6 +1174,19 @@ func make_button(
 
 	attach_press_tween(b)
 	return b
+
+
+## Tüm ekranlarda aynı tip, konum ve boyutta tutarlı geri butonu üretir.
+func make_back_button(on_press: Callable = Callable()) -> Button:
+	var btn := make_button("", 22, "stone", 18, "back")
+	btn.custom_minimum_size = Vector2(64, 54)
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if on_press.is_valid():
+		btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			on_press.call()
+		)
+	return btn
 
 
 func attach_press_tween(btn: Button) -> void:

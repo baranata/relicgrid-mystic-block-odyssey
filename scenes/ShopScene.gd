@@ -55,10 +55,7 @@ func _rebuild_shop() -> void:
 	var top_bar := HBoxContainer.new()
 	top_bar.add_theme_constant_override("separation", 12)
 
-	var back_btn := ThemeManager.make_button("GERİ", 18, "stone", 14, "back")
-	back_btn.custom_minimum_size = Vector2(118, 52)
-	back_btn.pressed.connect(func() -> void:
-		AudioManager.play_sfx("ui_click")
+	var back_btn := ThemeManager.make_back_button(func() -> void:
 		if is_overlay:
 			shop_closed.emit()
 			queue_free()
@@ -122,7 +119,7 @@ func _rebuild_shop() -> void:
 		na_hb.add_child(badge)
 	else:
 		var na_price: String = BillingManager.get_formatted_price(BillingManager.SKU_NO_ADS, "VIP AÇ")
-		var buy_na := ThemeManager.make_button(na_price, 20, "amber_solid")
+		var buy_na := ThemeManager.make_button(na_price, 20, "amber_solid", 14, "star")
 		buy_na.custom_minimum_size = Vector2(150, 56)
 		buy_na.pressed.connect(func() -> void:
 			buy_na.disabled = true
@@ -217,54 +214,71 @@ func _rebuild_shop() -> void:
 	content_vb.add_child(restore_btn)
 
 
-func _make_booster_card(booster_id: String, art_name: String, short_name: String) -> PanelContainer:
+## Koyu temalarda kart/satır kontrastını artıran ortak mağaza kartı.
+func _make_shop_card(gold_border: bool = false, pad_h: int = 16, pad_v: int = 12) -> PanelContainer:
+	var td: Dictionary = ThemeManager.get_theme_data()
+	var pc := PanelContainer.new()
+	if not ThemeManager.is_light_theme():
+		var bg_col: Color = td["card_bg"].lightened(0.08)
+		var b_col: Color = td["border_gold"] if gold_border else td["border_stone"].lightened(0.22)
+		var sb := ThemeManager.make_card_style(bg_col, b_col, 16, pad_h, pad_v)
+		sb.border_width_left = 2
+		sb.border_width_top = 2
+		sb.border_width_right = 2
+		sb.border_width_bottom = 5
+		sb.border_color = b_col
+		pc.add_theme_stylebox_override("panel", sb)
+	else:
+		var b_col: Color = td["border_gold"] if gold_border else td["border_stone"]
+		pc.add_theme_stylebox_override("panel", ThemeManager.make_card_style(td["card_bg"], b_col, 16, pad_h, pad_v))
+	return pc
+
+
+func _make_booster_card(booster_id: String, _art_name: String, short_name: String) -> PanelContainer:
 	var cost: int = int(GameState.BOOSTER_COSTS[booster_id])
 	var owned: int = GameState.get_booster_count(booster_id)
 	var can_afford: bool = (GameState.coins >= cost)
 
-	var card := ThemeManager.make_card_panel(can_afford, 12, 12)
+	var card := _make_shop_card(can_afford, 12, 12)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var vb := VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 8)
 
-	# Üst başlık satırı: İsim + Sahip olunan adet
+	# Üst adet rozeti (sağa hizalı)
 	var head_hb := HBoxContainer.new()
-	var name_lbl := ThemeManager.make_title(short_name, 20, "gold_light", false)
-	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head_hb.add_child(name_lbl)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_hb.add_child(spacer)
 	head_hb.add_child(ThemeManager.make_label("x%d" % owned, 20, Color("#34D399") if owned > 0 else "text_dim"))
 	vb.add_child(head_hb)
 
-	# Resimli Rün Kartı görseli
-	# Hamur temasında koyu kart resmi yerine renkli tombul daire üstünde joker ikonu
-	if bool(ThemeManager.get_theme_data().get("clay", false)):
-		var circ_cols: Dictionary = {"hammer": Color("#86D39A"), "rotate": Color("#6FB1EC"), "refresh": Color("#B08DE6"), "bomb": Color("#F08A97")}
-		var icon_path: String = "res://assets/icons/%s.svg" % booster_id
-		var icon_tex: Texture2D = load(icon_path) if ResourceLoader.exists(icon_path) else null
-		var badge := Control.new()
-		badge.custom_minimum_size = Vector2(0, 150)
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var bc: Color = circ_cols.get(booster_id, Color("#F6CB47"))
-		badge.draw.connect(func() -> void:
-			var c: Vector2 = badge.size * 0.5
-			badge.draw_circle(c + Vector2(0, 7), 62.0, bc.darkened(0.2))
-			badge.draw_circle(c, 62.0, bc)
-			badge.draw_circle(c + Vector2(-18, -22), 22.0, bc.lightened(0.2))
-			if icon_tex != null:
-				badge.draw_texture_rect(icon_tex, Rect2(c - Vector2(36, 36), Vector2(72, 72)), false, bc.darkened(0.55))
-		)
-		vb.add_child(badge)
-	var art_rect := TextureRect.new()
-	art_rect.visible = not bool(ThemeManager.get_theme_data().get("clay", false))
-	art_rect.texture = ThemeManager.get_art(art_name)
-	art_rect.custom_minimum_size = Vector2(0, 236)
-	art_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(art_rect)
+	# Düz SVG booster ikonu (çekiç=hammer.svg, bomba=bomb.svg — kesin eşleme)
+	var icon_map: Dictionary = {"hammer": "hammer", "rotate": "rotate", "refresh": "refresh", "bomb": "bomb"}
+	var circ_cols: Dictionary = {"hammer": Color("#86D39A"), "rotate": Color("#6FB1EC"), "refresh": Color("#B08DE6"), "bomb": Color("#F08A97")}
+	var icon_key: String = str(icon_map.get(booster_id, booster_id))
+	var icon_tex: Texture2D = ThemeManager.get_icon(icon_key)
+	var badge := Control.new()
+	badge.custom_minimum_size = Vector2(0, 126)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bc: Color = circ_cols.get(booster_id, Color("#F6CB47"))
+	var is_dark_theme: bool = not ThemeManager.is_light_theme()
+	badge.draw.connect(func() -> void:
+		var c: Vector2 = badge.size * 0.5
+		var fill_c: Color = bc.darkened(0.22) if is_dark_theme else bc
+		badge.draw_circle(c + Vector2(0, 6), 54.0, fill_c.darkened(0.25))
+		badge.draw_circle(c, 54.0, fill_c)
+		badge.draw_circle(c + Vector2(-15, -18), 18.0, fill_c.lightened(0.18))
+		if icon_tex != null:
+			var tint: Color = Color.WHITE if is_dark_theme else bc.darkened(0.58)
+			badge.draw_texture_rect(icon_tex, Rect2(c - Vector2(30, 30), Vector2(60, 60)), false, tint)
+	)
+	vb.add_child(badge)
+
+	# İkonun hemen altında kısa etiket
+	var name_lbl := ThemeManager.make_title(short_name, 20, "gold_light", true)
+	vb.add_child(name_lbl)
 
 	var buy_btn := ThemeManager.make_button("%d" % cost, 21, "amber_solid" if can_afford else "stone", 14, "coin")
 	buy_btn.custom_minimum_size = Vector2(0, 56)
@@ -282,7 +296,7 @@ func _make_booster_card(booster_id: String, art_name: String, short_name: String
 
 
 func _make_coin_pack_card(art_name: String, title_txt: String, amount: int, is_ad_pack: bool) -> PanelContainer:
-	var card := ThemeManager.make_card_panel(not is_ad_pack, 10, 12)
+	var card := _make_shop_card(not is_ad_pack, 10, 12)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var vb := VBoxContainer.new()
@@ -347,8 +361,16 @@ func _make_theme_card(theme_id: String) -> PanelContainer:
 	var equipped: bool = (active_tid == theme_id) or (theme_id == "pastel_light" and (active_tid == "pastel_dark" or active_tid == "pastel_midnight"))
 
 	var card := PanelContainer.new()
-	var border_col: Color = t_data["border_gold"] if equipped else t_data["border_stone"]
-	card.add_theme_stylebox_override("panel", ThemeManager.make_card_style(t_data["card_bg"], border_col, 16, 16, 12))
+	var is_dark: bool = not ThemeManager.is_light_theme()
+	var card_bg: Color = t_data["card_bg"].lightened(0.08) if is_dark else t_data["card_bg"]
+	var border_col: Color = t_data["border_gold"] if equipped else (t_data["border_stone"].lightened(0.24) if is_dark else t_data["border_stone"])
+	var t_sb := ThemeManager.make_card_style(card_bg, border_col, 16, 16, 12)
+	if is_dark:
+		t_sb.border_width_left = 2
+		t_sb.border_width_top = 2
+		t_sb.border_width_right = 2
+		t_sb.border_color = border_col
+	card.add_theme_stylebox_override("panel", t_sb)
 
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 14)
@@ -375,7 +397,7 @@ func _make_theme_card(theme_id: String) -> PanelContainer:
 		eq_btn.custom_minimum_size = Vector2(146, 50)
 		hb.add_child(eq_btn)
 	elif unlocked:
-		var use_btn := ThemeManager.make_button("KUŞAN", 18, "gold")
+		var use_btn := ThemeManager.make_button("KUŞAN", 18, "gold", 14, "palette")
 		use_btn.custom_minimum_size = Vector2(146, 50)
 		use_btn.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
@@ -405,7 +427,7 @@ func _make_streak_freeze_card() -> PanelContainer:
 	var is_full: bool = owned >= max_f
 	var can_afford: bool = (not is_full) and (GameState.coins >= cost)
 
-	var card := ThemeManager.make_card_panel(can_afford, 18, 14)
+	var card := _make_shop_card(can_afford, 18, 14)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 14)
 
@@ -459,7 +481,7 @@ func _make_starter_card() -> PanelContainer:
 	vb.add_child(ThemeManager.make_label("BAŞLANGIÇ PAKETİ", 24, "gold_light"))
 	vb.add_child(ThemeManager.make_label(ThemeManager.localize("%d Altın + 4x%d güçlendirici · %d gün kaldı") % [GameState.STARTER_PACK_COINS, GameState.STARTER_PACK_BOOSTERS, GameState.starter_pack_days_left()], 15, "text_dim"))
 	hb.add_child(vb)
-	var buy := ThemeManager.make_button(BillingManager.get_formatted_price(BillingManager.SKU_STARTER_PACK, BillingManager.STARTER_PACK_PRICE_LABEL), 20, "emerald")
+	var buy := ThemeManager.make_button(BillingManager.get_formatted_price(BillingManager.SKU_STARTER_PACK, BillingManager.STARTER_PACK_PRICE_LABEL), 20, "emerald", 14, "gift")
 	buy.custom_minimum_size = Vector2(150, 56)
 	buy.pressed.connect(func() -> void:
 		buy.disabled = true
@@ -476,7 +498,7 @@ func _make_starter_card() -> PanelContainer:
 
 
 func _make_ad_road_card() -> PanelContainer:
-	var card := ThemeManager.make_card_panel(false, 18, 14)
+	var card := _make_shop_card(false, 18, 14)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
 	var head := HBoxContainer.new()
