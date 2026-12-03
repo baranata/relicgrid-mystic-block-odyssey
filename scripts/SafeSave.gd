@@ -7,10 +7,6 @@ extends RefCounted
 ## Kullanım: const SafeSave := preload("res://scripts/SafeSave.gd")
 
 
-const BAK_ROTATE_EVERY: int = 20
-static var _write_counts: Dictionary = {}
-
-
 static func write_json(path: String, data: Dictionary) -> bool:
 	var tmp: String = path + ".tmp"
 	var raw: PackedByteArray = JSON.stringify(data, "\t").to_utf8_buffer()
@@ -26,14 +22,12 @@ static func write_json(path: String, data: Dictionary) -> bool:
 		return false
 	var abs_path: String = ProjectSettings.globalize_path(path)
 	var abs_tmp: String = ProjectSettings.globalize_path(tmp)
-	var count: int = int(_write_counts.get(path, 0)) + 1
-	_write_counts[path] = count
+	# Yedek her yazmada döner: yalnızca bir yeniden adlandırma, kopya değil (ucuz).
+	# N yazmada bir döndürmek yedeği eskitiyordu: asıl dosya bozulunca 19 kayda kadar ilerleme kayboluyordu.
 	if FileAccess.file_exists(path):
-		var has_bak: bool = FileAccess.file_exists(path + ".bak")
-		if not has_bak or (count % BAK_ROTATE_EVERY) == 0:
-			if has_bak:
-				DirAccess.remove_absolute(abs_path + ".bak")
-			DirAccess.rename_absolute(abs_path, abs_path + ".bak")
+		if FileAccess.file_exists(path + ".bak"):
+			DirAccess.remove_absolute(abs_path + ".bak")
+		DirAccess.rename_absolute(abs_path, abs_path + ".bak")
 	if DirAccess.rename_absolute(abs_tmp, abs_path) != OK:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(abs_path)
@@ -100,7 +94,6 @@ static func exists(path: String) -> bool:
 
 
 static func remove(path: String) -> void:
-	_write_counts.erase(path)
 	for p in [path, path + ".tmp", path + ".bak"]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
