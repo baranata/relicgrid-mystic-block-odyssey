@@ -248,7 +248,10 @@ static func _tutorial_steps() -> Array:
 
 
 ## Bölüm -> yeniden dizme sayısı. Bot (10 oyun) bu bölümlerde %60 ve altı kazanıyordu, çevresi ~%90.
-const OBSTACLE_RESEED: Dictionary = {17: 1, 18: 3, 81: 1, 111: 1, 121: 1, 143: 1, 160: 1, 190: 1}
+const OBSTACLE_RESEED: Dictionary = {
+	17: 1, 18: 3, 45: 1, 78: 1, 81: 1, 94: 1, 111: 1, 113: 1, 119: 1,
+	121: 1, 143: 1, 158: 1, 160: 1, 162: 1, 163: 1, 189: 1, 190: 1,
+}
 
 static func generate_campaign_level(stage_num: int) -> Dictionary:
 	var stage: int = clampi(stage_num, 1, MAX_STAGE)
@@ -298,6 +301,8 @@ static func generate_campaign_level(stage_num: int) -> Dictionary:
 	var base_obs: int = 3 + int(floor(progress * 9.0)) + (1 if stage % 10 == 0 else 0)
 	var max_safe_obs: int = maxi(4, int(floor(float(active_count) * 0.22)))
 	var obstacle_count: int = clampi(base_obs, 3, max_safe_obs)
+	if stage == 12 or stage == 45:
+		obstacle_count = maxi(2, obstacle_count - 1)
 
 	var allow_cracked_2hp: bool = (stage >= 10)
 	var allow_frozen: bool = (stage >= 12)
@@ -351,24 +356,24 @@ static func generate_campaign_level(stage_num: int) -> Dictionary:
 ## Yıldız için hamle hedefleri [3 yıldız, 2 yıldız]. Taban: botun o bölümü bitirdiği ortanca hamle.
 ## slack > 1 cömert (ilk bölümler), < 1 sıkı (son bölümler: 3 yıldız için bottan iyi oynamak gerekir).
 const PAR_SLACK_EARLY: float = 1.3
-const PAR_SLACK_LATE: float = 0.85
-const PAR_SLACK_DAILY: float = 0.95
+const PAR_SLACK_LATE: float = 0.75
+const PAR_SLACK_DAILY: float = 0.70
 const PAR_TWO_STAR: float = 1.6
 
-## Greedy botun bölümü bitirdiği hamle sayısının ortancası (20 oyun, 10..90 aralığına kırpılmış).
+## Greedy botun bölümü bitirdiği hamle sayısının %35'lik dilimi (12 oyun, 10..90 aralığına kırpılmış).
 ## Dizin = bölüm numarası (1-6 öğretici, yıldızı puandan). Üretici değişirse yeniden ölçülmeli.
 const STAGE_PAR_BASE: PackedInt32Array = [
-	0, 0, 0, 0, 0, 0, 0, 39, 10, 52, 33, 35, 90, 81, 10, 46, 64, 43, 51, 51,
-	58, 25, 10, 24, 19, 58, 27, 13, 25, 12, 31, 71, 38, 24, 14, 12, 29, 21, 40, 40,
-	39, 16, 64, 25, 28, 70, 37, 44, 37, 17, 49, 59, 19, 61, 90, 40, 52, 15, 26, 37,
-	46, 45, 22, 25, 31, 75, 20, 40, 43, 44, 35, 87, 56, 68, 22, 25, 64, 45, 70, 25,
-	52, 33, 60, 55, 11, 47, 76, 39, 22, 37, 57, 55, 90, 39, 62, 33, 21, 40, 39, 68,
-	49, 22, 40, 24, 32, 76, 31, 28, 27, 34, 58, 23, 22, 39, 30, 80, 27, 30, 40, 52,
-	60, 14, 36, 75, 22, 27, 52, 42, 90, 28, 34, 37, 31, 41, 36, 55, 33, 45, 56, 31,
-	39, 34, 43, 24, 28, 23, 26, 56, 34, 37, 31, 56, 24, 45, 40, 42, 64, 27, 45, 45,
-	70, 33, 56, 90, 31, 31, 43, 25, 36, 48, 29, 38, 28, 30, 52, 56, 27, 78, 42, 27,
-	28, 67, 54, 37, 34, 57, 33, 31, 25, 46, 28, 29, 39, 32, 54, 32, 78, 30, 53, 28,
-	43,
+	0, 0, 0, 0, 0, 0, 0, 10, 10, 10, 19, 24, 13, 26, 10, 37, 16, 10, 25, 26,
+	29, 15, 10, 11, 10, 25, 22, 10, 17, 10, 20, 16, 14, 20, 13, 10, 17, 16, 18, 23,
+	15, 13, 16, 16, 27, 13, 14, 13, 16, 14, 16, 26, 20, 19, 49, 19, 16, 16, 12, 19,
+	25, 12, 17, 19, 16, 30, 12, 26, 32, 20, 19, 29, 22, 20, 16, 16, 22, 30, 29, 15,
+	20, 22, 31, 29, 11, 18, 37, 21, 14, 22, 23, 30, 39, 25, 16, 16, 17, 20, 26, 20,
+	25, 23, 26, 20, 19, 15, 22, 22, 24, 23, 26, 13, 20, 13, 25, 28, 22, 25, 23, 27,
+	27, 13, 25, 19, 19, 22, 31, 22, 29, 14, 27, 34, 22, 17, 28, 29, 28, 27, 25, 27,
+	19, 27, 26, 16, 19, 14, 17, 26, 28, 29, 22, 33, 23, 20, 30, 19, 40, 22, 22, 24,
+	26, 24, 25, 25, 17, 25, 30, 23, 28, 26, 20, 22, 25, 27, 31, 33, 25, 37, 31, 22,
+	25, 25, 24, 20, 26, 32, 26, 26, 18, 28, 19, 24, 31, 26, 26, 25, 38, 19, 32, 25,
+	34,
 ]
 
 
@@ -411,7 +416,7 @@ static func generate_daily_level(date_dict: Dictionary) -> Dictionary:
 	var active_count: int = int(arch_data["active_count"])
 
 	# Günlük bulmaca orta-zor bir Macera bölümü kadar: daha çok engel, daha çok 2 canlı taş.
-	var obs_count: int = clampi(rng.randi_range(8, 11), 6, int(floor(float(active_count) * 0.22)))
+	var obs_count: int = clampi(rng.randi_range(10, 13), 6, int(floor(float(active_count) * 0.22)))
 	var initial_cells: Array[Dictionary] = _place_deterministic_obstacles(
 		rng, rows, cols, mask, obs_count, true, true, true, 160
 	)

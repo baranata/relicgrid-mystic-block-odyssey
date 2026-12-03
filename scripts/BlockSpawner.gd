@@ -13,9 +13,11 @@ const MAX_SEARCH_ATTEMPTS: int = 25
 const RESCUE_OCCUPANCY_THRESHOLD: float = 0.65
 const FILTER_OVERSIZED_THRESHOLD: float = 0.70
 
-## 0..1: puan arttıkça PieceTray ayarlar. Büyük parçaların ağırlığı artar, "hemen satır temizleyen"
-## kurtarıcı parçanın verilme olasılığı azalır. Güvenlik ağları (%65 kurtarma, %70 filtre) aynen kalır.
+## 0..1: 200 hamleden sonra hamle sayısı arttıkça PieceTray ayarlar. Büyük parçaların ağırlığı artar,
+## "hemen satır temizleyen" kurtarıcı parçanın verilme olasılığı azalır. Güvenlik ağları (%65 kurtarma, %70 filtre) aynen kalır.
 var difficulty: float = 0.0
+## Son üretilen 3'lüde kasıtlı kurtarıcı parça verildi mi (kombo zinciri başına en fazla 1 kurtarıcı için).
+var last_trio_used_rescue: bool = false
 
 const PERMUTATIONS: Array[Array] = [
 	[0, 1, 2],
@@ -113,7 +115,9 @@ func _build_catalog() -> void:
 
 
 ## 8x8 tahta (0=boş, 1=dolu) için 3 çözülebilir BlockShape üretir.
-func generate_trio(board: Array[Array]) -> Array[BlockShape]:
+## allow_rescue_boost: false ise kombo zincirinde ikinci kurtarıcı parça enjekte edilmez (%65 doluluk güvenlik ağı hariç).
+func generate_trio(board: Array[Array], allow_rescue_boost: bool = true) -> Array[BlockShape]:
+	last_trio_used_rescue = false
 	var occupancy: float = _get_occupancy(board)
 	var dynamic_pool: Array[BlockShape] = _build_dynamic_pool(board, occupancy)
 	var rescue_candidates: Array[BlockShape] = []
@@ -130,11 +134,14 @@ func generate_trio(board: Array[Array]) -> Array[BlockShape]:
 
 	for _attempt: int in range(MAX_SEARCH_ATTEMPTS):
 		var candidate: Array[BlockShape] = []
+		var used_rescue: bool = false
 
 		if needs_rescue:
 			candidate.append(_pick_weighted(rescue_candidates))
-		elif not rescue_candidates.is_empty() and _rng.randf() < 0.65 - 0.35 * difficulty:
+			used_rescue = true
+		elif allow_rescue_boost and not rescue_candidates.is_empty() and _rng.randf() < 0.65 - 0.55 * difficulty:
 			candidate.append(_pick_weighted(rescue_candidates))
+			used_rescue = true
 
 		var guard: int = 0
 		while candidate.size() < TRAY_SIZE and guard < 24:
@@ -147,12 +154,14 @@ func generate_trio(board: Array[Array]) -> Array[BlockShape]:
 			candidate.append(_pick_weighted(dynamic_pool))
 
 		if is_trio_solvable(board, candidate):
+			last_trio_used_rescue = used_rescue
 			return candidate
 
 	# Fallback (Game Over yakını): 1 garanti sığan parça + 2 ağırlıklı rastgele parça
 	var fallback: Array[BlockShape] = []
-	if not rescue_candidates.is_empty():
+	if not rescue_candidates.is_empty() and (needs_rescue or allow_rescue_boost):
 		fallback.append(_pick_weighted(rescue_candidates))
+		last_trio_used_rescue = true
 	elif not fittable_candidates.is_empty():
 		fallback.append(_pick_weighted(fittable_candidates))
 	else:
@@ -227,7 +236,7 @@ func _pick_weighted(pool: Array[BlockShape]) -> BlockShape:
 
 
 func _weight_of(s: BlockShape) -> float:
-	return s.weight * (1.0 + 1.2 * difficulty) if s.is_oversized else s.weight
+	return s.weight * (1.0 + 2.0 * difficulty) if s.is_oversized else s.weight
 
 
 func _get_occupancy(board: Array[Array]) -> float:

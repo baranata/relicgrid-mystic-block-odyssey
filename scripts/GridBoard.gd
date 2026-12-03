@@ -1014,7 +1014,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		var obs_pts: float = float(obstacles_broken * 150 + (obstacles_damaged - obstacles_broken) * 35)
 		var spec_pts: float = float(special_runes_cleared * 250)
 		if lines_count > 0 and streak_count >= 2:
-			streak_mult = _endless_streak_mult(streak_count)
+			streak_mult = minf(4.0, _endless_streak_mult(streak_count))
 		total_gained = place_pts + int(round((base_clear + obs_pts + spec_pts) * streak_mult))
 	else:
 		if lines_count > 0 and streak_count >= 2:
@@ -1042,7 +1042,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		fever_moves_left = maxi(0, fever_moves_left - 1)
 		fever_charge = float(fever_moves_left) / 5.0
 	elif lines_count > 0:
-		var per_line: float = float(AnalyticsManager.ab_value("fever_charge", 0.20))
+		var per_line: float = float(AnalyticsManager.ab_value("fever_charge", 0.15))
 		fever_charge = minf(1.0, fever_charge + per_line * float(lines_count) + (per_line * 0.4 if streak_count >= 2 else 0.0))
 		if fever_charge >= 1.0:
 			fever_moves_left = 5
@@ -1109,7 +1109,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 
 ## Sonsuz modlarda tur kombosu çarpanı (A/B: combo_curve = [artış, tavan]).
 func _endless_streak_mult(streak_count: int) -> float:
-	var curve: Array = AnalyticsManager.ab_value("combo_curve", [0.45, 6.0])
+	var curve: Array = AnalyticsManager.ab_value("combo_curve", [0.25, 4.0])
 	return minf(float(curve[1]), 1.0 + float(streak_count - 1) * float(curve[0]))
 
 

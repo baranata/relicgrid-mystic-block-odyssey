@@ -21,9 +21,12 @@ var grid_board: GridBoard = null
 var slots: Array = [{}, {}, {}]
 var special_mode: bool = false
 var current_score_hint: int = 0
+var current_moves_hint: int = 0
 var rotate_mode_active: bool = false
 ## Rekor Bölgesi: oyuncuya ekranda duyurulur; büyük parçalar açılır ve sığma yardımı kalkar.
 var record_zone: bool = false
+## Aktif kombo zinciri boyunca kurtarıcı (satır temizleyen) parça en fazla 1 kez verilir.
+var _combo_rescue_piece_given: bool = false
 
 var _rng := RandomNumberGenerator.new()
 var _block_spawner: BlockSpawner = null
@@ -87,8 +90,10 @@ func setup_tray(board: GridBoard, seed_val: int, max_tier: int, is_special: bool
 	_max_shape_tier = clampi(max_tier, 0, 2)
 	special_mode = is_special
 	current_score_hint = 0
+	current_moves_hint = 0
 	rotate_mode_active = false
 	record_zone = false
+	_combo_rescue_piece_given = false
 	_dragging_slot = -1
 	_return_anim_slot = -1
 	_interaction_locked = false
@@ -159,6 +164,9 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 	if grid_board != null:
 		occupancy = grid_board.get_occupancy_ratio()
 		current_bombs = grid_board.get_bomb_count()
+		var in_combo_chain: bool = grid_board.streak_count >= 1 or grid_board.combo_paused
+		if not in_combo_chain:
+			_combo_rescue_piece_given = false
 		# 8x8 Normal Sonsuz modda özel BlockSpawner (6-permütasyon lookahead + >65% kurtarma + >70% filtre)
 		if is_block_blast and grid_board.rows == 8 and grid_board.cols == 8:
 			if _block_spawner == null:
@@ -171,8 +179,11 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 				for cc in range(8):
 					row_a[cc] = 1 if bool(grid_board.cells[rr][cc]["occupied"]) else 0
 				b8[rr] = row_a
-			_block_spawner.difficulty = difficulty_for_score(current_score_hint)
-			var trio: Array[BlockSpawner.BlockShape] = _block_spawner.generate_trio(b8)
+			_block_spawner.difficulty = difficulty_for_moves(current_moves_hint)
+			var allow_rescue_boost: bool = (not in_combo_chain) or (not _combo_rescue_piece_given)
+			var trio: Array[BlockSpawner.BlockShape] = _block_spawner.generate_trio(b8, allow_rescue_boost)
+			if in_combo_chain and _block_spawner.last_trio_used_rescue:
+				_combo_rescue_piece_given = true
 			for bs: BlockSpawner.BlockShape in trio:
 				var sh_dict: Dictionary = PieceLibrary.get_shape_by_id(bs.id)
 				if not sh_dict.is_empty():
@@ -885,7 +896,9 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 	var b: Dictionary = _board_snapshot()
 	var occupancy: float = grid_board.get_occupancy_ratio()
 	var is_block_blast: bool = (grid_board.scoring_mode == LevelGenerator.MODE_NORMAL_ENDLESS)
-	var combo_on: bool = grid_board.streak_count >= 1 or grid_board.combo_paused or is_block_blast
+	var in_combo_chain: bool = grid_board.streak_count >= 1 or grid_board.combo_paused
+	var allow_combo_clearer: bool = (not in_combo_chain) or (not _combo_rescue_piece_given)
+	var combo_on: bool = (in_combo_chain and allow_combo_clearer) or is_block_blast
 	var casual_guard: bool = is_block_blast or (current_score_hint < 2500) or (occupancy > 0.45)
 
 	# Şu an tek başına yerleşebilen ve temizleme yapabilen şekilleri tek geçişte bul
@@ -904,15 +917,18 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 		fitting = pool.duplicate()
 
 	var best_set: Array = []
+	var best_used_rescue: bool = false
 	var best_val: float = -1e9
 	var tries: int = PLAN_CANDIDATES + (4 if occupancy > 0.50 else 0)
 	for t in range(tries):
 		var chosen: Array = []
 		var used: Dictionary = {}
-		if not clearers.is_empty() and (is_block_blast or t % 2 == 0 or combo_on):
+		var injected_clearer: bool = false
+		if not clearers.is_empty() and allow_combo_clearer and (is_block_blast or t % 2 == 0 or combo_on):
 			var c0: Dictionary = _weighted_pick(clearers, occupancy, used)
 			chosen.append(c0)
 			used[str(c0["id"])] = true
+			injected_clearer = true
 		# Block Blast Sonsuz / erken oyun / dolu tahta: doğrudan sığan havuzdan seç!
 		var src: Array = fitting if (casual_guard or t >= tries / 2) else pool
 		while chosen.size() < 3:
@@ -947,8 +963,12 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 		if val > best_val:
 			best_val = val
 			best_set = chosen
+			best_used_rescue = injected_clearer
 		if bool(ev["solvable"]) and lines >= (2 if is_block_blast and occupancy > 0.32 else (2 if combo_on else 1)) and t >= 3:
 			break
+
+	if in_combo_chain and best_used_rescue:
+		_combo_rescue_piece_given = true
 
 	if guarantee_fit and best_val < 10000.0:
 		var small: Array = []
@@ -961,9 +981,9 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 	return best_set
 
 
-## Normal Sonsuz zorluk artışı (A/B: difficulty_ramp). 5.000 puana kadar 0, 50.000 puanda tam.
-const RAMP_START_SCORE: float = 5000.0
-const RAMP_FULL_SCORE: float = 50000.0
-static func difficulty_for_score(score: int) -> float:
-	var strength: float = float(AnalyticsManager.ab_value("difficulty_ramp", 0.0))
-	return clampf((float(score) - RAMP_START_SCORE) / (RAMP_FULL_SCORE - RAMP_START_SCORE), 0.0, 1.0) * strength
+## Normal Sonsuz zorluk artışı (A/B: difficulty_ramp). İlk 200 hamlede 0 (yeni oyuncu etkilenmez), 1000 hamlede tam.
+const RAMP_START_MOVES: float = 200.0
+const RAMP_SPAN_MOVES: float = 800.0
+static func difficulty_for_moves(moves: int) -> float:
+	var strength: float = float(AnalyticsManager.ab_value("difficulty_ramp", 0.5))
+	return clampf((float(moves) - RAMP_START_MOVES) / RAMP_SPAN_MOVES, 0.0, 1.0) * strength

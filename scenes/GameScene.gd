@@ -725,6 +725,7 @@ func _try_resume_saved_run() -> bool:
 	grid_board.restore_combo_state(int(data.get("combo_streak", 0)), int(data.get("moves_since_clear", 0)))
 
 	piece_tray.current_score_hint = current_score
+	piece_tray.current_moves_hint = moves_used
 	var saved_tray: Variant = data.get("tray_slots", [])
 	if typeof(saved_tray) == TYPE_ARRAY and not (saved_tray as Array).is_empty():
 		piece_tray.import_tray_slots(saved_tray)
@@ -996,6 +997,7 @@ func _add_score(delta_pts: int) -> void:
 		return
 	current_score += delta_pts
 	piece_tray.current_score_hint = current_score
+	piece_tray.current_moves_hint = moves_used
 
 	# Rekor Bölgesi: Normal Sonsuzda (Block Blast akışı) oyuncuyu zorlaştırıp cezalandırmaz;
 	# yalnızca heyecanlı "REKORA YAKLAŞTIN!" hissi verir!
@@ -1114,6 +1116,7 @@ func _on_piece_placed(summary: Dictionary) -> void:
 	_dismiss_endless_hand_tutorial()
 
 	moves_used += 1
+	piece_tray.current_moves_hint = moves_used
 	_add_score(int(summary.get("score_gained", 0)))
 	broken_obstacles += int(summary.get("obstacles_broken", 0))
 	if _tut_step >= 0:
@@ -1868,6 +1871,7 @@ func _advance_tutorial(lines: int) -> void:
 	current_score = 0
 	displayed_score = 0.0
 	moves_used = 0
+	piece_tray.current_moves_hint = 0
 	grid_board.restore_combo_state(0, 0)
 	_score_val_lbl.text = "0"
 	if _score_holder != null:
