@@ -10,8 +10,19 @@ const SAVED_CAMPAIGN_TEMPLATE: String = "user://saved_run_0_s%d.json"
 const LEGACY_SAVED_RUN_PATH: String = "user://saved_run.json"
 
 
+## Kayıt birleştirme: kare başına en fazla bir ertelenmiş yazma; PAUSED, WM_CLOSE_REQUEST ve EXIT_TREE'de hemen yazılır.
+var _save_queued: bool = false
+var _pending_saves: Dictionary = {}
+
+
 func _ready() -> void:
 	_migrate_legacy_save()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
+		if _save_queued or not _pending_saves.is_empty():
+			_save_now()
 
 
 func _path_for_mode(mode: int, stage: int = 0) -> String:
@@ -43,7 +54,8 @@ func _migrate_legacy_save() -> void:
 
 
 func has_saved_run(mode: int, stage: int = 0) -> bool:
-	return SafeSave.exists(_path_for_mode(mode, stage))
+	var path: String = _path_for_mode(mode, stage)
+	return _pending_saves.has(path) or SafeSave.exists(path)
 
 
 func save_run(payload: Dictionary) -> void:
@@ -53,34 +65,65 @@ func save_run(payload: Dictionary) -> void:
 	data["saved_at"] = int(Time.get_unix_time_from_system())
 	var mode: int = int(payload["mode"])
 	var stage: int = int(payload.get("stage", 0))
-	_write_json(_path_for_mode(mode, stage), data)
+	_pending_saves[_path_for_mode(mode, stage)] = data
+	if not _save_queued:
+		_save_queued = true
+		_flush_queued_save.call_deferred()
+
+
+func _flush_queued_save() -> void:
+	if _save_queued or not _pending_saves.is_empty():
+		_save_now()
+
+
+## Bekleyen tüm oyun içi kayıtları hemen diske yazar.
+func _save_now() -> void:
+	_save_queued = false
+	if _pending_saves.is_empty():
+		return
+	var batch: Dictionary = _pending_saves.duplicate()
+	_pending_saves.clear()
+	for path in batch.keys():
+		_write_json(str(path), batch[path])
 
 
 func load_run(mode: int, stage: int = 0) -> Dictionary:
-	return _read_json(_path_for_mode(mode, stage))
+	var path: String = _path_for_mode(mode, stage)
+	if _pending_saves.has(path):
+		return (_pending_saves[path] as Dictionary).duplicate(true)
+	return _read_json(path)
 
 
 ## Ana menüdeki "DEVAM ET" butonu için en son kaydedilen yarım oyunu döndürür.
 func get_latest_run() -> Dictionary:
 	var latest: Dictionary = {}
 	var dir := DirAccess.open("user://")
-	if dir == null:
-		return latest
-	dir.list_dir_begin()
-	var fname: String = dir.get_next()
-	while fname != "":
-		if not dir.current_is_dir() and fname.begins_with("saved_run_") and fname.ends_with(".json"):
-			var data: Dictionary = _read_json("user://" + fname)
-			if not data.is_empty():
-				if latest.is_empty() or int(data.get("saved_at", 0)) > int(latest.get("saved_at", 0)):
-					latest = data
-		fname = dir.get_next()
-	dir.list_dir_end()
+	if dir != null:
+		dir.list_dir_begin()
+		var fname: String = dir.get_next()
+		while fname != "":
+			if not dir.current_is_dir() and fname.begins_with("saved_run_") and fname.ends_with(".json"):
+				var full_p: String = "user://" + fname
+				var data: Dictionary = (_pending_saves[full_p] as Dictionary).duplicate(true) if _pending_saves.has(full_p) else _read_json(full_p)
+				if not data.is_empty():
+					if latest.is_empty() or SafeSave.as_int(data, "saved_at", 0) > SafeSave.as_int(latest, "saved_at", 0):
+						latest = data
+			fname = dir.get_next()
+		dir.list_dir_end()
+	for path in _pending_saves.keys():
+		var pdata: Dictionary = _pending_saves[path]
+		if not pdata.is_empty():
+			if latest.is_empty() or SafeSave.as_int(pdata, "saved_at", 0) > SafeSave.as_int(latest, "saved_at", 0):
+				latest = pdata.duplicate(true)
 	return latest
 
 
 func clear_saved_run(mode: int, stage: int = 0) -> void:
-	SafeSave.remove(_path_for_mode(mode, stage))  # .bak/.tmp de silinir, yoksa biten oyun geri gelir
+	var path: String = _path_for_mode(mode, stage)
+	_pending_saves.erase(path)
+	if _pending_saves.is_empty():
+		_save_queued = false
+	SafeSave.remove(path)  # .bak/.tmp de silinir, yoksa biten oyun geri gelir
 
 
 func _write_json(path: String, data: Dictionary) -> void:

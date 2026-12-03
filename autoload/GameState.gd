@@ -413,9 +413,10 @@ func get_stage_best_score(stage: int) -> int:
 # --- EKONOMİ, NO ADS, GÜÇLENDİRİCİ VE TEMA API ---
 
 ## apply_bonus=false: satın alınan altına Reklam Yolu bonusu eklenmez (ne aldıysa o).
-func add_coins(amount: int, should_save: bool = true, apply_bonus: bool = true) -> void:
+## Bonus dahil gerçekten eklenen altın miktarını döndürür.
+func add_coins(amount: int, should_save: bool = true, apply_bonus: bool = true) -> int:
 	if amount <= 0:
-		return
+		return 0
 	# Reklam Yolu'ndan açılan kalıcı altın bonusu (oyun içi kazançlar)
 	var bonus_pct: int = AdManager.get_coin_bonus_pct() if (apply_bonus and AdManager != null) else 0
 	if bonus_pct > 0:
@@ -424,6 +425,7 @@ func add_coins(amount: int, should_save: bool = true, apply_bonus: bool = true) 
 	if should_save:
 		save_game()
 		state_updated.emit()
+	return amount
 
 
 ## Gerçek mağaza IAP entegrasyonuna hazır No Ads satın alma fonksiyonu.
@@ -522,7 +524,7 @@ func record_campaign_victory(stage: int, score: int, stars: int) -> Dictionary:
 	var new_stars: int = maxi(0, clampi(stars, 1, 3) - prev_stars)
 	var coin_gain: int = (25 + stars * 15) if first_clear else new_stars * 15
 	if coin_gain > 0:
-		add_coins(coin_gain, false)
+		coin_gain = add_coins(coin_gain, false)
 	var league_full: int = maxi(40, int(round(float(score) * 0.25)) + stars * 35)
 	var league_gain: int = league_full if (first_clear or new_stars > 0) else maxi(5, int(round(float(league_full) * 0.2)))
 	add_weekly_points(league_gain, false)
@@ -564,7 +566,7 @@ func record_daily_victory(score: int) -> Dictionary:
 	var coin_gain: int = 80 if not already_done else 0
 	var league_gain: int = maxi(80, int(round(float(score) * 0.35)) + 150) if not already_done else 0
 	if not already_done:
-		coins += coin_gain
+		coin_gain = add_coins(coin_gain, false)
 		add_weekly_points(league_gain, false)
 		AnalyticsManager.log_event("economy_flow", {"source": "daily", "coins": coin_gain, "lp": league_gain})
 	save_game()
@@ -609,7 +611,7 @@ func record_endless_run(score: int, is_special: bool = false, already_rewarded_s
 		else:
 			coin_gain = clampi(raw_coins, 0, 120)
 			league_gain = clampi(raw_lp, 0, 450)
-	coins += coin_gain
+	coin_gain = add_coins(coin_gain, false)
 	add_weekly_points(league_gain, false)
 	AnalyticsManager.log_event("economy_flow", {"source": "endless", "coins": coin_gain, "lp": league_gain})
 	save_game()
@@ -632,7 +634,7 @@ func record_failed_attempt_points(score: int, already_rewarded_score: int = 0) -
 	if first_time:
 		coin_gain = maxi(5, coin_gain)
 		league_gain = maxi(10, league_gain)
-	coins += coin_gain
+	coin_gain = add_coins(coin_gain, false)
 	add_weekly_points(league_gain, false)
 	AnalyticsManager.log_event("economy_flow", {"source": "failed_attempt", "coins": coin_gain, "lp": league_gain})
 	save_game()
@@ -1031,6 +1033,10 @@ func _notification(what: int) -> void:
 			save_game_now()
 
 
+func _save_now() -> void:
+	save_game_now()
+
+
 ## Hemen yazar (testler ve kritik anlar için).
 func save_game_now() -> void:
 	_save_queued = false
@@ -1090,97 +1096,111 @@ func load_save() -> void:
 		return
 	var data: Dictionary = parsed
 
-	unlocked_stage = clampi(int(data.get("unlocked_stage", 1)), 1, MAX_CAMPAIGN_STAGE)
-	var legacy_endless: int = maxi(0, int(data.get("endless_high_score", 0)))
-	best_normal_endless = maxi(0, int(data.get("best_normal_endless", legacy_endless)))
-	best_special_endless = maxi(0, int(data.get("best_special_endless", 0)))
+	unlocked_stage = clampi(SafeSave.as_int(data, "unlocked_stage", 1), 1, MAX_CAMPAIGN_STAGE)
+	var legacy_endless: int = maxi(0, SafeSave.as_int(data, "endless_high_score", 0))
+	best_normal_endless = maxi(0, SafeSave.as_int(data, "best_normal_endless", legacy_endless))
+	best_special_endless = maxi(0, SafeSave.as_int(data, "best_special_endless", 0))
 	endless_high_score = maxi(best_normal_endless, best_special_endless)
 
-	coins = maxi(0, int(data.get("coins", 300)))
-	no_ads = bool(data.get("no_ads", false))
-	install_day_key = str(data.get("install_day_key", ""))
-	starter_pack_bought = bool(data.get("starter_pack_bought", false))
-	starter_last_shown_key = str(data.get("starter_last_shown_key", ""))
+	coins = maxi(0, SafeSave.as_int(data, "coins", 300))
+	no_ads = SafeSave.as_bool(data, "no_ads", false)
+	install_day_key = SafeSave.as_str(data, "install_day_key", "")
+	starter_pack_bought = SafeSave.as_bool(data, "starter_pack_bought", false)
+	starter_last_shown_key = SafeSave.as_str(data, "starter_last_shown_key", "")
 
+	var default_boosters: Dictionary = {"hammer": 2, "rotate": 2, "refresh": 2, "bomb": 1}
 	var raw_boosters: Variant = data.get("boosters", {})
 	if typeof(raw_boosters) == TYPE_DICTIONARY:
+		var bd: Dictionary = raw_boosters
 		boosters = {
-			"hammer": maxi(0, int(raw_boosters.get("hammer", 2))),
-			"rotate": maxi(0, int(raw_boosters.get("rotate", 2))),
-			"refresh": maxi(0, int(raw_boosters.get("refresh", 2))),
-			"bomb": maxi(0, int(raw_boosters.get("bomb", 1)))
+			"hammer": maxi(0, SafeSave.as_int(bd, "hammer", 2)),
+			"rotate": maxi(0, SafeSave.as_int(bd, "rotate", 2)),
+			"refresh": maxi(0, SafeSave.as_int(bd, "refresh", 2)),
+			"bomb": maxi(0, SafeSave.as_int(bd, "bomb", 1))
 		}
+	else:
+		boosters = default_boosters.duplicate()
 
 	unlocked_themes = ["emerald_temple"]
 	var raw_themes: Variant = data.get("unlocked_themes", ["emerald_temple"])
 	if typeof(raw_themes) == TYPE_ARRAY:
 		for t in raw_themes:
-			var ts: String = str(t)
-			if ts != "" and not unlocked_themes.has(ts):
-				unlocked_themes.append(ts)
+			if typeof(t) == TYPE_STRING:
+				var ts: String = str(t)
+				if ts != "" and not unlocked_themes.has(ts):
+					unlocked_themes.append(ts)
 
-	var saved_theme: String = str(data.get("active_theme", "emerald_temple"))
-	active_theme = saved_theme if unlocked_themes.has(saved_theme) else "emerald_temple"
+	var saved_theme: String = SafeSave.as_str(data, "active_theme", "emerald_temple")
+	active_theme = saved_theme if (unlocked_themes.has(saved_theme) or ThemeManager.FREE_THEME_IDS.has(saved_theme)) else "emerald_temple"
 
-	sound_enabled = bool(data.get("sound_enabled", true))
-	daily_streak = maxi(0, int(data.get("daily_streak", 0)))
-	best_daily_streak = maxi(daily_streak, int(data.get("best_daily_streak", 0)))
-	last_daily_completed_key = str(data.get("last_daily_completed_key", ""))
-	mosaic_week_id = str(data.get("mosaic_week_id", ""))
-	weekly_key = str(data.get("weekly_key", ""))
-	weekly_points = maxi(0, int(data.get("weekly_points", 0)))
-	monthly_key = str(data.get("monthly_key", ""))
-	monthly_points = maxi(0, int(data.get("monthly_points", 0)))
-	all_time_points = maxi(maxi(weekly_points, monthly_points), int(data.get("all_time_points", 0)))
-	cohort_tier_index = clampi(int(data.get("cohort_tier_index", 0)), 0, LEAGUE_TIERS.size() - 1)
+	sound_enabled = SafeSave.as_bool(data, "sound_enabled", true)
+	daily_streak = maxi(0, SafeSave.as_int(data, "daily_streak", 0))
+	best_daily_streak = maxi(daily_streak, SafeSave.as_int(data, "best_daily_streak", 0))
+	last_daily_completed_key = SafeSave.as_str(data, "last_daily_completed_key", "")
+	mosaic_week_id = SafeSave.as_str(data, "mosaic_week_id", "")
+	weekly_key = SafeSave.as_str(data, "weekly_key", "")
+	weekly_points = maxi(0, SafeSave.as_int(data, "weekly_points", 0))
+	monthly_key = SafeSave.as_str(data, "monthly_key", "")
+	monthly_points = maxi(0, SafeSave.as_int(data, "monthly_points", 0))
+	all_time_points = maxi(maxi(weekly_points, monthly_points), SafeSave.as_int(data, "all_time_points", 0))
+	cohort_tier_index = clampi(SafeSave.as_int(data, "cohort_tier_index", 0), 0, LEAGUE_TIERS.size() - 1)
 	var ws: Variant = data.get("week_summary", {})
 	week_summary = ws if ws is Dictionary else {}
-	player_callsign = str(data.get("player_callsign", "Mistik Mimar"))
-	clan_id = str(data.get("clan_id", ""))
-	clan_name = str(data.get("clan_name", ""))
-	clan_palette = str(data.get("clan_palette", "jade"))
-	clan_rune = posmod(int(data.get("clan_rune", 0)), 6)
-	clan_weekly_key = str(data.get("clan_weekly_key", ""))
-	clan_weekly_contribution = maxi(0, int(data.get("clan_weekly_contribution", 0)))
+	player_callsign = SafeSave.as_str(data, "player_callsign", "Mistik Mimar")
+	clan_id = SafeSave.as_str(data, "clan_id", "")
+	clan_name = SafeSave.as_str(data, "clan_name", "")
+	clan_palette = SafeSave.as_str(data, "clan_palette", "jade")
+	clan_rune = posmod(SafeSave.as_int(data, "clan_rune", 0), 6)
+	clan_weekly_key = SafeSave.as_str(data, "clan_weekly_key", "")
+	clan_weekly_contribution = maxi(0, SafeSave.as_int(data, "clan_weekly_contribution", 0))
 	clan_claimed_chests.clear()
 	var raw_chests: Variant = data.get("clan_claimed_chests", [])
 	if typeof(raw_chests) == TYPE_ARRAY:
 		for ci in raw_chests:
-			clan_claimed_chests.append(int(ci))
-	login_streak_day = posmod(int(data.get("login_streak_day", 0)), LOGIN_REWARDS.size())
-	last_login_reward_key = str(data.get("last_login_reward_key", ""))
-	var has_prior_progress: bool = (unlocked_stage > 1 or best_normal_endless > 0 or best_special_endless > 0 or int(data.get("stat_games_played", 0)) > 0)
-	first_launch_done = bool(data.get("first_launch_done", has_prior_progress))
-	endless_tutorial_done = bool(data.get("endless_tutorial_done", false))
-	stat_games_played = maxi(0, int(data.get("stat_games_played", 0)))
-	stat_lines_cleared = maxi(0, int(data.get("stat_lines_cleared", 0)))
-	stat_max_combo = maxi(0, int(data.get("stat_max_combo", 0)))
-	stat_total_score = maxi(0, int(data.get("stat_total_score", 0)))
+			if typeof(ci) in [TYPE_INT, TYPE_FLOAT] and not is_nan(float(ci)) and not is_inf(float(ci)):
+				clan_claimed_chests.append(int(ci))
+	login_streak_day = posmod(SafeSave.as_int(data, "login_streak_day", 0), LOGIN_REWARDS.size())
+	last_login_reward_key = SafeSave.as_str(data, "last_login_reward_key", "")
+	stat_games_played = maxi(0, SafeSave.as_int(data, "stat_games_played", 0))
+	var has_prior_progress: bool = (unlocked_stage > 1 or best_normal_endless > 0 or best_special_endless > 0 or stat_games_played > 0)
+	first_launch_done = SafeSave.as_bool(data, "first_launch_done", has_prior_progress)
+	endless_tutorial_done = SafeSave.as_bool(data, "endless_tutorial_done", false)
+	stat_lines_cleared = maxi(0, SafeSave.as_int(data, "stat_lines_cleared", 0))
+	stat_max_combo = maxi(0, SafeSave.as_int(data, "stat_max_combo", 0))
+	stat_total_score = maxi(0, SafeSave.as_int(data, "stat_total_score", 0))
 	claimed_achievements.clear()
 	var raw_ach: Variant = data.get("claimed_achievements", [])
 	if typeof(raw_ach) == TYPE_ARRAY:
 		for aid in raw_ach:
-			var s: String = str(aid)
-			if s != "" and not claimed_achievements.has(s):
-				claimed_achievements.append(s)
+			if typeof(aid) == TYPE_STRING:
+				var s: String = str(aid)
+				if s != "" and not claimed_achievements.has(s):
+					claimed_achievements.append(s)
 
 	stage_stars.clear()
 	var raw_stars: Variant = data.get("stage_stars", {})
 	if typeof(raw_stars) == TYPE_DICTIONARY:
-		for k in raw_stars.keys():
-			stage_stars[str(k)] = clampi(int(raw_stars[k]), 0, 3)
+		var sd: Dictionary = raw_stars
+		for k in sd.keys():
+			stage_stars[str(k)] = clampi(SafeSave.as_int(sd, str(k), 0), 0, 3)
 
 	stage_best_scores.clear()
 	var raw_scores: Variant = data.get("stage_best_scores", {})
 	if typeof(raw_scores) == TYPE_DICTIONARY:
-		for k in raw_scores.keys():
-			stage_best_scores[str(k)] = maxi(0, int(raw_scores[k]))
+		var scd: Dictionary = raw_scores
+		for k in scd.keys():
+			stage_best_scores[str(k)] = maxi(0, SafeSave.as_int(scd, str(k), 0))
 
 	var raw_days: Variant = data.get("mosaic_week_days", [])
 	if typeof(raw_days) == TYPE_ARRAY and raw_days.size() == 7:
 		mosaic_week_days = [
-			bool(raw_days[0]), bool(raw_days[1]), bool(raw_days[2]),
-			bool(raw_days[3]), bool(raw_days[4]), bool(raw_days[5]), bool(raw_days[6])
+			bool(raw_days[0]) if typeof(raw_days[0]) == TYPE_BOOL else false,
+			bool(raw_days[1]) if typeof(raw_days[1]) == TYPE_BOOL else false,
+			bool(raw_days[2]) if typeof(raw_days[2]) == TYPE_BOOL else false,
+			bool(raw_days[3]) if typeof(raw_days[3]) == TYPE_BOOL else false,
+			bool(raw_days[4]) if typeof(raw_days[4]) == TYPE_BOOL else false,
+			bool(raw_days[5]) if typeof(raw_days[5]) == TYPE_BOOL else false,
+			bool(raw_days[6]) if typeof(raw_days[6]) == TYPE_BOOL else false
 		]
 
 

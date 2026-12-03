@@ -210,7 +210,9 @@ func note_session_interrupted() -> void:
 		_recover_pending = false
 	_watching_for_quick_quit = false
 	_session_play_seconds = 0.0
-	_save()
+	_save_now()
+	if GameState._save_queued:
+		GameState._save_now()
 
 
 func is_showing() -> bool:
@@ -223,7 +225,7 @@ func get_current_threshold() -> float:
 	for row in BASE_THRESHOLDS:
 		if _days_played >= int(row[0]):
 			base = float(row[1])
-	var mult: float = _jitter
+	var mult: float = _jitter if _jitter > 0.0 else 1.0
 	if _rewarded_today >= HEAVY_REWARDED_COUNT:
 		mult *= HEAVY_REWARDED_MULT
 	if BattlePass.premium:
@@ -412,19 +414,22 @@ func _load() -> void:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var d: Dictionary = parsed
-	_pressure = float(d.get("pressure", 0.0))
-	_jitter = float(d.get("jitter", 0.0))
-	_total_play_seconds = float(d.get("total_play_seconds", 0.0))
-	_play_seconds_since_ad = float(d.get("play_seconds_since_ad", 99999.0))
-	_days_played = int(d.get("days_played", 0))
-	_last_play_day = str(d.get("last_play_day", ""))
-	_backoff_level = int(d.get("backoff_level", 0))
-	_daily_key = str(d.get("daily_key", ""))
-	_daily_shop_rewarded_used = int(d.get("daily_shop_rewarded_used", 0))
-	_rewarded_today = int(d.get("rewarded_today", 0))
-	_ads_total = maxi(0, int(d.get("ads_total", 0)))
-	_milestones_claimed = clampi(int(d.get("milestones_claimed", 0)), 0, AD_MILESTONES.size())
-	_perk_day = str(d.get("perk_day", ""))
+	_pressure = maxf(0.0, SafeSave.as_float(d, "pressure", 0.0))
+	var jv: Variant = d.get("jitter", 0.0)
+	_jitter = float(jv) if (typeof(jv) in [TYPE_INT, TYPE_FLOAT] and not is_nan(float(jv)) and not is_inf(float(jv))) else 0.0
+	if _jitter <= 0.0:
+		_roll_jitter()
+	_total_play_seconds = maxf(0.0, SafeSave.as_float(d, "total_play_seconds", 0.0))
+	_play_seconds_since_ad = maxf(0.0, SafeSave.as_float(d, "play_seconds_since_ad", 99999.0))
+	_days_played = maxi(0, SafeSave.as_int(d, "days_played", 0))
+	_last_play_day = SafeSave.as_str(d, "last_play_day", "")
+	_backoff_level = clampi(SafeSave.as_int(d, "backoff_level", 0), 0, BACKOFF_MAX_LEVEL)
+	_daily_key = SafeSave.as_str(d, "daily_key", "")
+	_daily_shop_rewarded_used = maxi(0, SafeSave.as_int(d, "daily_shop_rewarded_used", 0))
+	_rewarded_today = maxi(0, SafeSave.as_int(d, "rewarded_today", 0))
+	_ads_total = maxi(0, SafeSave.as_int(d, "ads_total", 0))
+	_milestones_claimed = clampi(SafeSave.as_int(d, "milestones_claimed", 0), 0, AD_MILESTONES.size())
+	_perk_day = SafeSave.as_str(d, "perk_day", "")
 
 
 # --- HEDİYELİ REKLAM ÖN EKRANI ---

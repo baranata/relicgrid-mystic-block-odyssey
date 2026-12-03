@@ -146,6 +146,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if not session_ended and grid_board != null and piece_tray != null:
 			save_current_progress()
+			BoardSaveManager._save_now()
 		AdManager.note_session_interrupted()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		# Reklam/hediye penceresi açıksa geri tuşunu o pencere kendisi işler
@@ -1033,7 +1034,7 @@ func _add_double_coins_button(coin_amount: int) -> void:
 					dbl_btn.disabled = false
 				return
 			_offer_taken = true
-			GameState.add_coins(coin_amount, true)
+			GameState.add_coins(coin_amount, true, false)
 			AudioManager.play_purchase()
 			if is_instance_valid(dbl_btn):
 				dbl_btn.text = ThemeManager.localize("+%d ALTIN ALINDI" % coin_amount)
@@ -1171,7 +1172,7 @@ func _on_piece_placed(summary: Dictionary) -> void:
 			grid_board.fever_moves_left = maxi(grid_board.fever_moves_left, 5)
 			grid_board.fever_changed.emit(grid_board.fever_charge, grid_board.fever_moves_left)
 			_add_score(bonus)
-			GameState.add_coins(gold_bonus, true)
+			gold_bonus = GameState.add_coins(gold_bonus, true)
 			AudioManager.play_all_clear()
 			AnalyticsManager.log_event("all_clear", {"combo": streak_c, "bonus": bonus})
 			var b_center: Vector2 = summary.get("board_center_global", grid_board.get_board_center_global())

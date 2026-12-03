@@ -282,12 +282,22 @@ func _load() -> void:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var data: Dictionary = parsed
-	season_id = int(data.get("season_id", -1))
-	xp = maxi(0, int(data.get("xp", 0)))
-	premium = bool(data.get("premium", false))
+	season_id = SafeSave.as_int(data, "season_id", -1)
+	xp = maxi(0, SafeSave.as_int(data, "xp", 0))
+	premium = SafeSave.as_bool(data, "premium", false)
 	claimed_free = []
-	for t in data.get("claimed_free", []):
-		claimed_free.append(int(t))
+	var raw_free: Variant = data.get("claimed_free", [])
+	if typeof(raw_free) == TYPE_ARRAY:
+		for t in raw_free:
+			if typeof(t) in [TYPE_INT, TYPE_FLOAT] and not is_nan(float(t)) and not is_inf(float(t)):
+				var ti: int = int(t)
+				if ti >= 1 and ti <= TIER_COUNT and not claimed_free.has(ti):
+					claimed_free.append(ti)
 	claimed_premium = []
-	for t in data.get("claimed_premium", []):
-		claimed_premium.append(int(t))
+	var raw_prem: Variant = data.get("claimed_premium", [])
+	if typeof(raw_prem) == TYPE_ARRAY:
+		for t in raw_prem:
+			if typeof(t) in [TYPE_INT, TYPE_FLOAT] and not is_nan(float(t)) and not is_inf(float(t)):
+				var ti: int = int(t)
+				if ti >= 1 and ti <= TIER_COUNT and not claimed_premium.has(ti):
+					claimed_premium.append(ti)

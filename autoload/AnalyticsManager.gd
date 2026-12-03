@@ -66,9 +66,12 @@ const AB_TESTS: Dictionary = {
 }
 var ab_assignments: Dictionary = {}
 
+const MAX_PENDING_EVENTS: int = 64
 var _firebase: Object = null
 var _session_start_msec: int = 0
 var _http: HTTPRequest = null
+var _initialized: bool = false
+var _pending_events: Array = []
 
 
 func _ready() -> void:
@@ -82,8 +85,12 @@ func _ready() -> void:
 	var today: String = GameState.get_today_key()
 	if first_day == "":
 		first_day = today
+	_initialized = true
 	if consent_granted:
 		_record_session_start(today)
+		_flush_pending_events()
+	elif has_consent_decision:
+		_pending_events.clear()
 	_save()
 
 
@@ -105,10 +112,13 @@ func set_consent(granted: bool) -> void:
 	has_consent_decision = true
 	consent_granted = granted
 	consent_timestamp = Time.get_datetime_string_from_system()
+	_initialized = true
 	if consent_granted:
 		_record_session_start(GameState.get_today_key())
 		log_event("kvkk_consent_accepted")
+		_flush_pending_events()
 	else:
+		_pending_events.clear()
 		clear_telemetry_data(false)
 	_save()
 	consent_changed.emit(consent_granted)
@@ -170,9 +180,28 @@ func _record_session_start(today: String) -> void:
 	})
 
 
-func log_event(event_name: String, params: Dictionary = {}) -> void:
-	if not consent_granted:
+func _flush_pending_events() -> void:
+	if _pending_events.is_empty() or not consent_granted:
 		return
+	var queued: Array = _pending_events.duplicate()
+	_pending_events.clear()
+	for ev in queued:
+		if typeof(ev) == TYPE_DICTIONARY:
+			var ed: Dictionary = ev
+			log_event(str(ed.get("name", "")), ed.get("params", {}))
+
+
+func log_event(event_name: String, params: Dictionary = {}) -> void:
+	if not _initialized:
+		if _pending_events.size() < MAX_PENDING_EVENTS:
+			_pending_events.append({"name": event_name, "params": params.duplicate()})
+		return
+	if not consent_granted:
+		if not has_consent_decision and _pending_events.size() < MAX_PENDING_EVENTS:
+			_pending_events.append({"name": event_name, "params": params.duplicate()})
+		return
+	if not _pending_events.is_empty():
+		_flush_pending_events()
 	if _firebase != null and _firebase.has_method("log_event"):
 		_firebase.call("log_event", event_name, params)
 	if not milestones.has(event_name):
@@ -301,13 +330,13 @@ func _load() -> void:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var d: Dictionary = parsed
-	has_consent_decision = bool(d.get("has_consent_decision", false))
-	consent_granted = bool(d.get("consent_granted", false))
-	consent_timestamp = str(d.get("consent_timestamp", ""))
-	player_uuid = str(d.get("player_uuid", ""))
-	first_day = str(d.get("first_day", ""))
-	sessions_count = maxi(0, int(d.get("sessions_count", 0)))
-	total_play_seconds = maxi(0, int(d.get("total_play_seconds", 0)))
+	has_consent_decision = SafeSave.as_bool(d, "has_consent_decision", false)
+	consent_granted = SafeSave.as_bool(d, "consent_granted", false)
+	consent_timestamp = SafeSave.as_str(d, "consent_timestamp", "")
+	player_uuid = SafeSave.as_str(d, "player_uuid", "")
+	first_day = SafeSave.as_str(d, "first_day", "")
+	sessions_count = maxi(0, SafeSave.as_int(d, "sessions_count", 0))
+	total_play_seconds = maxi(0, SafeSave.as_int(d, "total_play_seconds", 0))
 	var raw_days: Variant = d.get("active_days", [])
 	if typeof(raw_days) == TYPE_ARRAY:
 		active_days = raw_days

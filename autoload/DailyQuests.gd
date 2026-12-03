@@ -240,19 +240,23 @@ func _load() -> void:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var d: Dictionary = parsed
-	day_key = str(d.get("day_key", ""))
-	bonus_claimed = bool(d.get("bonus_claimed", false))
+	day_key = SafeSave.as_str(d, "day_key", "")
+	bonus_claimed = SafeSave.as_bool(d, "bonus_claimed", false)
 	quests = []
 	var raw: Variant = d.get("quests", [])
 	if typeof(raw) == TYPE_ARRAY:
 		for q in raw:
 			if typeof(q) == TYPE_DICTIONARY and (q as Dictionary).has("type"):  # bozuk kayıt: eksik görev atlanır, gün yeniden üretilir
-				var qd: Dictionary = q
-				qd["type"] = str(qd["type"])
-				qd["text"] = str(qd.get("text", ""))
-				qd["claimed"] = bool(qd.get("claimed", false))
-				qd["target"] = int(qd.get("target", 1))
-				qd["progress"] = int(qd.get("progress", 0))
-				qd["xp"] = int(qd.get("xp", 0))
-				qd["coins"] = int(qd.get("coins", 0))
+				var qd: Dictionary = (q as Dictionary).duplicate()
+				var q_type: String = SafeSave.as_str(qd, "type", "")
+				if q_type == "":
+					continue
+				qd["type"] = q_type
+				qd["text"] = SafeSave.as_str(qd, "text", "")
+				qd["claimed"] = SafeSave.as_bool(qd, "claimed", false)
+				qd["target"] = maxi(1, SafeSave.as_int(qd, "target", 1))
+				qd["progress"] = maxi(0, SafeSave.as_int(qd, "progress", 0))
+				qd["xp"] = maxi(0, SafeSave.as_int(qd, "xp", 0))
+				qd["coins"] = maxi(0, SafeSave.as_int(qd, "coins", 0))
+				qd["max_type"] = SafeSave.as_bool(qd, "max_type", false)
 				quests.append(qd)
