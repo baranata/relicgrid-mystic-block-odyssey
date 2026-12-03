@@ -26,11 +26,7 @@ const NoticeModalScript := preload("res://scripts/NoticeModal.gd")
 func _ready() -> void:
 	# 0 Saniye Başlangıç: KVKK + Tema seçildiyse ve ilk oyunsa doğrudan tahtaya girer.
 	if AnalyticsManager.has_consent_decision and ThemeManager.has_chosen_appearance and not GameState.first_launch_done and DisplayServer.get_name() != "headless":
-		GameState.first_launch_done = true
-		GameState.active_mode = GameState.PlayMode.MODE_NORMAL_ENDLESS
-		GameState.save_game()
-		AnalyticsManager.log_event("first_launch_instant_play")
-		get_tree().change_scene_to_file.call_deferred("res://scenes/GameScene.tscn")
+		_start_first_session()
 		return
 
 	_backdrop_canvas = $BackdropCanvas
@@ -64,6 +60,19 @@ func _ready() -> void:
 		_show_menu_extras.call_deferred()
 
 
+## İlk oturum: oyuncu rehberli Macera 1'e girer (adım adım el ile gösterim, ardından "MACERA 2").
+## Eskiden doğrudan Sonsuz moda giriyordu: hedef ve rehber yoktu, ilk dakikada ne yapacağı belli değildi.
+## Sonsuz modun kendi el rehberi, oyuncu Sonsuz'u ilk açtığında yine gösterilir.
+func _start_first_session() -> void:
+	GameState.first_launch_done = true
+	GameState.active_mode = GameState.PlayMode.CAMPAIGN
+	GameState.selected_stage = 1
+	GameState.campaign_page = 0
+	GameState.save_game()
+	AnalyticsManager.log_event("first_launch_instant_play", {"mode": "campaign_1"})
+	get_tree().change_scene_to_file.call_deferred("res://scenes/GameScene.tscn")
+
+
 func _open_kvkk_consent_popup() -> void:
 	if _active_overlay != null and is_instance_valid(_active_overlay):
 		return
@@ -73,10 +82,7 @@ func _open_kvkk_consent_popup() -> void:
 		_active_overlay = null
 		# İlk açılışta çift modal duvarını önle: doğrudan oyuna gir, tema seçiciyi ilk dönüşe bırak
 		if not GameState.first_launch_done:
-			GameState.first_launch_done = true
-			GameState.active_mode = GameState.PlayMode.MODE_NORMAL_ENDLESS
-			GameState.save_game()
-			get_tree().change_scene_to_file.call_deferred("res://scenes/GameScene.tscn")
+			_start_first_session()
 		elif not ThemeManager.has_chosen_appearance:
 			_open_theme_picker_popup.call_deferred()
 		else:
@@ -93,10 +99,7 @@ func _open_theme_picker_popup() -> void:
 	tp.chosen.connect(func(_mode: String) -> void:
 		_active_overlay = null
 		if not GameState.first_launch_done:
-			GameState.first_launch_done = true
-			GameState.active_mode = GameState.PlayMode.MODE_NORMAL_ENDLESS
-			GameState.save_game()
-			get_tree().change_scene_to_file.call_deferred("res://scenes/GameScene.tscn")
+			_start_first_session()
 		else:
 			_rebuild_menu.call_deferred()
 	)

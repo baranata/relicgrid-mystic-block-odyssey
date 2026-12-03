@@ -381,9 +381,9 @@ func _build_layout() -> void:
 	var tb_vb := VBoxContainer.new()
 	tb_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tb_vb.add_theme_constant_override("separation", 1)
-	_tutorial_title_lbl = ThemeManager.make_label("", 14, "accent_secondary")
+	_tutorial_title_lbl = ThemeManager.make_label("", 19, "accent_secondary")
 	tb_vb.add_child(_tutorial_title_lbl)
-	_tutorial_tip_lbl = ThemeManager.make_label("", 17, "text_main")
+	_tutorial_tip_lbl = ThemeManager.make_label("", 23, "text_main")
 	_tutorial_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tb_vb.add_child(_tutorial_tip_lbl)
 	tb_hb.add_child(tb_vb)
