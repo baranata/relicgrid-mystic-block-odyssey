@@ -29,7 +29,7 @@ signal interstitial_finished(placement: String)
 
 const SAVE_PATH: String = "user://ads.json"
 const TEST_AD_SECONDS: float = 1.5
-const DAILY_SHOP_REWARDED_LIMIT: int = 4  # x100 altın (eskiden 5 x 150 = günde 750: paketleri anlamsızlaştırıyordu)
+const DAILY_SHOP_REWARDED_LIMIT: int = 4  # x60 altın
 
 # Google AdMob Yayın Yapılandırması (Android eklentisi kurulduğunda otomatik devreye girer)
 # Canlıya çıkarken kendi AdMob birim kimliklerinizle değiştirin:

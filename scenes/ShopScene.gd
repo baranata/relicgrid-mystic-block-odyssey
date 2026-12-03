@@ -178,12 +178,15 @@ func _rebuild_shop() -> void:
 	)
 	content_vb.add_child(free_btn)
 
+	# 3b) SERİ DONDURMA (altınla alınan günlük seri koruyucu)
+	content_vb.add_child(_make_streak_freeze_card())
+
 	# 4) ALTIN PAKETLERİ (RESİMLİ KARTLAR)
 	content_vb.add_child(ThemeManager.make_title("ALTIN HAZİNESİ", 26, "gold_light", false))
 	# 2x2: büyük paket de görünsün (eskiden COINS_LARGE hiç gösterilmiyordu)
 	var coin_row := HBoxContainer.new()
 	coin_row.add_theme_constant_override("separation", 12)
-	coin_row.add_child(_make_coin_pack_card("coin_stack", "ALTIN YIĞINI", 100, true))
+	coin_row.add_child(_make_coin_pack_card("coin_stack", "ALTIN YIĞINI", 60, true))
 	coin_row.add_child(_make_coin_pack_card("coin_bag", "ALTIN KESESİ", BillingManager.COINS_SMALL, false))
 	content_vb.add_child(coin_row)
 	var coin_row2 := HBoxContainer.new()
@@ -390,6 +393,53 @@ func _make_theme_card(theme_id: String) -> PanelContainer:
 				ThemeManager.apply_theme(theme_id)
 		)
 		hb.add_child(unlock_btn)
+
+	card.add_child(hb)
+	return card
+
+
+func _make_streak_freeze_card() -> PanelContainer:
+	var owned: int = GameState.streak_freezes
+	var max_f: int = GameState.MAX_STREAK_FREEZES
+	var cost: int = GameState.STREAK_FREEZE_COST
+	var is_full: bool = owned >= max_f
+	var can_afford: bool = (not is_full) and (GameState.coins >= cost)
+
+	var card := ThemeManager.make_card_panel(can_afford, 18, 14)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+
+	var icon := ThemeManager.make_icon("flame", 40, Color("#60A5FA"))
+	icon.custom_minimum_size = Vector2(52, 0)
+	hb.add_child(icon)
+
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 2)
+	vb.add_child(ThemeManager.make_label("SERİ DONDURMA", 22, "gold_light"))
+	var sub := ThemeManager.make_label(ThemeManager.localize("Günlük oyunu kaçırdığın günde serini korur (%d/%d)") % [owned, max_f], 14, "text_dim")
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(sub)
+	hb.add_child(vb)
+
+	if is_full:
+		var full_btn := ThemeManager.make_button("DOLU", 18, "emerald", 14, "check")
+		full_btn.disabled = true
+		full_btn.custom_minimum_size = Vector2(146, 52)
+		hb.add_child(full_btn)
+	else:
+		var buy_btn := ThemeManager.make_button("%d" % cost, 19, "amber_solid" if can_afford else "stone", 14, "coin")
+		buy_btn.disabled = not can_afford
+		buy_btn.custom_minimum_size = Vector2(146, 52)
+		buy_btn.pressed.connect(func() -> void:
+			if GameState.buy_streak_freeze():
+				AudioManager.play_sfx("purchase")
+				_rebuild_shop.call_deferred()
+			else:
+				AudioManager.play_sfx("cancel")
+		)
+		hb.add_child(buy_btn)
 
 	card.add_child(hb)
 	return card

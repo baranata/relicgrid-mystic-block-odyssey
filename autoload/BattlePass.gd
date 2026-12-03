@@ -10,8 +10,8 @@ const SAVE_PATH: String = "user://battle_pass.json"
 const SEASON_LENGTH_DAYS: int = 28
 const SEASON_EPOCH_DAY: int = 20780 # 2026-11-23 -> Sezon 1 başlangıcı
 const TIER_COUNT: int = 50
-# 300 iken sıradan oyuncu (günde ~800 XP) 28 günlük sezonu ~19 günde bitiriyordu; 400 ile ~25 gün.
-const XP_PER_TIER: int = 400
+# Kademe başına 650 XP: 28 günlük sezon dengeli bir tempoda tamamlanır.
+const XP_PER_TIER: int = 650
 const MILESTONE_EVERY: int = 5
 
 ## Kilometre taşı ödülleri (her 5 kademede bir). Tipler: "coins" (amount), "booster" (id, amount), "theme" (id)
@@ -151,7 +151,7 @@ func get_reward(tier: int, is_premium_track: bool) -> Dictionary:
 
 	if FREE_MILESTONES.has(tier):
 		return FREE_MILESTONES[tier]
-	return {"type": "coins", "amount": 30 + tier * 3}
+	return {"type": "coins", "amount": 20 + tier * 2}
 
 
 func is_claimed(tier: int, is_premium_track: bool) -> bool:

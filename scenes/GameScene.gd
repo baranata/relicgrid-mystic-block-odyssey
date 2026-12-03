@@ -32,7 +32,8 @@ var _free_boosters_given: int = 0
 const FREE_BOOSTER_FIRST: int = 3000
 const FREE_BOOSTER_GAP: int = 3500
 const FREE_BOOSTER_GAP_GROWTH: int = 1000
-const FREE_BOOSTERS_PER_GAME: int = 2
+const FREE_BOOSTERS_PER_GAME: int = 1
+var _triple_line_booster_given: bool = false
 var _run_initial_best: int = 0
 var _new_best_announced: bool = false
 var _record_zone_active: bool = false
@@ -597,6 +598,7 @@ func _start_configured_level(clear_save: bool = true) -> void:
 	_rewarded_score = 0
 	_next_booster_score = FREE_BOOSTER_FIRST
 	_free_boosters_given = 0
+	_triple_line_booster_given = false
 	_new_best_announced = false
 	_record_zone_active = false
 	_update_record_banner()
@@ -675,6 +677,7 @@ func save_current_progress() -> void:
 		"refresh": GameState.get_booster_count("refresh"),
 		"next_booster_score": _next_booster_score,
 		"free_boosters_given": _free_boosters_given,
+		"triple_line_booster_given": _triple_line_booster_given,
 		"revive_used": _revive_used,
 		"occupied_cells": grid_board.export_occupied_cells(),
 		"tray_slots": piece_tray.export_tray_slots()
@@ -708,6 +711,7 @@ func _try_resume_saved_run() -> bool:
 	moves_used = maxi(0, int(data.get("moves_used", 0)))
 	_next_booster_score = maxi(FREE_BOOSTER_FIRST, int(data.get("next_booster_score", FREE_BOOSTER_FIRST)))
 	_free_boosters_given = clampi(int(data.get("free_boosters_given", 0)), 0, FREE_BOOSTERS_PER_GAME)
+	_triple_line_booster_given = bool(data.get("triple_line_booster_given", false))
 	_revive_used = bool(data.get("revive_used", false))
 	_rewarded_score = clampi(int(data.get("rewarded_score", 0)), 0, current_score)
 	_new_best_announced = (_run_initial_best > 0 and current_score > _run_initial_best)
@@ -1092,7 +1096,7 @@ func _update_record_banner() -> void:
 
 
 func _grant_booster_reward() -> void:
-	var awarded: String = GameState.grant_lowest_booster(5)
+	var awarded: String = GameState.grant_lowest_booster(3)
 	if awarded == "":
 		return
 	AudioManager.play_booster()
@@ -1127,8 +1131,9 @@ func _on_piece_placed(summary: Dictionary) -> void:
 		AnalyticsManager.log_event("line_cleared", {"lines": lines_c, "combo": maxi(lines_c, streak_c)})
 		GameState.record_line_clear_stat(lines_c, maxi(lines_c, streak_c))
 
-	# Tek hamlede 3+ satır temizlemede ekstra güçlendirici ödülü
-	if lines_c >= 3:
+	# Tek hamlede 3+ satır temizlemede ekstra güçlendirici ödülü (oyun başına en fazla 1)
+	if lines_c >= 3 and not _triple_line_booster_given:
+		_triple_line_booster_given = true
 		_grant_booster_reward()
 
 	# Block Blast tarzı patlayıcı dopamin geri bildirimi: uçan küreler, şok dalgası, konfeti & coşku!
@@ -1862,12 +1867,14 @@ func _advance_tutorial(lines: int) -> void:
 	# Rehber puanları (her adımda tahta boşaldığı için büyük bonuslar) sayılmaz: serbest oyun 0'dan başlar
 	current_score = 0
 	displayed_score = 0.0
+	moves_used = 0
 	grid_board.restore_combo_state(0, 0)
 	_score_val_lbl.text = "0"
 	if _score_holder != null:
 		_score_holder.queue_redraw()
 	_next_booster_score = FREE_BOOSTER_FIRST
 	_free_boosters_given = 0
+	_triple_line_booster_given = false
 	_refresh_hud()
 	_tutorial_title_lbl.text = ThemeManager.localize("ŞİMDİ SEN OYNA")
 	_tutorial_tip_lbl.text = ThemeManager.localize("Parçalar tahtaya sığmazsa oyun biter, tahtayı boş tutmaya çalış.") + " " + ThemeManager.localize("Hedef") + ": %d" % target_score

@@ -196,6 +196,7 @@ static func _generate_tutorial_stage(stage: int) -> Dictionary:
 	var star_1: int = target_score
 	var star_2: int = int(round(float(target_score) * 1.35 / 25.0)) * 25
 	var star_3: int = int(round(float(target_score) * 1.75 / 25.0)) * 25
+	var star_moves: Array = star_moves_for(initial_cells, PAR_SLACK_EARLY, target_score)
 	return {
 		"mode": MODE_CAMPAIGN,
 		"scoring_mode": "standard",
@@ -215,6 +216,7 @@ static func _generate_tutorial_stage(stage: int) -> Dictionary:
 		"target_score": target_score,
 		"target_obstacles": target_obs,
 		"star_thresholds": [star_1, star_2, star_3],
+		"star_moves": star_moves,
 		"piece_seed": int(stage) * 747796405 + 98765,
 		"max_shape_tier": max_shape_tier
 	}
@@ -377,9 +379,10 @@ static func stage_star_moves(stage: int, cells: Array, slack: float) -> Array:
 	return [par3, int(ceil(float(par3) * PAR_TWO_STAR))]
 
 
-## Tablo dışı (günlük bulmaca, yeni bölümler): engel başına ~4 hamle (bot ölçümü).
-static func star_moves_for(cells: Array, slack: float) -> Array:
-	var par3: int = maxi(8, int(round(4.0 * float(cells.size()) * slack)))
+## Tablo dışı (öğretici, günlük bulmaca, yeni bölümler): engel başına ~4 hamle (veya hedef puana göre taban).
+static func star_moves_for(cells: Array, slack: float, target_score: int = 0) -> Array:
+	var base_moves: float = maxf(4.0 * float(cells.size()), ceil(float(target_score) / 22.0))
+	var par3: int = maxi(8, int(round(base_moves * slack)))
 	return [par3, int(ceil(float(par3) * PAR_TWO_STAR))]
 
 

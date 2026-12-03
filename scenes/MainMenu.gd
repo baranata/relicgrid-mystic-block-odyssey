@@ -86,7 +86,7 @@ func _open_kvkk_consent_popup() -> void:
 		elif not ThemeManager.has_chosen_appearance:
 			_open_theme_picker_popup.call_deferred()
 		else:
-			_rebuild_menu.call_deferred()
+			_continue_post_onboarding_flow()
 	)
 	add_child(kv)
 
@@ -101,9 +101,17 @@ func _open_theme_picker_popup() -> void:
 		if not GameState.first_launch_done:
 			_start_first_session()
 		else:
-			_rebuild_menu.call_deferred()
+			_continue_post_onboarding_flow()
 	)
 	add_child(tp)
+
+
+func _continue_post_onboarding_flow() -> void:
+	_rebuild_menu.call_deferred()
+	if GameState.can_claim_daily_login():
+		_open_daily_login_popup.call_deferred()
+	elif DisplayServer.get_name() != "headless":
+		_show_menu_extras.call_deferred()
 
 
 func _open_daily_login_popup() -> void:
@@ -134,9 +142,18 @@ func _notification(what: int) -> void:
 			if _active_overlay.get_script() == KvkkConsentModalScript:
 				return
 			AudioManager.play_ui_click()
+			var was_theme_picker: bool = (_active_overlay.get_script() == ThemePickerModalScript)
+			var was_daily_login: bool = (_active_overlay.get_script() == DailyLoginPanelScript)
 			_active_overlay.queue_free()
 			_active_overlay = null
-			_rebuild_menu.call_deferred()
+			if was_theme_picker:
+				ThemeManager.set_appearance_mode(ThemeManager.appearance_mode, true)
+				_continue_post_onboarding_flow()
+			elif was_daily_login and DisplayServer.get_name() != "headless":
+				_rebuild_menu.call_deferred()
+				_show_menu_extras.call_deferred()
+			else:
+				_rebuild_menu.call_deferred()
 			return
 		if _endless_modal != null and is_instance_valid(_endless_modal) and _endless_modal.visible:
 			AudioManager.play_ui_click()
@@ -741,6 +758,14 @@ func _week_summary_item(ws: Dictionary) -> Dictionary:
 		lines.append(ThemeManager.localize("Lig ödülü: +%d altın") % int(ws.get("coins", 0)))
 	if int(ws.get("clan_coins", 0)) > 0:
 		lines.append(ThemeManager.localize("Açılmamış klan sandıkların: +%d altın") % int(ws.get("clan_coins", 0)))
+	var clan_boosters: Variant = ws.get("clan_boosters", [])
+	if typeof(clan_boosters) == TYPE_ARRAY and not (clan_boosters as Array).is_empty():
+		var b_names: Dictionary = {"hammer": "Çekiç", "rotate": "Döndür", "refresh": "Yenile", "bomb": "Bomba"}
+		var parts: Array = []
+		for bid in clan_boosters:
+			var bkey: String = str(bid)
+			parts.append("+1 " + ThemeManager.localize(str(b_names.get(bkey, bkey))))
+		lines.append(ThemeManager.localize("Klan sandığı güçlendiricileri: %s") % ", ".join(parts))
 	return {"title": title, "lines": lines, "icon": "star"}
 
 

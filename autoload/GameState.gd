@@ -25,11 +25,11 @@ const BOOSTER_COSTS: Dictionary = {
 }
 
 const LEAGUE_TIERS: Array = [
-	{"id": "bronze", "name": "Bronz", "min_pts": 0, "accent": Color("#CD7F32"), "rival_base": 450, "rival_span": 1800},
-	{"id": "silver", "name": "Gümüş", "min_pts": 2200, "accent": Color("#C0C8D4"), "rival_base": 1900, "rival_span": 3200},
-	{"id": "gold", "name": "Altın", "min_pts": 5500, "accent": Color("#F59E0B"), "rival_base": 4800, "rival_span": 5200},
-	{"id": "emerald", "name": "Zümrüt", "min_pts": 11000, "accent": Color("#10B981"), "rival_base": 9500, "rival_span": 8500},
-	{"id": "mystic", "name": "Mistik", "min_pts": 20000, "accent": Color("#C084FC"), "rival_base": 17500, "rival_span": 16000}
+	{"id": "bronze", "name": "Bronz", "min_pts": 0, "accent": Color("#CD7F32"), "rival_base": 1000, "rival_span": 4200},
+	{"id": "silver", "name": "Gümüş", "min_pts": 2200, "accent": Color("#C0C8D4"), "rival_base": 4200, "rival_span": 7200},
+	{"id": "gold", "name": "Altın", "min_pts": 5500, "accent": Color("#F59E0B"), "rival_base": 10500, "rival_span": 11500},
+	{"id": "emerald", "name": "Zümrüt", "min_pts": 11000, "accent": Color("#10B981"), "rival_base": 21000, "rival_span": 19000},
+	{"id": "mystic", "name": "Mistik", "min_pts": 20000, "accent": Color("#C084FC"), "rival_base": 38500, "rival_span": 35000}
 ]
 
 ## TODO: Haftalık lig rakipleri şu an yerel simülasyondur — ileride sunucuya taşınacak.
@@ -110,8 +110,11 @@ var unlocked_themes: Array = ["emerald_temple"]
 var active_theme: String = "emerald_temple"
 
 # Günlük Mozaik verileri
+const STREAK_FREEZE_COST: int = 400
+const MAX_STREAK_FREEZES: int = 3
 var daily_streak: int = 0
 var best_daily_streak: int = 0
+var streak_freezes: int = 0
 var last_daily_completed_key: String = "" # "YYYY-MM-DD"
 var mosaic_week_id: String = ""
 var mosaic_week_days: Array[bool] = [false, false, false, false, false, false, false] # Pzt..Paz (0..6)
@@ -231,6 +234,11 @@ func _date_to_epoch_day(d: Dictionary) -> int:
 	return int(unix_val / 86400)
 
 
+func _epoch_day_to_date_key(epoch_day: int) -> String:
+	var dt: Dictionary = Time.get_date_dict_from_unix_time(epoch_day * 86400 + 43200)
+	return get_date_key(dt)
+
+
 func _parse_date_key(key: String) -> Dictionary:
 	var parts: PackedStringArray = key.split("-")
 	if parts.size() != 3:
@@ -331,9 +339,16 @@ func _sync_calendar_states() -> void:
 	if last_daily_completed_key != "":
 		var prev_dict: Dictionary = _parse_date_key(last_daily_completed_key)
 		if not prev_dict.is_empty():
-			var diff_days: int = _date_to_epoch_day(get_today_dict()) - _date_to_epoch_day(prev_dict)
+			var today_epoch: int = _date_to_epoch_day(get_today_dict())
+			var diff_days: int = today_epoch - _date_to_epoch_day(prev_dict)
 			if diff_days > 1 and daily_streak > 0:
-				daily_streak = 0
+				var missed_days: int = diff_days - 1
+				if streak_freezes >= missed_days:
+					streak_freezes -= missed_days
+					last_daily_completed_key = _epoch_day_to_date_key(today_epoch - 1)
+				else:
+					streak_freezes = 0
+					daily_streak = 0
 				changed = true
 
 	# Eskiden haftalık puan bir üst ligin eşiğini geçince hafta ortasında anında (birkaç lig birden)
@@ -466,7 +481,7 @@ func consume_booster(booster_id: String) -> bool:
 	return true
 
 
-func grant_lowest_booster(cap: int = 9) -> String:
+func grant_lowest_booster(cap: int = 3) -> String:
 	var candidates: Array[String] = ["hammer", "rotate", "refresh"]
 	var best_id: String = ""
 	var min_val: int = cap
@@ -481,6 +496,17 @@ func grant_lowest_booster(cap: int = 9) -> String:
 	save_game()
 	state_updated.emit()
 	return best_id
+
+
+func buy_streak_freeze() -> bool:
+	if streak_freezes >= MAX_STREAK_FREEZES or coins < STREAK_FREEZE_COST:
+		return false
+	coins -= STREAK_FREEZE_COST
+	streak_freezes += 1
+	AnalyticsManager.log_event("streak_freeze_bought", {"owned": streak_freezes})
+	save_game()
+	state_updated.emit()
+	return true
 
 
 func is_theme_unlocked(theme_id: String) -> bool:
@@ -676,10 +702,12 @@ func get_cohort_standings(tier_idx: int = -1) -> Array[Dictionary]:
 		var extra_rng := RandomNumberGenerator.new()
 		extra_rng.seed = int(abs(weekly_key.hash()) + use_tier * 9137 + 99)
 		var tier_cfg: Dictionary = LEAGUE_TIERS[use_tier]
+		var extra_prog: float = _current_week_progress()
+		var extra_raw: float = float(int(tier_cfg["rival_base"]) + extra_rng.randi_range(80, int(tier_cfg["rival_span"]))) * extra_prog
 		entries.append({
 			"member_id": "rival_extra",
 			"name": "Tapınak Muhafızı",
-			"points": int(tier_cfg["rival_base"]) + extra_rng.randi_range(80, int(tier_cfg["rival_span"])),
+			"points": maxi(50, int(round(extra_raw))),
 			"is_player": false,
 			"is_simulated": true,
 			"badge_seed": 512
@@ -707,6 +735,12 @@ func compute_player_rank_in_cohort(week_id: String, tier_idx: int, pts: int, pro
 	return rank
 
 
+func _current_week_progress() -> float:
+	var t_now: Dictionary = Time.get_time_dict_from_system()
+	var hour_frac: float = clampf((float(int(t_now.get("hour", 12))) + float(int(t_now.get("minute", 0))) / 60.0) / 24.0, 0.0, 1.0)
+	return clampf((float(get_today_weekday_index()) + maxf(0.35, hour_frac)) / 7.0, 0.08, 1.0)
+
+
 ## TODO: İleride sunucuya taşınacak — şimdilik haftalık deterministik simülasyon rakipleri üretir.
 func _generate_simulated_rivals(week_id: String, tier_idx: int, progress_override: float = -1.0) -> Array[Dictionary]:
 	var rng := RandomNumberGenerator.new()
@@ -714,9 +748,9 @@ func _generate_simulated_rivals(week_id: String, tier_idx: int, progress_overrid
 	var tier_cfg: Dictionary = LEAGUE_TIERS[clampi(tier_idx, 0, LEAGUE_TIERS.size() - 1)]
 	var base_pts: int = int(tier_cfg["rival_base"])
 	var span_pts: int = int(tier_cfg["rival_span"])
-	var day_progress: float = clampf((float(get_today_weekday_index()) + 0.65) / 7.0, 0.15, 1.0)
+	var day_progress: float = _current_week_progress()
 	if progress_override > 0.0:
-		day_progress = progress_override
+		day_progress = clampf(progress_override, 0.08, 1.0)
 
 	var pool: Array = RIVAL_NAMES.duplicate()
 	var results: Array[Dictionary] = []
@@ -726,8 +760,11 @@ func _generate_simulated_rivals(week_id: String, tier_idx: int, progress_overrid
 		pool.remove_at(pick_idx)
 
 		var skill_factor: float = pow(float(i + 1) / 14.0, 1.35)
-		var raw_pts: float = (float(base_pts) + float(span_pts) * skill_factor) * day_progress
-		var jitter: int = rng.randi_range(-65, 95)
+		# Her rakip hafta boyunca kendi temposunda (erken başlayan / hafta sonu hızlanan) puan toplar
+		var pace_exp: float = rng.randf_range(0.75, 1.25)
+		var rival_progress: float = pow(day_progress, pace_exp)
+		var raw_pts: float = (float(base_pts) + float(span_pts) * skill_factor) * rival_progress
+		var jitter: int = int(round(float(rng.randi_range(-65, 95)) * day_progress))
 		var final_pts: int = maxi(50, int(round(raw_pts)) + jitter)
 
 		results.append({
@@ -1059,6 +1096,7 @@ func save_game_now() -> void:
 		"sound_enabled": sound_enabled,
 		"daily_streak": daily_streak,
 		"best_daily_streak": best_daily_streak,
+		"streak_freezes": streak_freezes,
 		"last_daily_completed_key": last_daily_completed_key,
 		"mosaic_week_id": mosaic_week_id,
 		"mosaic_week_days": mosaic_week_days,
@@ -1136,6 +1174,7 @@ func load_save() -> void:
 	sound_enabled = SafeSave.as_bool(data, "sound_enabled", true)
 	daily_streak = maxi(0, SafeSave.as_int(data, "daily_streak", 0))
 	best_daily_streak = maxi(daily_streak, SafeSave.as_int(data, "best_daily_streak", 0))
+	streak_freezes = clampi(SafeSave.as_int(data, "streak_freezes", 0), 0, MAX_STREAK_FREEZES)
 	last_daily_completed_key = SafeSave.as_str(data, "last_daily_completed_key", "")
 	mosaic_week_id = SafeSave.as_str(data, "mosaic_week_id", "")
 	weekly_key = SafeSave.as_str(data, "weekly_key", "")

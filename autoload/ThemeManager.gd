@@ -110,7 +110,7 @@ const THEMES: Dictionary = {
 	"obsidian_gold": {
 		"id": "obsidian_gold",
 		"name": "Obsidyen Altın",
-		"cost": 1500,  # altın harcama hedefi (eskiden 450: birkaç günde alınıyordu)
+		"cost": 2000,
 		"bg_deep": Color("#18151B"),
 		"card_bg": Color("#231F28"),
 		"card_dark": Color("#1C1820"),
@@ -128,7 +128,7 @@ const THEMES: Dictionary = {
 	"glacier_rune": {
 		"id": "glacier_rune",
 		"name": "Buzul Rünü",
-		"cost": 2500,
+		"cost": 3000,
 		"bg_deep": Color("#131B22"),
 		"card_bg": Color("#1B2731"),
 		"card_dark": Color("#162029"),
@@ -142,11 +142,47 @@ const THEMES: Dictionary = {
 		"cell_stroke": Color("#2B3E4D"),
 		"void_hole": Color("#0F161C"),
 		"accent_secondary": Color("#6AAED6")
+	},
+	"crimson_palace": {
+		"id": "crimson_palace",
+		"name": "Yakut Saray",
+		"cost": 4500,
+		"bg_deep": Color("#1D1014"),
+		"card_bg": Color("#2B171E"),
+		"card_dark": Color("#221218"),
+		"border_gold": Color("#E0A958"),
+		"gold_light": Color("#F6DFB0"),
+		"border_stone": Color("#4A2833"),
+		"text_main": Color("#F4EAEB"),
+		"text_dim": Color("#B99AA1"),
+		"cell_a": Color("#311B23"),
+		"cell_b": Color("#2A171E"),
+		"cell_stroke": Color("#482833"),
+		"void_hole": Color("#150B0E"),
+		"accent_secondary": Color("#E56B7A")
+	},
+	"celestial_amethyst": {
+		"id": "celestial_amethyst",
+		"name": "Göksel Ametist",
+		"cost": 6000,
+		"bg_deep": Color("#151124"),
+		"card_bg": Color("#211A36"),
+		"card_dark": Color("#1A142B"),
+		"border_gold": Color("#D8B4FE"),
+		"gold_light": Color("#F3E8FF"),
+		"border_stone": Color("#3B2E5E"),
+		"text_main": Color("#EFEAFA"),
+		"text_dim": Color("#A396C4"),
+		"cell_a": Color("#261E3F"),
+		"cell_b": Color("#201936"),
+		"cell_stroke": Color("#3A2E5E"),
+		"void_hole": Color("#0E0B19"),
+		"accent_secondary": Color("#A855F7")
 	}
 }
 
 ## Mağazada gösterilen temalar. pastel_light/pastel_dark karanlık mod ayarına göre seçilir.
-const THEME_ORDER: Array = ["pastel_light", "obsidian_gold", "glacier_rune"]
+const THEME_ORDER: Array = ["pastel_light", "obsidian_gold", "glacier_rune", "crimson_palace", "celestial_amethyst"]
 const FREE_THEME_IDS: Array = ["pastel_light", "pastel_dark", "pastel_midnight", "emerald_temple", ""]
 
 
