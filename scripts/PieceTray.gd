@@ -181,6 +181,7 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 					row_a[cc] = 1 if bool(grid_board.cells[rr][cc]["occupied"]) else 0
 				b8[rr] = row_a
 			_block_spawner.difficulty = difficulty_for_moves(current_moves_hint)
+			_block_spawner.late_pressure = late_pressure_for_moves(current_moves_hint)
 			var allow_rescue_boost: bool = (not in_combo_chain) or (not _combo_rescue_piece_given)
 			var trio: Array[BlockSpawner.BlockShape] = _block_spawner.generate_trio(b8, allow_rescue_boost)
 			if in_combo_chain and _block_spawner.last_trio_used_rescue:
@@ -985,6 +986,13 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 ## Normal Sonsuz zorluk artışı (A/B: difficulty_ramp). İlk 200 hamlede 0 (yeni oyuncu etkilenmez), 1000 hamlede tam.
 const RAMP_START_MOVES: float = 200.0
 const RAMP_SPAN_MOVES: float = 800.0
+## Usta oyun baskısı: 1000 hamleye kadar 0, 3000 hamlede tam. Uzun oyunlar sonsuza gitmesin, ama ani duvar da olmasın.
+const LATE_START_MOVES: float = 1000.0
+const LATE_SPAN_MOVES: float = 2000.0
+static func late_pressure_for_moves(moves: int) -> float:
+	return clampf((float(moves) - LATE_START_MOVES) / LATE_SPAN_MOVES, 0.0, 1.0)
+
+
 static func difficulty_for_moves(moves: int) -> float:
 	var strength: float = float(AnalyticsManager.ab_value("difficulty_ramp", 0.5))
 	return clampf((float(moves) - RAMP_START_MOVES) / RAMP_SPAN_MOVES, 0.0, 1.0) * strength

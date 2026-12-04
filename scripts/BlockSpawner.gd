@@ -16,6 +16,10 @@ const FILTER_OVERSIZED_THRESHOLD: float = 0.70
 ## 0..1: 200 hamleden sonra hamle sayısı arttıkça PieceTray ayarlar. Büyük parçaların ağırlığı artar,
 ## "hemen satır temizleyen" kurtarıcı parçanın verilme olasılığı azalır. Güvenlik ağları (%65 kurtarma, %70 filtre) aynen kalır.
 var difficulty: float = 0.0
+## 0..1: usta oyun baskısı (1000 hamleden sonra yavaşça artar, 3000 hamlede tam). A/B'den bağımsız.
+## Zayıf oyuncu bu hamle sayısına ulaşmaz. Güvenlik ağları kalkmaz, sadece daha geç devreye girer;
+## her set yine çözülebilir kalır (is_trio_solvable).
+var late_pressure: float = 0.0
 ## Son üretilen 3'lüde kasıtlı kurtarıcı parça verildi mi (kombo zinciri başına en fazla 1 kurtarıcı için).
 var last_trio_used_rescue: bool = false
 
@@ -130,7 +134,7 @@ func generate_trio(board: Array[Array], allow_rescue_boost: bool = true) -> Arra
 			if int(best["lines"]) >= 1:
 				rescue_candidates.append(shape)
 
-	var needs_rescue: bool = occupancy > RESCUE_OCCUPANCY_THRESHOLD and not rescue_candidates.is_empty()
+	var needs_rescue: bool = occupancy > RESCUE_OCCUPANCY_THRESHOLD + 0.15 * late_pressure and not rescue_candidates.is_empty()
 
 	for _attempt: int in range(MAX_SEARCH_ATTEMPTS):
 		var candidate: Array[BlockShape] = []
@@ -139,7 +143,7 @@ func generate_trio(board: Array[Array], allow_rescue_boost: bool = true) -> Arra
 		if needs_rescue:
 			candidate.append(_pick_weighted(rescue_candidates))
 			used_rescue = true
-		elif allow_rescue_boost and not rescue_candidates.is_empty() and _rng.randf() < 0.65 - 0.55 * difficulty:
+		elif allow_rescue_boost and not rescue_candidates.is_empty() and _rng.randf() < 0.65 - 0.55 * difficulty - 0.30 * late_pressure:
 			candidate.append(_pick_weighted(rescue_candidates))
 			used_rescue = true
 
@@ -204,7 +208,7 @@ func is_trio_solvable(board: Array[Array], trio: Array[BlockShape]) -> bool:
 func _build_dynamic_pool(board: Array[Array], occupancy: float) -> Array[BlockShape]:
 	var pool: Array[BlockShape] = []
 	for shape: BlockShape in _catalog:
-		if occupancy > FILTER_OVERSIZED_THRESHOLD and shape.is_oversized:
+		if occupancy > FILTER_OVERSIZED_THRESHOLD + 0.15 * late_pressure and shape.is_oversized:
 			var best: Dictionary = _find_best_placement(board, shape)
 			if best.is_empty() or int(best["lines"]) == 0:
 				continue
@@ -236,7 +240,7 @@ func _pick_weighted(pool: Array[BlockShape]) -> BlockShape:
 
 
 func _weight_of(s: BlockShape) -> float:
-	return s.weight * (1.0 + 2.0 * difficulty) if s.is_oversized else s.weight
+	return s.weight * (1.0 + 2.0 * difficulty) * (1.0 + 1.5 * late_pressure) if s.is_oversized else s.weight
 
 
 func _get_occupancy(board: Array[Array]) -> float:
