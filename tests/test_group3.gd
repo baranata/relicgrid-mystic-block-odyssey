@@ -29,13 +29,11 @@ func _run() -> void:
 	_assert(analytics.AB_TESTS["difficulty_ramp"].has("A") and analytics.AB_TESTS["difficulty_ramp"].has("B") and analytics.AB_TESTS["difficulty_ramp"].has("C"), "difficulty_ramp A/B/C tanımları korunuyor")
 	_assert(analytics.AB_TESTS["fever_charge"].has("A") and analytics.AB_TESTS["fever_charge"].has("B") and analytics.AB_TESTS["fever_charge"].has("C"), "fever_charge A/B/C tanımları korunuyor")
 	_assert(analytics.AB_TESTS["combo_curve"].has("A") and analytics.AB_TESTS["combo_curve"].has("B"), "combo_curve A/B tanımları korunuyor")
-	_assert(analytics.ab_group("difficulty_ramp") == "C", "difficulty_ramp varsayılanı C")
-	_assert(is_equal_approx(float(analytics.ab_value("difficulty_ramp", 0.0)), 0.5), "difficulty_ramp değeri 0.5")
-	_assert(analytics.ab_group("fever_charge") == "C", "fever_charge varsayılanı C")
-	_assert(is_equal_approx(float(analytics.ab_value("fever_charge", 0.0)), 0.15), "fever_charge değeri 0.15")
-	_assert(analytics.ab_group("combo_curve") == "B", "combo_curve varsayılanı B")
-	var cc: Array = analytics.ab_value("combo_curve", [])
-	_assert(cc.size() == 2 and is_equal_approx(float(cc[0]), 0.25) and is_equal_approx(float(cc[1]), 4.0), "combo_curve B değeri [0.25, 4.0]")
+	# Önerilen gruplar sadece yedek değer; deney rastgele atamayla sürer (herkes tek gruba zorlanmaz)
+	_assert(str(analytics.AB_DEFAULTS["difficulty_ramp"]) == "C" and str(analytics.AB_DEFAULTS["fever_charge"]) == "C" and str(analytics.AB_DEFAULTS["combo_curve"]) == "B", "önerilen A/B grupları kayıtlı")
+	for tname in ["difficulty_ramp", "fever_charge", "combo_curve"]:
+		_assert((analytics.AB_TESTS[tname] as Dictionary).has(analytics.ab_group(tname)), "%s deneyi geçerli bir gruba atanmış" % tname)
+	analytics.ab_assignments["difficulty_ramp"] = "C"
 
 	# 2) Sonsuz mod, usta tavanı: hamleye bağlı zorluk eğrisi (ilk 200 hamlede 0)
 	_assert(is_equal_approx(PieceTrayCls.difficulty_for_moves(0), 0.0), "moves=0 -> d=0")
@@ -68,6 +66,7 @@ func _run() -> void:
 	for c in range(7):
 		board.cells[0][c]["occupied"] = true
 	board.streak_count = 2
+	tray.current_moves_hint = 300  # kombo sınırı sadece 200 hamleden sonra (usta oyun)
 	tray._combo_rescue_piece_given = false
 	var saw_first_rescue: bool = false
 	for _i in range(20):

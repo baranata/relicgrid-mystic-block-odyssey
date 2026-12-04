@@ -64,7 +64,8 @@ const AB_TESTS: Dictionary = {
 	# Sonsuz modlarda tur kombosu çarpanı: [artış, tavan]. A = mevcut, B = daha yavaş, tavan 4.
 	"combo_curve": {"A": [0.45, 6.0], "B": [0.25, 4.0]},
 }
-## Kazanan / varsayılan A/B grupları: mevcut grup tanımları silinmeden varsayılan grup burada tutulur.
+## Bot ölçümüne göre önerilen gruplar. Sadece atama yoksa kullanılır: deney gerçek oyuncu verisi gelene kadar
+## rastgele atamayla sürer (herkesi tek gruba zorlamak deneyi bitirirdi).
 const AB_DEFAULTS: Dictionary = {
 	"difficulty_ramp": "C",
 	"fever_charge": "C",
@@ -368,11 +369,6 @@ func _assign_ab_groups() -> void:
 	for test in AB_TESTS.keys():
 		var groups: Array = (AB_TESTS[test] as Dictionary).keys()
 		groups.sort()
-		if AB_DEFAULTS.has(test):
-			var def_g: String = str(AB_DEFAULTS[test])
-			if groups.has(def_g):
-				ab_assignments[test] = def_g
-				continue
 		var cur: String = str(ab_assignments.get(test, ""))
 		if not groups.has(cur):
 			ab_assignments[test] = groups[absi(hash(player_uuid + ":" + str(test))) % groups.size()]

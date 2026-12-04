@@ -164,7 +164,8 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 	if grid_board != null:
 		occupancy = grid_board.get_occupancy_ratio()
 		current_bombs = grid_board.get_bomb_count()
-		var in_combo_chain: bool = grid_board.streak_count >= 1 or grid_board.combo_paused
+		# Kombo kurtarıcı sınırı sadece usta oyunda (200 hamleden sonra): zayıf oyuncu etkilenmesin.
+		var in_combo_chain: bool = (grid_board.streak_count >= 1 or grid_board.combo_paused) and current_moves_hint >= int(RAMP_START_MOVES)
 		if not in_combo_chain:
 			_combo_rescue_piece_given = false
 		# 8x8 Normal Sonsuz modda özel BlockSpawner (6-permütasyon lookahead + >65% kurtarma + >70% filtre)
@@ -896,9 +897,9 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 	var b: Dictionary = _board_snapshot()
 	var occupancy: float = grid_board.get_occupancy_ratio()
 	var is_block_blast: bool = (grid_board.scoring_mode == LevelGenerator.MODE_NORMAL_ENDLESS)
-	var in_combo_chain: bool = grid_board.streak_count >= 1 or grid_board.combo_paused
+	var in_combo_chain: bool = (grid_board.streak_count >= 1 or grid_board.combo_paused) and current_moves_hint >= int(RAMP_START_MOVES)
 	var allow_combo_clearer: bool = (not in_combo_chain) or (not _combo_rescue_piece_given)
-	var combo_on: bool = (in_combo_chain and allow_combo_clearer) or is_block_blast
+	var combo_on: bool = ((grid_board.streak_count >= 1 or grid_board.combo_paused) and allow_combo_clearer) or is_block_blast
 	var casual_guard: bool = is_block_blast or (current_score_hint < 2500) or (occupancy > 0.45)
 
 	# Şu an tek başına yerleşebilen ve temizleme yapabilen şekilleri tek geçişte bul
