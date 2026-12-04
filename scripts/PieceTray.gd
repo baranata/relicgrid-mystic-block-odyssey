@@ -987,8 +987,8 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 const RAMP_START_MOVES: float = 200.0
 const RAMP_SPAN_MOVES: float = 800.0
 ## Usta oyun baskısı: 1000 hamleye kadar 0, 3000 hamlede tam. Uzun oyunlar sonsuza gitmesin, ama ani duvar da olmasın.
-const LATE_START_MOVES: float = 1000.0
-const LATE_SPAN_MOVES: float = 2000.0
+const LATE_START_MOVES: float = 400.0
+const LATE_SPAN_MOVES: float = 1600.0
 static func late_pressure_for_moves(moves: int) -> float:
 	return clampf((float(moves) - LATE_START_MOVES) / LATE_SPAN_MOVES, 0.0, 1.0)
 
