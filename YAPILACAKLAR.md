@@ -60,7 +60,7 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
    Bot ölçümünde en iyi görünen: `difficulty_ramp` B, `combo_curve` B. `difficulty_ramp` C (0.5) yumuşak ara
    değer; `fever_charge` C (0.15) A ile B arası. Gerçek veri gelene kadar kazanan ilan edilmedi.
 15. **Macera/Günlük yıldızları hamle sayısına göre.** Hamle hedefleri `LevelGenerator.STAGE_PAR_BASE`
-   tablosunda: greedy botun her bölümü bitirdiği hamle sayısının %35'lik dilimi (bölüm başına 12 oyun, 10..90 aralığına kırpılmış). Bölüm üreticisi (engel, mimari, hedef)
+   tablosunda: greedy botun her bölümü bitirdiği hamle sayısının ortancası (bölüm başına 20 oyun, 10..90 aralığına kırpılmış). Bölüm üreticisi (engel, mimari, hedef)
    değişirse bu tablo bot simülasyonuyla yeniden ölçülmeli, yoksa yıldızlar bozulur.
    `OBSTACLE_RESEED`: botta ani zorlaşan bölümlerin engelleri yeniden dizildi.
 
