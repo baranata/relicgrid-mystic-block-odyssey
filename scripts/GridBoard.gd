@@ -1,5 +1,6 @@
 class_name GridBoard
 extends Control
+const BoardSim := preload("res://scripts/BoardSim.gd")
 ## 8x8 / 9x9 Izgara Tahtası: Object Pooling patlama düğümleri, 2 hamlelik Combo Grace,
 ## Bomba ilk tur koruması (skip_next_tick), Buz canı (*2/1) & buz-beyaz önizleme,
 ## Joker (+) çapraz temizleme, dalga patlamaları (distance * 0.035), Revive ve Kayıt/Yükleme.
@@ -843,40 +844,16 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 
 	AudioManager.play_place()
 
-	# Tamamlanan satır ve sütunları tespit et
-	var full_rows: Array[int] = []
-	var full_cols: Array[int] = []
-	for r in range(rows):
-		var active_cnt: int = 0
-		var all_occ: bool = true
-		for c in range(cols):
-			if not bool(cells[r][c]["active"]):
-				continue
-			active_cnt += 1
-			if not bool(cells[r][c]["occupied"]):
-				all_occ = false
-				break
-		if active_cnt > 0 and all_occ:
-			full_rows.append(r)
-
-	for c in range(cols):
-		var active_cnt: int = 0
-		var all_occ: bool = true
-		for r in range(rows):
-			if not bool(cells[r][c]["active"]):
-				continue
-			active_cnt += 1
-			if not bool(cells[r][c]["occupied"]):
-				all_occ = false
-				break
-		if active_cnt > 0 and all_occ:
-			full_cols.append(c)
-
-	var lines_count: int = full_rows.size() + full_cols.size()
-	var obstacles_broken: int = 0
-	var obstacles_damaged: int = 0
+	# Tamamlanan satır/sütun, yıldırım, engel/komşu hasarı ve Fever ek temizlemeleri ortak saf simülatörden hesaplanır
+	var sim_state: Dictionary = BoardSim.snapshot_from_board(self)
+	var sim_res: Dictionary = BoardSim.resolve_clears(sim_state)
+	var full_rows: Array = sim_res["full_rows"]
+	var full_cols: Array = sim_res["full_cols"]
+	var lines_count: int = int(sim_res["lines_count"])
+	var obstacles_broken: int = int(sim_res["obstacles_broken"])
+	var obstacles_damaged: int = int(sim_res["obstacles_damaged"])
 	var special_runes_cleared: int = 0
-	var ice_cracked_any: bool = false
+	var ice_cracked_any: bool = bool(sim_res["ice_cracked_any"])
 
 	var wave_origin: Vector2 = Vector2(float(anchor.x), float(anchor.y))
 
@@ -895,123 +872,71 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		for r in full_rows:
 			var r_center: Vector2 = get_global_transform() * Vector2(
 				board_origin.x + board_pixel_size.x * 0.5,
-				get_cell_rect(r, 0).get_center().y
+				get_cell_rect(int(r), 0).get_center().y
 			)
 			JuicyEffectsManager.flash_line(r_center, Vector2(board_pixel_size.x, cell_size * 0.72), COLOR_GOLD_GLOW)
 		for c in full_cols:
 			var c_center: Vector2 = get_global_transform() * Vector2(
-				get_cell_rect(0, c).get_center().x,
+				get_cell_rect(0, int(c)).get_center().x,
 				board_origin.y + board_pixel_size.y * 0.5
 			)
 			JuicyEffectsManager.flash_line(c_center, Vector2(cell_size * 0.72, board_pixel_size.y), COLOR_GOLD_GLOW)
 
-		var line_cells_map: Dictionary = {}
-		for r in full_rows:
-			for c in range(cols):
-				if bool(cells[r][c]["active"]) and bool(cells[r][c]["occupied"]):
-					line_cells_map[Vector2i(c, r)] = true
-		for c in full_cols:
-			for r in range(rows):
-				if bool(cells[r][c]["active"]) and bool(cells[r][c]["occupied"]):
-					line_cells_map[Vector2i(c, r)] = true
-
-		# Sürpriz YILDIRIM bloğu patlarsa bulunduğu hem satırı hem sütunu (+) komple havaya uçurur!
-		var lightning_hits: Array[Vector2i] = []
-		for coord_v in line_cells_map.keys():
-			var lc: Vector2i = coord_v
-			if bool(cells[lc.y][lc.x].get("lightning", false)):
-				lightning_hits.append(lc)
-		for lc in lightning_hits:
-			var r_center: Vector2 = get_global_transform() * Vector2(board_origin.x + board_pixel_size.x * 0.5, get_cell_rect(lc.y, 0).get_center().y)
-			var c_center: Vector2 = get_global_transform() * Vector2(get_cell_rect(0, lc.x).get_center().x, board_origin.y + board_pixel_size.y * 0.5)
+		for lc in sim_res["lightning_hits"]:
+			var lcv: Vector2i = lc
+			var r_center: Vector2 = get_global_transform() * Vector2(board_origin.x + board_pixel_size.x * 0.5, get_cell_rect(lcv.y, 0).get_center().y)
+			var c_center: Vector2 = get_global_transform() * Vector2(get_cell_rect(0, lcv.x).get_center().x, board_origin.y + board_pixel_size.y * 0.5)
 			JuicyEffectsManager.flash_line(r_center, Vector2(board_pixel_size.x, cell_size * 0.85), Color("#38BDF8"))
 			JuicyEffectsManager.flash_line(c_center, Vector2(cell_size * 0.85, board_pixel_size.y), Color("#38BDF8"))
-			for cc in range(cols):
-				if bool(cells[lc.y][cc]["active"]) and bool(cells[lc.y][cc]["occupied"]):
-					line_cells_map[Vector2i(cc, lc.y)] = true
-			for rr in range(rows):
-				if bool(cells[rr][lc.x]["active"]) and bool(cells[rr][lc.x]["occupied"]):
-					line_cells_map[Vector2i(lc.x, rr)] = true
 
-		var cleared_normal_positions: Array[Vector2i] = []
-		var handled_cracked: Dictionary = {}
-
-		for coord_var in line_cells_map.keys():
+		for coord_var in sim_res["cleared_cells"]:
 			var coord: Vector2i = coord_var
 			var cell: Dictionary = cells[coord.y][coord.x]
-			if not bool(cell["occupied"]):
-				continue
 			var obs: int = int(cell["obstacle"])
 			var wave_delay: float = Vector2(coord).distance_to(wave_origin) * 0.032
-
 			if obs == LevelGenerator.ObstacleType.NONE:
 				var burst_col: Color = COLOR_GOLD_GLOW if bool(cell.get("special_rune", false)) else PieceLibrary.get_palette(str(cell["palette_id"]))["highlight"]
 				if bool(cell.get("special_rune", false)):
 					special_runes_cleared += 1
 				_spawn_pooled_wave_pop(coord.y, coord.x, burst_col, wave_delay)
-				cells[coord.y][coord.x] = _make_empty_cell(true)
-				cleared_normal_positions.append(coord)
-
 			elif obs == LevelGenerator.ObstacleType.FROZEN_RELIC:
-				var layers: int = int(cell["ice_layers"])
-				if layers > 1:
-					# Buz çatlar, canı 1'e iner (tamamen silinmez)
-					cell["ice_layers"] = layers - 1
-					cell["flash_t"] = 1.0
-					cell["pop_t"] = 0.25
-					obstacles_damaged += 1
-					ice_cracked_any = true
-					JuicyEffectsManager.burst_at(get_cell_global_center(coord.y, coord.x), Color("#BAE6FD"), 10)
-				else:
-					# Son buz katmanı kırılır ve taş temizlenir
-					cell["ice_layers"] = 0
-					cell["obstacle"] = LevelGenerator.ObstacleType.NONE
-					cells[coord.y][coord.x] = _make_empty_cell(true)
-					obstacles_broken += 1
-					obstacles_damaged += 1
-					ice_cracked_any = true
-					cleared_normal_positions.append(coord)
-					_spawn_pooled_wave_pop(coord.y, coord.x, Color("#93C5FD"), wave_delay)
-
+				_spawn_pooled_wave_pop(coord.y, coord.x, Color("#93C5FD"), wave_delay)
 			elif obs == LevelGenerator.ObstacleType.CRACKED_STONE:
-				handled_cracked[coord] = true
-				cell["hp"] = int(cell["hp"]) - 1
-				obstacles_damaged += 1
-				if int(cell["hp"]) <= 0:
-					cells[coord.y][coord.x] = _make_empty_cell(true)
-					obstacles_broken += 1
-					cleared_normal_positions.append(coord)
-					_spawn_pooled_wave_pop(coord.y, coord.x, Color("#D6C7AE"), wave_delay)
-				else:
-					cell["flash_t"] = 1.0
-					cell["pop_t"] = 0.3
-					JuicyEffectsManager.burst_at(get_cell_global_center(coord.y, coord.x), Color("#F59E0B"), 8)
-
+				_spawn_pooled_wave_pop(coord.y, coord.x, Color("#D6C7AE"), wave_delay)
 			elif obs == LevelGenerator.ObstacleType.CURSED_SEAL:
-				cells[coord.y][coord.x] = _make_empty_cell(true)
-				obstacles_broken += 1
-				cleared_normal_positions.append(coord)
 				_spawn_pooled_wave_pop(coord.y, coord.x, Color("#C084FC"), wave_delay)
+			cells[coord.y][coord.x] = _make_empty_cell(true)
 
-		var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
-		for clr_pos in cleared_normal_positions:
-			for d in dirs:
-				var nb: Vector2i = clr_pos + d
-				if not _in_bounds(nb.y, nb.x) or handled_cracked.has(nb):
-					continue
-				var nb_cell: Dictionary = cells[nb.y][nb.x]
-				if bool(nb_cell["occupied"]) and int(nb_cell["obstacle"]) == LevelGenerator.ObstacleType.CRACKED_STONE:
-					handled_cracked[nb] = true
-					nb_cell["hp"] = int(nb_cell["hp"]) - 1
-					obstacles_damaged += 1
-					if int(nb_cell["hp"]) <= 0:
-						cells[nb.y][nb.x] = _make_empty_cell(true)
-						obstacles_broken += 1
-						_spawn_pooled_wave_pop(nb.y, nb.x, Color("#D6C7AE"), 0.05)
-					else:
-						nb_cell["flash_t"] = 1.0
-						nb_cell["pop_t"] = 0.35
-						JuicyEffectsManager.burst_at(get_cell_global_center(nb.y, nb.x), Color("#FDE68A"), 8)
+		var sim_hp: PackedByteArray = sim_state["hp"]
+		var sim_ice: PackedByteArray = sim_state["ice"]
+		for coord_var in sim_res["damaged_cells"]:
+			var coord: Vector2i = coord_var
+			var cell: Dictionary = cells[coord.y][coord.x]
+			var obs: int = int(cell["obstacle"])
+			var cidx: int = coord.y * cols + coord.x
+			if obs == LevelGenerator.ObstacleType.FROZEN_RELIC:
+				cell["ice_layers"] = int(sim_ice[cidx])
+				cell["flash_t"] = 1.0
+				cell["pop_t"] = 0.25
+				JuicyEffectsManager.burst_at(get_cell_global_center(coord.y, coord.x), Color("#BAE6FD"), 10)
+			elif obs == LevelGenerator.ObstacleType.CRACKED_STONE:
+				cell["hp"] = int(sim_hp[cidx])
+				cell["flash_t"] = 1.0
+				cell["pop_t"] = 0.3
+				JuicyEffectsManager.burst_at(get_cell_global_center(coord.y, coord.x), Color("#F59E0B"), 8)
+
+		for nb_var in sim_res["neighbor_cleared"]:
+			var nb: Vector2i = nb_var
+			cells[nb.y][nb.x] = _make_empty_cell(true)
+			_spawn_pooled_wave_pop(nb.y, nb.x, Color("#D6C7AE"), 0.05)
+
+		for nb_var in sim_res["neighbor_damaged"]:
+			var nb: Vector2i = nb_var
+			var nb_cell: Dictionary = cells[nb.y][nb.x]
+			nb_cell["hp"] = int(sim_hp[nb.y * cols + nb.x])
+			nb_cell["flash_t"] = 1.0
+			nb_cell["pop_t"] = 0.35
+			JuicyEffectsManager.burst_at(get_cell_global_center(nb.y, nb.x), Color("#FDE68A"), 8)
 	else:
 		# Duraklamış kombo: yeni turun ilk taşı temizlemediyse kombo biter
 		if combo_paused and round_moves == 0:
@@ -1054,22 +979,15 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		total_gained = place_pts + line_pts_std + obs_pts_std
 
 	# FEVER / ATEŞ MODU: 2x puan + her temizlemede 2 ekstra blok zincirleme patlar!
-	var was_fever: bool = (fever_moves_left > 0)
+	var was_fever: bool = bool(sim_res["was_fever"])
 	var fever_activated: bool = false
 	if was_fever:
 		total_gained *= 2
-		if lines_count > 0:
-			var extras: Array[Vector2i] = []
-			for rr in range(rows):
-				for cc in range(cols):
-					if bool(cells[rr][cc]["occupied"]) and int(cells[rr][cc]["obstacle"]) == LevelGenerator.ObstacleType.NONE:
-						extras.append(Vector2i(cc, rr))
-			extras.shuffle()
-			for k in range(mini(2, extras.size())):
-				var ep: Vector2i = extras[k]
-				_spawn_pooled_wave_pop(ep.y, ep.x, Color("#FDE047"), 0.0)
-				cells[ep.y][ep.x] = _make_empty_cell(true)
-		fever_moves_left = maxi(0, fever_moves_left - 1)
+		for ep_var in sim_res["fever_extras"]:
+			var ep: Vector2i = ep_var
+			_spawn_pooled_wave_pop(ep.y, ep.x, Color("#FDE047"), 0.0)
+			cells[ep.y][ep.x] = _make_empty_cell(true)
+		fever_moves_left = int(sim_state["fever_moves_left"])
 		fever_charge = float(fever_moves_left) / 5.0
 	elif lines_count > 0:
 		var per_line: float = float(AnalyticsManager.ab_value("fever_charge", 0.15))

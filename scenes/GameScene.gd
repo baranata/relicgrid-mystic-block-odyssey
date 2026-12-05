@@ -1529,6 +1529,8 @@ func _trigger_stage_clear() -> void:
 		DailyQuests.report("games", 1)
 		_quest_game_counted = true
 	DailyQuests.report("score_game", current_score)
+	if GameState.active_mode in [GameState.PlayMode.MODE_NORMAL_ENDLESS, GameState.PlayMode.MODE_SPECIAL_ENDLESS]:
+		DailyQuests.report("endless_score", maxi(0, current_score - prev_rewarded))
 	GameState.record_game_finished_stat(current_score, was_counted, prev_rewarded)
 	if GameState.active_mode == GameState.PlayMode.CAMPAIGN:
 		DailyQuests.report("stage_win", 1)
@@ -1601,6 +1603,8 @@ func _trigger_game_over() -> void:
 		DailyQuests.report("games", 1)
 		_quest_game_counted = true
 	DailyQuests.report("score_game", current_score)
+	if GameState.active_mode in [GameState.PlayMode.MODE_NORMAL_ENDLESS, GameState.PlayMode.MODE_SPECIAL_ENDLESS]:
+		DailyQuests.report("endless_score", maxi(0, current_score - prev_rewarded))
 	GameState.record_game_finished_stat(current_score, was_counted, prev_rewarded)
 
 	var lp_gain: int = int(res.get("league_gain", 0))

@@ -353,7 +353,7 @@ static func generate_campaign_level(stage_num: int) -> Dictionary:
 	}
 
 
-## Yıldız için hamle hedefleri [3 yıldız, 2 yıldız]. Taban: botun o bölümü bitirdiği ortanca hamle.
+## Yıldız için hamle hedefleri [3 yıldız, 2 yıldız]. Taban: açgözlü botun o bölümü bitirdiği hamle sayısının %35'lik dilimi (12 oyun).
 ## slack > 1 cömert (ilk bölümler), < 1 sıkı (son bölümler: 3 yıldız için bottan iyi oynamak gerekir).
 const PAR_SLACK_EARLY: float = 1.3
 const PAR_SLACK_LATE: float = 0.75
@@ -377,9 +377,9 @@ const STAGE_PAR_BASE: PackedInt32Array = [
 ]
 
 
-static func stage_star_moves(stage: int, cells: Array, slack: float) -> Array:
+static func stage_star_moves(stage: int, cells: Array, slack: float, target_score: int = 0) -> Array:
 	if stage < 0 or stage >= STAGE_PAR_BASE.size() or STAGE_PAR_BASE[stage] <= 0:
-		return star_moves_for(cells, slack)
+		return star_moves_for(cells, slack, target_score)
 	var par3: int = maxi(8, int(round(float(STAGE_PAR_BASE[stage]) * slack)))
 	return [par3, int(ceil(float(par3) * PAR_TWO_STAR))]
 
@@ -438,7 +438,7 @@ static func generate_daily_level(date_dict: Dictionary) -> Dictionary:
 		"target_score": target_score,
 		"target_obstacles": initial_cells.size(),
 		"star_thresholds": [target_score, int(target_score * 1.35), int(target_score * 1.75)],
-		"star_moves": star_moves_for(initial_cells, PAR_SLACK_DAILY),
+		"star_moves": star_moves_for(initial_cells, PAR_SLACK_DAILY, target_score),
 		"piece_seed": date_seed * 1597334677 + 31337,
 		"max_shape_tier": 2
 	}
