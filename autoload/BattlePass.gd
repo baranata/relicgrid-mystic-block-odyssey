@@ -124,6 +124,7 @@ func award_game_xp(total_score: int, won: bool, stars: int = 0, first_daily: boo
 	pass_updated.emit()
 	if get_tier() > before_tier:
 		AudioManager.play_new_best()
+		_log_tier_reached(before_tier)
 	return gained
 
 
@@ -138,6 +139,7 @@ func add_bonus_xp(amount: int) -> void:
 	pass_updated.emit()
 	if get_tier() > before_tier:
 		AudioManager.play_new_best()
+		_log_tier_reached(before_tier)
 
 
 # --- ÖDÜLLER ---
@@ -189,10 +191,17 @@ func _reward_to_grant_dict(reward: Dictionary) -> Dictionary:
 	return {}
 
 
+## Sezon hunisi: her yeni kademe için bir olay (aynı anda birkaç kademe atlanabilir).
+func _log_tier_reached(before_tier: int) -> void:
+	for t in range(before_tier + 1, get_tier() + 1):
+		AnalyticsManager.log_event("bp_tier_reached", {"tier": t, "season": season_id, "premium": premium})
+
+
 func claim(tier: int, is_premium_track: bool) -> bool:
 	_sync_season()
 	if not can_claim(tier, is_premium_track):
 		return false
+	AnalyticsManager.log_event("bp_claim", {"tier": tier, "track": "premium" if is_premium_track else "free", "season": season_id})
 	var applied: bool = GameState.apply_reward_once(
 		_tx_id(tier, is_premium_track),
 		_reward_to_grant_dict(get_reward(tier, is_premium_track)),
@@ -231,6 +240,7 @@ func _claim_all_no_sync() -> int:
 				if not arr.has(t):
 					arr.append(t)
 				touched = true
+				AnalyticsManager.log_event("bp_claim", {"tier": t, "track": "premium" if prem else "free", "season": season_id, "all": true})
 				if applied:
 					n += 1
 	if touched:

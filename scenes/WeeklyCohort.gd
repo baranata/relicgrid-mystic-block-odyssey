@@ -238,6 +238,8 @@ func _refresh_standings() -> void:
 
 	var weekly: bool = (_scope == LeagueScope.WEEKLY)
 	var can_demote: bool = weekly and _viewing_tier > 0
+	# Dürüstlük: listedeki rakipler gerçek oyuncu değil, bunu açıkça söyle.
+	_rows_vbox.add_child(ThemeManager.make_bot_notice("Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır."))
 	if weekly:
 		_rows_vbox.add_child(_build_weekly_rewards_table(_find_player_rank(standings) if _viewing_tier == GameState.cohort_tier_index else -1))
 		_rows_vbox.add_child(_zone_band("▲  YÜKSELME BÖLGESİ  ·  İLK %d ÜST LİGE ÇIKAR" % PROMOTE_COUNT, "emerald"))

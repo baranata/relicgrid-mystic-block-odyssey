@@ -19,6 +19,17 @@ var _endless_modal: ColorRect
 var _exit_modal: ColorRect
 var _active_overlay: Control = null
 
+## --- Açılış pencere sırası ---
+## Aynı anda tek pencere, sabit öncelik: günlük giriş > hafta özeti > kalıcı ödül
+## bildirimi > günlük hediye > başlangıç paketi. Oturum başına en fazla
+## MAX_SESSION_MODALS pencere; kalanlar sonraki açılışa/menü dönüşüne kalır.
+## Ödüller hiçbir zaman kaybolmaz: hafta özeti ve bildirimler gösterilene kadar
+## kaynağında bekler; günlük hediye zaten hesaba eklenmiştir, sadece notu bekler.
+## (KVKK onayı ve ilk tema seçimi zorunlu kurulum adımıdır, sınıra sayılmaz.)
+const MAX_SESSION_MODALS: int = 3
+static var _session_modals: int = 0
+static var _gift_backlog: Array = []
+
 
 const NoticeModalScript := preload("res://scripts/NoticeModal.gd")
 
@@ -55,10 +66,23 @@ func _ready() -> void:
 		_open_kvkk_consent_popup.call_deferred()
 	elif GameState.first_launch_done and not ThemeManager.has_chosen_appearance and DisplayServer.get_name() != "headless":
 		_open_theme_picker_popup.call_deferred()
-	elif GameState.can_claim_daily_login():
+	elif GameState.can_claim_daily_login() and modal_budget_left():
 		_open_daily_login_popup.call_deferred()
 	elif DisplayServer.get_name() != "headless":
 		_show_menu_extras.call_deferred()
+
+
+static func modal_budget_left() -> bool:
+	return _session_modals < MAX_SESSION_MODALS
+
+
+static func note_modal_shown(modal_name: String) -> void:
+	_session_modals += 1
+	AnalyticsManager.log_event("menu_modal_shown", {"name": modal_name, "n": _session_modals})
+
+
+static func note_modal_deferred(modal_name: String) -> void:
+	AnalyticsManager.log_event("menu_modal_deferred", {"name": modal_name})
 
 
 ## İlk oturum: oyuncu rehberli Macera 1'e girer (adım adım el ile gösterim, ardından "MACERA 2").
@@ -108,7 +132,7 @@ func _open_theme_picker_popup() -> void:
 
 func _continue_post_onboarding_flow() -> void:
 	_rebuild_menu.call_deferred()
-	if GameState.can_claim_daily_login():
+	if GameState.can_claim_daily_login() and modal_budget_left():
 		_open_daily_login_popup.call_deferred()
 	elif DisplayServer.get_name() != "headless":
 		_show_menu_extras.call_deferred()
@@ -119,6 +143,7 @@ func _open_daily_login_popup() -> void:
 		return
 	var dl: Control = DailyLoginPanelScript.new()
 	_active_overlay = dl
+	note_modal_shown("daily_login")
 	dl.closed.connect(func() -> void:
 		_active_overlay = null
 		_rebuild_menu.call_deferred()
@@ -461,6 +486,7 @@ func _make_mode_button(txt: String, icon_name: String, variant: String, on_press
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.clip_text = true
 	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ThemeManager.autofit_text(b, 24, 15)
 	b.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		on_press.call()
@@ -669,10 +695,12 @@ func _make_stat_pill(caption: String, big_num: String, sub_num: String, accent: 
 	var cap_lbl := ThemeManager.make_label(caption, 15, "text_dim", true)
 	cap_lbl.clip_text = true
 	cap_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ThemeManager.autofit_text(cap_lbl, 15, 11)
 	var num_lbl := ThemeManager.make_label(big_num, 32, accent, true)
 	var sub_lbl := ThemeManager.make_label(sub_num, 16, "text_main", true)
 	sub_lbl.clip_text = true
 	sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ThemeManager.autofit_text(sub_lbl, 16, 11)
 	vb.add_child(cap_lbl)
 	vb.add_child(num_lbl)
 	vb.add_child(sub_lbl)
@@ -747,22 +775,26 @@ func _draw_weekly_mosaic_strip() -> void:
 func _show_menu_extras() -> void:
 	if _active_overlay != null and is_instance_valid(_active_overlay):
 		return
-	var queue: Array = []
-	var ws: Dictionary = GameState.pop_week_summary()
-	if not ws.is_empty():
-		queue.append(_week_summary_item(ws))
+	# Günlük hediye her gün ilk menü açılışında hesaba eklenir (gecikse bile kaybolmasın);
+	# penceresi ise sıraya girer.
 	var perks: Array = AdManager.claim_daily_perks()
 	if not perks.is_empty():
-		queue.append({"title": "GÜNLÜK HEDİYEN", "lines": perks + [ThemeManager.localize("Reklam Yolu ödülü, her gün yenilenir.")], "icon": "gift"})
-	var notes: Array = AdManager.pop_notices()
-	if not notes.is_empty():
-		var lines: Array = []
-		for n in notes:
-			lines.append(ThemeManager.localize(str(n)))
-		queue.append({"title": "KALICI ÖDÜL AÇILDI!", "lines": lines, "icon": "star"})
+		_gift_backlog.append({"title": "GÜNLÜK HEDİYEN", "lines": perks + [ThemeManager.localize("Reklam Yolu ödülü, her gün yenilenir.")], "icon": "gift", "name": "daily_gift"})
+	_run_extras_queue(build_extras_queue())
+
+
+## Gösterilecek pencere türleri, öncelik sırasıyla. İçerik gösterim anında alınır.
+static func build_extras_queue() -> Array:
+	var queue: Array = []
+	if not GameState.week_summary.is_empty():
+		queue.append("week")
+	if not AdManager._pending_notices.is_empty():
+		queue.append("notices")
+	for _i in range(_gift_backlog.size()):
+		queue.append("gift")
 	if GameState.should_auto_show_starter_pack():
-		queue.append({"starter": true})
-	_run_extras_queue(queue)
+		queue.append("starter")
+	return queue
 
 
 ## Hafta kapanışı penceresi: lig sırası, terfi/düşme, ödüller.
@@ -801,15 +833,41 @@ func _week_summary_item(ws: Dictionary) -> Dictionary:
 func _run_extras_queue(queue: Array) -> void:
 	if queue.is_empty():
 		return
-	var item: Dictionary = queue.pop_front()
-	if bool(item.get("starter", false)):
-		GameState.mark_starter_pack_shown()
-		_active_overlay = open_starter_pack_modal(self, func() -> void:
-			_active_overlay = null
-			_rebuild_menu.call_deferred()
-			_run_extras_queue(queue)
-		)
+	if not modal_budget_left():
+		# Oturum sınırı doldu: kalanlar kaynağında bekler, sonraki açılışta gösterilir.
+		for k in queue:
+			note_modal_deferred(str(k))
 		return
+	var kind: String = str(queue.pop_front())
+	var item: Dictionary = {}
+	match kind:
+		"week":
+			var ws: Dictionary = GameState.pop_week_summary()
+			if not ws.is_empty():
+				item = _week_summary_item(ws)
+		"notices":
+			var notes: Array = AdManager.pop_notices()
+			if not notes.is_empty():
+				var lines: Array = []
+				for n in notes:
+					lines.append(ThemeManager.localize(str(n)))
+				item = {"title": "KALICI ÖDÜL AÇILDI!", "lines": lines, "icon": "star"}
+		"gift":
+			if not _gift_backlog.is_empty():
+				item = _gift_backlog.pop_front()
+		"starter":
+			GameState.mark_starter_pack_shown()
+			note_modal_shown("starter")
+			_active_overlay = open_starter_pack_modal(self, func() -> void:
+				_active_overlay = null
+				_rebuild_menu.call_deferred()
+				_run_extras_queue(queue)
+			)
+			return
+	if item.is_empty():
+		_run_extras_queue(queue)
+		return
+	note_modal_shown(kind)
 	var m: Control = NoticeModalScript.new()
 	m.title_text = str(item["title"])
 	m.body_lines = item["lines"]

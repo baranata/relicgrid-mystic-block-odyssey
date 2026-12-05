@@ -164,6 +164,7 @@ func _build_member_view() -> void:
 		)
 		tabs.add_child(tb)
 	_main_vbox.add_child(tabs)
+	_main_vbox.add_child(ThemeManager.make_bot_notice("Klan arkadaşların ve rakip klanlar bilgisayar tarafından oynatılır."))
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -197,6 +198,7 @@ func _build_browse_or_create_view() -> void:
 		)
 		tabs.add_child(tb)
 	_main_vbox.add_child(tabs)
+	_main_vbox.add_child(ThemeManager.make_bot_notice("Klanlar ve üyeleri bilgisayar tarafından oynatılır."))
 
 	if _active_tab == 0:
 		var scroll := ScrollContainer.new()

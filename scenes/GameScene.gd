@@ -4,6 +4,7 @@ extends Control
 ## 1500 puan / 3+ hat ödül döngüsü, otomatik kayıt/devam, Revive ve Duraklatma/Titreşim kontrolleri.
 
 const ShopScenePacked := preload("res://scenes/ShopScene.tscn")
+const SafeAreaScript := preload("res://scripts/SafeArea.gd")
 const DAY_LETTERS: Array = ["P", "S", "Ç", "P", "C", "C", "P"]
 const HYPE_WORDS: Array = ["HARİKA!", "MÜKEMMEL!", "EFSANE!", "DURDURULAMAZ!"]
 const SNAPSHOT_VERSION: int = 2
@@ -80,6 +81,11 @@ var _combo_label: Label
 var _status_label: Label
 var _combo_tween: Tween = null
 var _status_tween: Tween = null
+## Durum bildirimleri üst üste binmesin: biri ekrandayken gelenler sıraya girer.
+const STATUS_MIN_SHOW: float = 0.9
+const STATUS_QUEUE_MAX: int = 2
+var _status_queue: Array = []
+var _status_shown_at: float = -100.0
 
 # Joker (Güçlendirici) Açılır Menüsü & Butonları
 var _joker_toggle_btn: Button
@@ -122,29 +128,20 @@ func _apply_safe_area_margins() -> void:
 	var margin: MarginContainer = get_node_or_null("SafeMargin")
 	if margin == null:
 		return
-	var top_pad: int = 16
-	var bot_pad: int = 12
-	var win_sz: Vector2i = DisplayServer.window_get_size()
-	var safe: Rect2i = DisplayServer.get_display_safe_area()
-	var vp_sz: Vector2 = get_viewport_rect().size
-	if win_sz.y > 0 and vp_sz.y > 0.0 and safe.size.y > 0:
-		var scale_y: float = vp_sz.y / float(win_sz.y)
-		top_pad = maxi(16, int(ceil(float(safe.position.y) * scale_y)) + 6)
-		var bot_inset: int = maxi(0, win_sz.y - (safe.position.y + safe.size.y))
-		bot_pad = maxi(12, int(ceil(float(bot_inset) * scale_y)) + 6)
 	# Uzun ekranlarda (ör. 20:9) üst/alt boşluğu ve eleman aralığını dengele
+	var vp_sz: Vector2 = get_viewport_rect().size
 	var extra_h: float = maxf(0.0, vp_sz.y - 1280.0)
+	var pad_add: int = 0
 	if extra_h > 40.0:
-		var pad_add: int = int(round(minf(extra_h * 0.14, 48.0)))
-		top_pad += pad_add
-		bot_pad += pad_add
+		pad_add = int(round(minf(extra_h * 0.14, 48.0)))
 		var root_vbox: VBoxContainer = get_node_or_null("SafeMargin/RootVBox")
 		if root_vbox != null:
 			root_vbox.add_theme_constant_override("separation", 6 + int(round(minf(extra_h * 0.04, 14.0))))
-	margin.add_theme_constant_override("margin_left", 18)
-	margin.add_theme_constant_override("margin_right", 18)
-	margin.add_theme_constant_override("margin_top", top_pad)
-	margin.add_theme_constant_override("margin_bottom", bot_pad)
+	# Yatayda geniş ekran (tablet 4:3): oyun sütunu ortada, makul genişlikte kalsın
+	var side: int = 18
+	if vp_sz.x > 760.0:
+		side = 18 + int(round((vp_sz.x - 760.0) * 0.5))
+	SafeAreaScript.apply(margin, side, 16 + pad_add, side, 12 + pad_add)
 
 
 func _ensure_camera2d() -> void:
@@ -554,6 +551,7 @@ func _build_layout() -> void:
 	_status_label.offset_right = 260
 	_status_label.offset_top = 152
 	_status_label.offset_bottom = 182
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_status_label.z_index = 31
 	_status_label.modulate.a = 0.0
@@ -572,6 +570,11 @@ func _build_layout() -> void:
 	_combo_label.z_index = 32
 	_combo_label.modulate.a = 0.0
 	add_child(_combo_label)
+	# Bildirimler sabit piksel yerine tahtanın gerçek konumuna göre yerleşir
+	# (uzun/kısa ekranlarda tahtayla birlikte kayar, tepsiye ve HUD'a binmez).
+	grid_board.resized.connect(_layout_floating_labels)
+	grid_board.item_rect_changed.connect(_layout_floating_labels)
+	_layout_floating_labels.call_deferred()
 
 	# 9) MODAL KATMANI
 	_modal_backdrop = ColorRect.new()
@@ -829,19 +832,48 @@ func _try_resume_saved_run() -> bool:
 
 # --- AYRI POPUP & BİLDİRİM YÖNETİMİ ---
 
+## Kombo ve durum yazılarını tahtanın ekrandaki dikdörtgenine göre yerleştirir.
+## Durum: tahtanın üst şeridi. Kombo: tahtanın ortası. İkisi hiçbir ekranda çakışmaz.
+func _layout_floating_labels() -> void:
+	if grid_board == null or _status_label == null or _combo_label == null:
+		return
+	var br: Rect2 = grid_board.get_board_global_rect()
+	if br.size.x < 10.0 or br.size.y < 10.0:
+		return
+	var inv: Transform2D = get_global_transform().affine_inverse()
+	var tl: Vector2 = inv * br.position
+	var sz: Vector2 = br.size
+	var w: float = minf(sz.x, 640.0)
+	var cx: float = tl.x + sz.x * 0.5
+	for lbl in [_status_label, _combo_label]:
+		lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_status_label.position = Vector2(cx - w * 0.5, tl.y + 10.0)
+	_status_label.size = Vector2(w, 34.0)
+	var combo_h: float = 90.0
+	_combo_label.position = Vector2(cx - w * 0.5, tl.y + sz.y * 0.5 - combo_h * 0.5)
+	_combo_label.size = Vector2(w, combo_h)
+
+
 func show_combo_popup(msg: String, col: Color = Color("#FDE68A")) -> void:
 	if _combo_label == null:
 		return
 	_combo_label.text = ThemeManager.localize(msg)
 	_combo_label.add_theme_color_override("font_color", col)
 	_combo_label.pivot_offset = _combo_label.size * 0.5
-	_combo_label.scale = Vector2(0.35, 0.35)
 	_combo_label.modulate.a = 1.0
+	if _combo_tween != null and _combo_tween.is_valid():
+		_combo_tween.kill()
+	if JuicyEffectsManager.reduced_motion():
+		# Az hareket: büyüme/zıplama yok, yazı sakin görünür ve söner.
+		_combo_label.scale = Vector2.ONE
+		_combo_tween = create_tween()
+		_combo_tween.tween_interval(0.70)
+		_combo_tween.tween_property(_combo_label, "modulate:a", 0.0, 0.25)
+		return
+	_combo_label.scale = Vector2(0.35, 0.35)
 	if msg.find("×") != -1 or msg.find("x") != -1 or msg.find("★") != -1:
 		var c_pos: Vector2 = _combo_label.global_position + _combo_label.size * 0.5
 		JuicyEffectsManager.spawn_starburst(c_pos, col)
-	if _combo_tween != null and _combo_tween.is_valid():
-		_combo_tween.kill()
 	_combo_tween = create_tween()
 	_combo_tween.tween_property(_combo_label, "scale", Vector2(1.24, 1.24), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_combo_tween.tween_property(_combo_label, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -852,7 +884,35 @@ func show_combo_popup(msg: String, col: Color = Color("#FDE68A")) -> void:
 func show_status(msg: String, col: Color = Color("#34D399")) -> void:
 	if _status_label == null:
 		return
-	_status_label.text = ThemeManager.localize(msg)
+	var now: float = Time.get_ticks_msec() / 1000.0
+	var txt: String = ThemeManager.localize(msg)
+	if _status_label.modulate.a > 0.05 and now - _status_shown_at < STATUS_MIN_SHOW:
+		# Ekrandaki yazı henüz okunmadı: yenisini sıraya al (aynısını ikinci kez koyma).
+		if txt != _status_label.text:
+			for q in _status_queue:
+				if str(q[0]) == txt:
+					return
+			if _status_queue.size() >= STATUS_QUEUE_MAX:
+				_status_queue.pop_front()
+			_status_queue.append([txt, col])
+			if _status_queue.size() == 1:
+				get_tree().create_timer(STATUS_MIN_SHOW - (now - _status_shown_at)).timeout.connect(_show_next_status)
+		return
+	_display_status(txt, col)
+
+
+func _show_next_status() -> void:
+	if _status_queue.is_empty() or not is_inside_tree():
+		return
+	var nxt: Array = _status_queue.pop_front()
+	_display_status(str(nxt[0]), nxt[1])
+	if not _status_queue.is_empty():
+		get_tree().create_timer(STATUS_MIN_SHOW).timeout.connect(_show_next_status)
+
+
+func _display_status(txt: String, col: Color) -> void:
+	_status_shown_at = Time.get_ticks_msec() / 1000.0
+	_status_label.text = txt
 	_status_label.add_theme_color_override("font_color", col)
 	_status_label.modulate.a = 1.0
 	if _status_tween != null and _status_tween.is_valid():
@@ -1811,6 +1871,14 @@ func _open_pause_modal() -> void:
 	)
 	gameplay_vb.add_child(cb_btn)
 
+	var rm_btn := _make_setting_toggle_row("AZ HAREKET", ThemeManager.reduced_motion)
+	rm_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		var rm_on: bool = ThemeManager.toggle_reduced_motion()
+		_update_setting_toggle_row(rm_btn, "AZ HAREKET", rm_on)
+	)
+	gameplay_vb.add_child(rm_btn)
+
 	var restart_btn := ThemeManager.make_button("YENİDEN BAŞLA", 24, "stone", 16, "refresh")
 	restart_btn.custom_minimum_size = Vector2(0, 74)
 	restart_btn.pressed.connect(func() -> void:
@@ -2039,6 +2107,7 @@ func _start_tutorial_step(idx: int) -> void:
 		return
 	_tut_step = idx
 	var st: Dictionary = _tut_steps[idx]
+	AnalyticsManager.log_event("tutorial_step", {"step": idx + 1, "of": _tut_steps.size(), "stage": GameState.selected_stage})
 	grid_board.add_tutorial_blocks(st.get("cells", []), "jade")
 	grid_board.set_tutorial_cells(st.get("target", []))
 	piece_tray.set_scripted_piece(str(st.get("piece", "mono_1")))
@@ -2055,6 +2124,7 @@ func skip_tutorial() -> void:
 		_tutorial_banner.visible = false
 	if _tut_step < 0:
 		return
+	AnalyticsManager.log_event("tutorial_skip", {"step": _tut_step + 1, "of": _tut_steps.size(), "stage": GameState.selected_stage})
 	_tut_step = -1
 	_hide_tutorial_hand()
 	grid_board.set_tutorial_cells([])
@@ -2091,6 +2161,7 @@ func _advance_tutorial(lines: int) -> void:
 		_start_tutorial_step(_tut_step + 1)
 		return
 	# Rehber bitti: serbest oyun
+	AnalyticsManager.log_event("tutorial_complete", {"steps": _tut_steps.size(), "stage": GameState.selected_stage})
 	_tut_step = -1
 	grid_board.set_tutorial_cells([])
 	if not GameState.tutorial_coins_claimed:
@@ -2174,8 +2245,10 @@ func _show_endless_hand_tutorial() -> void:
 	# Alt ipucu bandı (tüm ekran oranlarında tam ortalı)
 	var top_center := CenterContainer.new()
 	top_center.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top_center.offset_top = 148
-	top_center.offset_bottom = 204
+	# Tahtanın üst kenarına yaslanır (sabit piksel değil: her ekran oranında tahtayla birlikte)
+	var hint_top: float = (get_global_transform().affine_inverse() * grid_board.get_board_global_rect().position).y + 8.0
+	top_center.offset_top = hint_top
+	top_center.offset_bottom = hint_top + 56.0
 	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(top_center)
 
@@ -2240,8 +2313,14 @@ func _show_all_clear_dopamine_banner(score_bonus: int, gold_bonus: int) -> void:
 	add_child(layer)
 
 	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Tahtanın tam ortasında çıkar (ekranın değil): uzun ekranda tepsiye kaymaz.
+	var br: Rect2 = grid_board.get_board_global_rect() if grid_board != null else Rect2()
+	if br.size.y > 10.0:
+		center.position = get_global_transform().affine_inverse() * br.position
+		center.size = br.size
+	else:
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(center)
 
 	var card := PanelContainer.new()
@@ -2308,6 +2387,8 @@ func _on_fever_changed(charge: float, moves_left: int) -> void:
 
 func _bounce_score_pill() -> void:
 	if _score_holder == null or not is_instance_valid(_score_holder):
+		return
+	if JuicyEffectsManager.reduced_motion():
 		return
 	_score_holder.pivot_offset = _score_holder.size * 0.5
 	var tw := create_tween()

@@ -77,6 +77,7 @@ func _ready() -> void:
 	add_child(_bg_canvas)
 	move_child(_bg_canvas, 0)
 
+	AnalyticsManager.log_event("bp_open", {"tier": BattlePass.get_tier(), "season": BattlePass.season_id, "premium": BattlePass.premium})
 	_build_ui()
 	if has_node("SafeMargin"):
 		ThemeManager.apply_safe_area_margins($SafeMargin)
@@ -513,6 +514,7 @@ func _create_reward_card(t: int, is_premium_track: bool) -> Button:
 	btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.clip_text = true
+	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	btn.add_theme_font_size_override("font_size", 22)
 	btn.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.04, 0.85))
 	btn.add_theme_constant_override("outline_size", 0 if _flat else 4)
@@ -581,6 +583,7 @@ func _create_reward_card(t: int, is_premium_track: bool) -> Button:
 		btn.add_theme_color_override(st, icon_col)
 
 	ThemeManager.attach_press_tween(btn)
+	ThemeManager.autofit_text(btn, 22, 14)
 
 	# Üst katman: Alındı yeşil tik + halka, Alınabilir altın+yeşil enerji,
 	# Premium: geçilmiş ama premium olmadığı için kaçırılan kademede zincir (yazı açık kalır),

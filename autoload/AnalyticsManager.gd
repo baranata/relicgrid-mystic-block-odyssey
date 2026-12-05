@@ -198,7 +198,15 @@ func _flush_pending_events() -> void:
 			log_event(str(ed.get("name", "")), ed.get("params", {}))
 
 
+## Son olaylar (sadece ad + parametre, kişisel veri yok): hata ayıklama ve testler için.
+const RECENT_MAX: int = 64
+var recent_events: Array = []
+
+
 func log_event(event_name: String, params: Dictionary = {}) -> void:
+	recent_events.append({"name": event_name, "params": params.duplicate()})
+	if recent_events.size() > RECENT_MAX:
+		recent_events.pop_front()
 	if not _initialized:
 		if _pending_events.size() < MAX_PENDING_EVENTS:
 			_pending_events.append({"name": event_name, "params": params.duplicate()})

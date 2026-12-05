@@ -262,6 +262,10 @@ const EXACT: Dictionary = {
 ## Dinamik cümleler (ör. "SEZON 2", "KADEME 3 / 50", "39 Altın", "HEPSİNİ AL (3)", "18 gün")
 const PHRASES: Dictionary = {
 	"en": [
+		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "Rivals are played by the computer. Your rank uses your real score."],
+		["Klan arkadaşların ve rakip klanlar bilgisayar tarafından oynatılır.", "Your clanmates and rival clans are played by the computer."],
+		["Klanlar ve üyeleri bilgisayar tarafından oynatılır.", "Clans and their members are played by the computer."],
+		["AZ HAREKET", "REDUCED MOTION"],
 		["REKLAM İZLE · ÜCRETSİZ JOKER", "WATCH AD · FREE JOKER"],
 		["SEZON ZİRVESİ", "SEASON SUMMIT"], ["HEPSİNİ AL", "CLAIM ALL"],
 		["SES EFEKTLERİ", "SOUND EFFECTS"], ["MÜZİK", "MUSIC"], ["RENK KÖRÜ MODU", "COLORBLIND MODE"],
@@ -304,6 +308,10 @@ const PHRASES: Dictionary = {
 		["EN YÜKSEK KOMBO", "MAX COMBO"], ["TOPLAM SKOR", "TOTAL SCORE"], ["ALINDI", "CLAIMED"]
 	],
 	"es": [
+		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "Los rivales los controla el ordenador. Tu puesto usa tu puntuación real."],
+		["Klan arkadaşların ve rakip klanlar bilgisayar tarafından oynatılır.", "Tus compañeros de clan y los clanes rivales los controla el ordenador."],
+		["Klanlar ve üyeleri bilgisayar tarafından oynatılır.", "Los clanes y sus miembros los controla el ordenador."],
+		["AZ HAREKET", "MOVIMIENTO REDUCIDO"],
 		["REKLAM İZLE · ÜCRETSİZ JOKER", "VER ANUNCIO · COMODÍN GRATIS"],
 		["SEZON ZİRVESİ", "CIMA TEMPORADA"], ["HEPSİNİ AL", "RECLAMAR TODO"],
 		["SES EFEKTLERİ", "EFECTOS SONIDO"], ["MÜZİK", "MÚSICA"], ["RENK KÖRÜ MODU", "MODO DALTÓNICO"],
@@ -331,6 +339,10 @@ const PHRASES: Dictionary = {
 		["EN YÜKSEK KOMBO", "MÁX COMBO"], ["TOPLAM SKOR", "PUNTOS TOTAL"], ["ALINDI", "LISTO"]
 	],
 	"pt": [
+		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "Os rivais são controlados pelo computador. Sua posição usa sua pontuação real."],
+		["Klan arkadaşların ve rakip klanlar bilgisayar tarafından oynatılır.", "Seus colegas de clã e os clãs rivais são controlados pelo computador."],
+		["Klanlar ve üyeleri bilgisayar tarafından oynatılır.", "Os clãs e seus membros são controlados pelo computador."],
+		["AZ HAREKET", "MOVIMENTO REDUZIDO"],
 		["SEZON ZİRVESİ", "TOPO DA TEMPORADA"], ["HEPSİNİ AL", "PEGAR TUDO"],
 		["SES EFEKTLERİ", "EFEITOS SONOROS"], ["MÜZİK", "MÚSICA"], ["RENK KÖRÜ MODU", "MODO DALTÔNICO"],
 		["SES AYARLARI", "ÁUDIO"], ["BÖLÜM HARİTASI", "MAPA"], ["YENİDEN BAŞLA", "REINICIAR"],
@@ -357,6 +369,10 @@ const PHRASES: Dictionary = {
 		["EN YÜKSEK KOMBO", "MÁX COMBO"], ["TOPLAM SKOR", "PONTOS TOTAL"], ["ALINDI", "FEITO"]
 	],
 	"de": [
+		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "Gegner werden vom Computer gespielt. Dein Rang zählt deine echten Punkte."],
+		["Klan arkadaşların ve rakip klanlar bilgisayar tarafından oynatılır.", "Deine Clanmitglieder und gegnerische Clans werden vom Computer gespielt."],
+		["Klanlar ve üyeleri bilgisayar tarafından oynatılır.", "Clans und ihre Mitglieder werden vom Computer gespielt."],
+		["AZ HAREKET", "WENIGER BEWEGUNG"],
 		["SEZON ZİRVESİ", "SAISON-GIPFEL"], ["HEPSİNİ AL", "ALLE HOLEN"],
 		["SES EFEKTLERİ", "SOUNDEFFEKTE"], ["MÜZİK", "MUSIK"], ["RENK KÖRÜ MODU", "FARBENBLIND"],
 		["SES AYARLARI", "AUDIO"], ["BÖLÜM HARİTASI", "KARTE"], ["YENİDEN BAŞLA", "NEUSTART"],
@@ -383,6 +399,10 @@ const PHRASES: Dictionary = {
 		["EN YÜKSEK KOMBO", "MAX KOMBO"], ["TOPLAM SKOR", "GESAMT"], ["ALINDI", "ERHALTEN"]
 	],
 	"fr": [
+		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "Les rivaux sont joués par l'ordinateur. Ton rang utilise ton vrai score."],
+		["Klan arkadaşların ve rakip klanlar bilgisayar tarafından oynatılır.", "Tes coéquipiers et les clans rivaux sont joués par l'ordinateur."],
+		["Klanlar ve üyeleri bilgisayar tarafından oynatılır.", "Les clans et leurs membres sont joués par l'ordinateur."],
+		["AZ HAREKET", "MOUVEMENTS RÉDUITS"],
 		["SEZON ZİRVESİ", "SOMMET SAISON"], ["HEPSİNİ AL", "TOUT PRENDRE"],
 		["SES EFEKTLERİ", "EFFETS SONORES"], ["MÜZİK", "MUSIQUE"], ["RENK KÖRÜ MODU", "DALTONIEN"],
 		["SES AYARLARI", "AUDIO"], ["BÖLÜM HARİTASI", "CARTE"], ["YENİDEN BAŞLA", "RECOMMENCER"],
@@ -409,6 +429,10 @@ const PHRASES: Dictionary = {
 		["EN YÜKSEK KOMBO", "MAX COMBO"], ["TOPLAM SKOR", "SCORE TOTAL"], ["ALINDI", "REÇU"]
 	],
 	"ru": [
+		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "Соперниками управляет компьютер. Твоё место считается по реальным очкам."],
+		["Klan arkadaşların ve rakip klanlar bilgisayar tarafından oynatılır.", "Участниками клана и кланами-соперниками управляет компьютер."],
+		["Klanlar ve üyeleri bilgisayar tarafından oynatılır.", "Кланами и их участниками управляет компьютер."],
+		["AZ HAREKET", "МЕНЬШЕ АНИМАЦИИ"],
 		["SEZON ZİRVESİ", "ВЕРШИНА СЕЗОНА"], ["HEPSİNİ AL", "ЗАБРАТЬ ВСЁ"],
 		["SES EFEKTLERİ", "ЗВУКОВЫЕ ЭФФЕКТЫ"], ["MÜZİK", "МУЗЫКА"], ["RENK KÖRÜ MODU", "ДАЛЬТОНИЗМ"],
 		["SES AYARLARI", "ЗВУК"], ["BÖLÜM HARİTASI", "КАРТА"], ["YENİDEN BAŞLA", "ЗАНОВО"],
@@ -435,6 +459,10 @@ const PHRASES: Dictionary = {
 		["EN YÜKSEK KOMBO", "МАКС КОМБО"], ["TOPLAM SKOR", "ВСЕГО ОЧКОВ"], ["ALINDI", "ПОЛУЧЕНО"]
 	],
 	"ja": [
+		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "ライバルはコンピューターが操作します。順位はあなたの実際のスコアで決まります。"],
+		["Klan arkadaşların ve rakip klanlar bilgisayar tarafından oynatılır.", "クランの仲間とライバルクランはコンピューターが操作します。"],
+		["Klanlar ve üyeleri bilgisayar tarafından oynatılır.", "クランとそのメンバーはコンピューターが操作します。"],
+		["AZ HAREKET", "視差効果を減らす"],
 		["SEZON ZİRVESİ", "シーズン頂点"], ["HEPSİNİ AL", "一括受取"],
 		["SES EFEKTLERİ", "効果音"], ["MÜZİK", "音楽"], ["RENK KÖRÜ MODU", "色覚サポート"],
 		["SES AYARLARI", "サウンド"], ["BÖLÜM HARİTASI", "マップ"], ["YENİDEN BAŞLA", "やり直す"],
@@ -461,6 +489,10 @@ const PHRASES: Dictionary = {
 		["EN YÜKSEK KOMBO", "最大コンボ"], ["TOPLAM SKOR", "累計スコア"], ["ALINDI", "受取済"]
 	],
 	"ko": [
+		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "상대는 컴퓨터가 플레이합니다. 순위는 실제 점수로 계산됩니다."],
+		["Klan arkadaşların ve rakip klanlar bilgisayar tarafından oynatılır.", "클랜원과 상대 클랜은 컴퓨터가 플레이합니다."],
+		["Klanlar ve üyeleri bilgisayar tarafından oynatılır.", "클랜과 클랜원은 컴퓨터가 플레이합니다."],
+		["AZ HAREKET", "동작 줄이기"],
 		["SEZON ZİRVESİ", "시즌 정상"], ["HEPSİNİ AL", "모두 받기"],
 		["SES EFEKTLERİ", "효과음"], ["MÜZİK", "음악"], ["RENK KÖRÜ MODU", "색약 모드"],
 		["SES AYARLARI", "오디오"], ["BÖLÜM HARİTASI", "맵"], ["YENİDEN BAŞLA", "다시 시작"],
@@ -487,6 +519,10 @@ const PHRASES: Dictionary = {
 		["EN YÜKSEK KOMBO", "최고 콤보"], ["TOPLAM SKOR", "누적 점수"], ["ALINDI", "완료"]
 	],
 	"zh": [
+		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "对手由电脑操控。你的排名按真实得分计算。"],
+		["Klan arkadaşların ve rakip klanlar bilgisayar tarafından oynatılır.", "你的部落成员和对手部落由电脑操控。"],
+		["Klanlar ve üyeleri bilgisayar tarafından oynatılır.", "部落及其成员由电脑操控。"],
+		["AZ HAREKET", "减少动态效果"],
 		["SEZON ZİRVESİ", "赛季巅峰"], ["HEPSİNİ AL", "全部领取"],
 		["SES EFEKTLERİ", "音效"], ["MÜZİK", "音乐"], ["RENK KÖRÜ MODU", "色盲模式"],
 		["SES AYARLARI", "音效设置"], ["BÖLÜM HARİTASI", "地图"], ["YENİDEN BAŞLA", "重新开始"],

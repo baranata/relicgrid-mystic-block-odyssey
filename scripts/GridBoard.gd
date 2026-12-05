@@ -258,6 +258,12 @@ func get_board_center_global() -> Vector2:
 	return get_global_transform() * (board_origin + board_pixel_size * 0.5)
 
 
+## Tahtanın (hücrelerin) ekrandaki gerçek dikdörtgeni; HUD ve bildirimler buna göre yerleşir.
+func get_board_global_rect() -> Rect2:
+	var xf: Transform2D = get_global_transform()
+	return Rect2(xf * board_origin, board_pixel_size * xf.get_scale())
+
+
 func get_occupied_count() -> int:
 	var count: int = 0
 	for r in range(rows):
