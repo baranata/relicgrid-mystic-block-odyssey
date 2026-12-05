@@ -226,11 +226,11 @@ func _run() -> void:
 	# 5) Açılış pencere sırası: tek pencere, öncelik, oturum sınırı, ertelenen kaybolmaz
 	# =========================================================================
 	MainMenuScript._session_modals = 0
-	MainMenuScript._gift_backlog = []
+	adm.gift_backlog = []
 	adm._perk_day = gs.get_today_key()
 	adm._pending_notices = ["Kalıcı ödül A"]
 	gs.week_summary = {"rank": 3, "from": 0, "to": 1, "coins": 100, "points": 500}
-	MainMenuScript._gift_backlog = [
+	adm.gift_backlog = [
 		{"title": "GÜNLÜK HEDİYEN", "lines": ["+1 Çekiç"], "icon": "gift", "name": "daily_gift"},
 		{"title": "GÜNLÜK HEDİYEN", "lines": ["+1 Bomba"], "icon": "gift", "name": "daily_gift"},
 	]
@@ -259,7 +259,7 @@ func _run() -> void:
 		m.queue_free()
 	_assert(max_open == 1, "Açılışta aynı anda en fazla 1 pencere (en çok %d)" % max_open)
 	_assert(shown_titles.size() == MainMenuScript.MAX_SESSION_MODALS and str(shown_titles[0]) == "TERFİ!", "Oturumda en fazla %d pencere, ilki hafta özeti (%s)" % [MainMenuScript.MAX_SESSION_MODALS, str(shown_titles)])
-	_assert(MainMenuScript._gift_backlog.size() == 1, "Sınır dolunca kalan hediye notu kaybolmadı, sonraki açılışa bekliyor")
+	_assert(adm.gift_backlog.size() == 1, "Sınır dolunca kalan hediye notu kaybolmadı, sonraki açılışa bekliyor")
 	var deferred_logged: bool = false
 	for e in an.recent_events:
 		if str(e["name"]) == "menu_modal_deferred":
@@ -275,7 +275,7 @@ func _run() -> void:
 			next_open += 1
 			ch.closed.emit()
 			ch.queue_free()
-	_assert(next_open == 1 and MainMenuScript._gift_backlog.is_empty(), "Sonraki açılışta ertelenen hediye notu gösterildi")
+	_assert(next_open == 1 and adm.gift_backlog.is_empty(), "Sonraki açılışta ertelenen hediye notu gösterildi")
 	menu.queue_free()
 	gs.starter_pack_bought = false
 	MainMenuScript._session_modals = 0

@@ -286,6 +286,8 @@ func _build_ui() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
 	_scroll.follow_focus = false
+	# Görünür alan kaydırma olmadan da değişebilir (bölünmüş ekran, pencere boyutu): kartları yenile.
+	_scroll.resized.connect(func() -> void: _sync_visible_cards.call_deferred(true))
 
 	_track_canvas = Control.new()
 	_track_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL

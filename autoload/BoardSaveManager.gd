@@ -40,8 +40,8 @@ func _migrate_legacy_save() -> void:
 		var data: Dictionary = _read_json(LEGACY_SAVED_RUN_PATH)
 		if not data.is_empty() and data.has("mode"):
 			var target: String = _path_for_mode(int(data["mode"]), int(data.get("stage", 0)))
-			if not FileAccess.file_exists(target):
-				_write_json(target, data)
+			if not FileAccess.file_exists(target) and not _write_json(target, data):
+				return  # taşınamadı: eski kaydı silme, sonraki açılışta yeniden denenir
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(LEGACY_SAVED_RUN_PATH))
 
 	var legacy_campaign_path: String = SAVED_RUN_TEMPLATE % int(GameState.PlayMode.CAMPAIGN)
@@ -51,8 +51,8 @@ func _migrate_legacy_save() -> void:
 			var st: int = int(cdata.get("stage", 0))
 			if st > 0:
 				var ctarget: String = _path_for_mode(int(GameState.PlayMode.CAMPAIGN), st)
-				if not FileAccess.file_exists(ctarget):
-					_write_json(ctarget, cdata)
+				if not FileAccess.file_exists(ctarget) and not _write_json(ctarget, cdata):
+					return
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(legacy_campaign_path))
 
 
@@ -90,7 +90,29 @@ func _save_now() -> bool:
 	for path in batch.keys():
 		if not _write_json(str(path), batch[path]):
 			all_ok = false
+			# Yazılamayan kayıt kuyruğa geri döner (bu arada daha yenisi geldiyse o kalır).
+			if not _pending_saves.has(path):
+				_pending_saves[path] = batch[path]
+	if not all_ok:
+		_arm_save_retry()
 	return all_ok
+
+
+const SAVE_RETRY_SEC: float = 2.0
+var _save_retry_armed: bool = false
+
+
+func _arm_save_retry() -> void:
+	if _save_retry_armed or not is_inside_tree():
+		return
+	_save_retry_armed = true
+	get_tree().create_timer(SAVE_RETRY_SEC).timeout.connect(_retry_failed_save)
+
+
+func _retry_failed_save() -> void:
+	_save_retry_armed = false
+	if not _pending_saves.is_empty():
+		_save_now()
 
 
 func load_run(mode: int, stage: int = 0) -> Dictionary:
@@ -103,13 +125,20 @@ func load_run(mode: int, stage: int = 0) -> Dictionary:
 ## Ana menüdeki "DEVAM ET" butonu için en son kaydedilen yarım oyunu döndürür.
 func get_latest_run() -> Dictionary:
 	var latest: Dictionary = {}
+	var seen: Dictionary = {}
 	var dir := DirAccess.open("user://")
 	if dir != null:
 		dir.list_dir_begin()
 		var fname: String = dir.get_next()
 		while fname != "":
-			if not dir.current_is_dir() and fname.begins_with("saved_run_") and fname.ends_with(".json"):
-				var full_p: String = "user://" + fname
+			# Asıl .json yoksa (yazma sırasında kapanma) sağlam .tmp/.bak da bulunur.
+			var base_name: String = fname
+			for suffix in [".tmp", ".bak"]:
+				if base_name.ends_with(".json" + suffix):
+					base_name = base_name.substr(0, base_name.length() - suffix.length())
+			if not dir.current_is_dir() and base_name.begins_with("saved_run_") and base_name.ends_with(".json") and not seen.has(base_name):
+				seen[base_name] = true
+				var full_p: String = "user://" + base_name
 				var data: Dictionary = (_pending_saves[full_p] as Dictionary).duplicate(true) if _pending_saves.has(full_p) else _read_json(full_p)
 				if not data.is_empty():
 					if latest.is_empty() or SafeSave.as_int(data, "saved_at", 0) > SafeSave.as_int(latest, "saved_at", 0):

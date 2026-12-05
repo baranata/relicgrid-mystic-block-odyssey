@@ -45,6 +45,9 @@ var xp: int = 0
 var premium: bool = false
 var claimed_free: Array = []
 var claimed_premium: Array = []
+## Görev gibi dış kaynaklardan gelen XP'nin işlem kimlikleri (aynı XP iki kez verilmesin, kaybolmasın).
+var applied_xp_txs: Array = []
+const MAX_APPLIED_XP_TXS: int = 200
 
 
 func _ready() -> void:
@@ -126,6 +129,20 @@ func award_game_xp(total_score: int, won: bool, stars: int = 0, first_daily: boo
 		AudioManager.play_new_best()
 		_log_tier_reached(before_tier)
 	return gained
+
+
+## Tek seferlik XP: aynı tx_id ikinci kez gelirse hiçbir şey vermez. Hemen diske yazar.
+## Altın (GameState.apply_reward_once) ve XP ayrı dosyalarda olduğundan her biri kendi
+## kimliğiyle korunur: arada uygulama kapanırsa tekrar almada eksik olan tamamlanır.
+func add_bonus_xp_once(tx_id: String, amount: int) -> bool:
+	if tx_id == "" or applied_xp_txs.has(tx_id):
+		return false
+	applied_xp_txs.append(tx_id)
+	while applied_xp_txs.size() > MAX_APPLIED_XP_TXS:
+		applied_xp_txs.pop_front()
+	add_bonus_xp(amount)
+	_save_now()
+	return true
 
 
 ## Görev gibi oyun dışı kaynaklardan gelen XP.
@@ -293,6 +310,7 @@ func purchase_premium() -> bool:
 ## Kayıt birleştirme: aynı karede gelen kayıt istekleri tek yazmaya iner (eskiden satır temizleyen
 ## bir hamlede 3-4 ayrı güvenli kayıt yapılıyordu ve takılma yaratıyordu). Bekleyen kayıt
 ## uygulama arka plana atılınca / kapanınca / ağaçtan çıkarken hemen yazılır.
+const SAVE_RETRY_SEC: float = 2.0
 var _save_queued: bool = false
 
 
@@ -317,13 +335,17 @@ func _notification(what: int) -> void:
 ## Hemen yazar (testler ve kritik anlar için).
 func _save_now() -> void:
 	_save_queued = false
-	SafeSave.write_json(SAVE_PATH, {
+	var save_ok: bool = SafeSave.write_json(SAVE_PATH, {
 		"season_id": season_id,
 		"xp": xp,
 		"premium": premium,
 		"claimed_free": claimed_free,
-		"claimed_premium": claimed_premium
+		"claimed_premium": claimed_premium,
+		"applied_xp_txs": applied_xp_txs
 	})
+	last_save_ok = save_ok
+	if not save_ok:
+		_on_save_failed()
 
 
 func _load() -> void:
@@ -342,6 +364,12 @@ func _load() -> void:
 				var ti: int = int(t)
 				if ti >= 1 and ti <= TIER_COUNT and not claimed_free.has(ti):
 					claimed_free.append(ti)
+	applied_xp_txs = []
+	var raw_tx: Variant = data.get("applied_xp_txs", [])
+	if typeof(raw_tx) == TYPE_ARRAY:
+		for v in raw_tx:
+			if typeof(v) == TYPE_STRING and not applied_xp_txs.has(v):
+				applied_xp_txs.append(v)
 	claimed_premium = []
 	var raw_prem: Variant = data.get("claimed_premium", [])
 	if typeof(raw_prem) == TYPE_ARRAY:
@@ -350,3 +378,24 @@ func _load() -> void:
 				var ti: int = int(t)
 				if ti >= 1 and ti <= TIER_COUNT and not claimed_premium.has(ti):
 					claimed_premium.append(ti)
+
+
+## Kayıt yazılamadıysa (ör. depolama dolu) veri bellekte kalır; 2 sn sonra ve uygulama
+## arka plana atılınca/kapanınca yeniden denenir. Bekleyen bayrak açık kalır.
+var last_save_ok: bool = true
+var _save_retry_armed: bool = false
+
+
+func _on_save_failed() -> void:
+	_save_queued = true
+	push_warning("Kayıt yazılamadı, yeniden denenecek: " + SAVE_PATH)
+	if _save_retry_armed or not is_inside_tree():
+		return
+	_save_retry_armed = true
+	get_tree().create_timer(SAVE_RETRY_SEC).timeout.connect(_retry_failed_save)
+
+
+func _retry_failed_save() -> void:
+	_save_retry_armed = false
+	if _save_queued:
+		_save_now()

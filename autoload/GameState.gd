@@ -613,7 +613,8 @@ func record_campaign_victory(stage: int, score: int, stars: int, already_paid_co
 	}
 
 
-func record_daily_victory(score: int) -> Dictionary:
+## already_paid_*: canlanma öncesi başarısız denemede ödenen altın/LP (Macera'daki gibi toplam haktan düşülür).
+func record_daily_victory(score: int, already_paid_coins: int = 0, already_paid_lp: int = 0) -> Dictionary:
 	_sync_calendar_states()
 	var today_key: String = get_today_key()
 	var already_done: bool = (last_daily_completed_key >= today_key)
@@ -635,10 +636,19 @@ func record_daily_victory(score: int) -> Dictionary:
 	if wd_idx >= 0 and wd_idx < mosaic_week_days.size():
 		mosaic_week_days[wd_idx] = true
 
-	var coin_gain: int = 80 if not already_done else 0
-	var league_gain: int = maxi(80, int(round(float(score) * 0.35)) + 150) if not already_done else 0
+	var coin_gain: int = 0
+	var league_gain: int = 0
 	if not already_done:
-		coin_gain = add_coins(coin_gain, false)
+		var full_coin_gain: int = 80
+		if AdManager != null:
+			var bonus_pct: int = AdManager.get_coin_bonus_pct()
+			if bonus_pct > 0:
+				full_coin_gain = int(round(float(full_coin_gain) * (1.0 + float(bonus_pct) / 100.0)))
+		coin_gain = maxi(0, full_coin_gain - maxi(0, already_paid_coins))
+		if coin_gain > 0:
+			coin_gain = add_coins(coin_gain, false, false)
+		var league_full: int = maxi(80, int(round(float(score) * 0.35)) + 150)
+		league_gain = maxi(0, league_full - maxi(0, already_paid_lp))
 		add_weekly_points(league_gain, false)
 		AnalyticsManager.log_event("economy_flow", {"source": "daily", "coins": coin_gain, "lp": league_gain})
 	save_game()
@@ -1106,6 +1116,7 @@ func get_top_clans_leaderboard() -> Array[Dictionary]:
 ## Kayıt birleştirme: aynı karede gelen kayıt istekleri tek yazmaya iner (eskiden satır temizleyen
 ## bir hamlede 3-4 ayrı güvenli kayıt yapılıyordu ve takılma yaratıyordu). Bekleyen kayıt
 ## uygulama arka plana atılınca / kapanınca / ağaçtan çıkarken hemen yazılır.
+const SAVE_RETRY_SEC: float = 2.0
 var _save_queued: bool = false
 
 
@@ -1184,7 +1195,10 @@ func save_game_now() -> void:
 		"claimed_achievements": claimed_achievements,
 		"applied_reward_txs": applied_reward_txs
 	}
-	SafeSave.write_json(SAVE_PATH, payload)
+	var save_ok: bool = SafeSave.write_json(SAVE_PATH, payload)
+	last_save_ok = save_ok
+	if not save_ok:
+		_on_save_failed()
 
 
 func load_save() -> void:
@@ -1421,3 +1435,24 @@ func grant_starter_pack() -> bool:
 	save_game()
 	state_updated.emit()
 	return true
+
+
+## Kayıt yazılamadıysa (ör. depolama dolu) veri bellekte kalır; 2 sn sonra ve uygulama
+## arka plana atılınca/kapanınca yeniden denenir. Bekleyen bayrak açık kalır.
+var last_save_ok: bool = true
+var _save_retry_armed: bool = false
+
+
+func _on_save_failed() -> void:
+	_save_queued = true
+	push_warning("Kayıt yazılamadı, yeniden denenecek: " + SAVE_PATH)
+	if _save_retry_armed or not is_inside_tree():
+		return
+	_save_retry_armed = true
+	get_tree().create_timer(SAVE_RETRY_SEC).timeout.connect(_retry_failed_save)
+
+
+func _retry_failed_save() -> void:
+	_save_retry_armed = false
+	if _save_queued:
+		save_game_now()

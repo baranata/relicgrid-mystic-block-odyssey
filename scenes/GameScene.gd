@@ -695,6 +695,7 @@ func save_current_progress() -> void:
 		"rewarded_score": _rewarded_score,
 		"paid_coins_this_run": _paid_coins_this_run,
 		"paid_lp_this_run": _paid_lp_this_run,
+		"run_initial_best": _run_initial_best,
 		"quest_game_counted": _quest_game_counted,
 		"best_score": maxi(_run_initial_best, current_score),
 		"broken_obstacles": broken_obstacles,
@@ -760,6 +761,9 @@ func _try_resume_saved_run() -> bool:
 	_paid_coins_this_run = maxi(0, int(data.get("paid_coins_this_run", 0)))
 	_paid_lp_this_run = maxi(0, int(data.get("paid_lp_this_run", 0)))
 	_quest_game_counted = bool(data.get("quest_game_counted", _revive_used))
+	# Oyun başındaki rekor: canlanma öncesi Game Over rekoru güncellemiş olabilir, o yüzden kayıttan gelir.
+	if data.has("run_initial_best"):
+		_run_initial_best = maxi(0, int(data.get("run_initial_best", _run_initial_best)))
 	_new_best_announced = (_run_initial_best > 0 and current_score > _run_initial_best)
 	_record_zone_active = _run_initial_best >= 300 and current_score >= int(_run_initial_best * 0.85)
 	var default_rz: bool = _record_zone_active and (GameState.active_mode != GameState.PlayMode.MODE_NORMAL_ENDLESS)
@@ -1554,7 +1558,7 @@ func _trigger_stage_clear() -> void:
 	if GameState.active_mode == GameState.PlayMode.CAMPAIGN:
 		reward_info = GameState.record_campaign_victory(int(level_config["stage"]), current_score, stars, _paid_coins_this_run, _paid_lp_this_run)
 	elif GameState.active_mode == GameState.PlayMode.DAILY_MOSAIC:
-		reward_info = GameState.record_daily_victory(current_score)
+		reward_info = GameState.record_daily_victory(current_score, _paid_coins_this_run, _paid_lp_this_run)
 
 	# Battle Pass XP (bugün zaten bitirilmiş günlük tekrar oynanınca ödül verilmez)
 	var first_daily: bool = bool(reward_info.get("first_clear_today", false))

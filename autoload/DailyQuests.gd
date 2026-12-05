@@ -151,9 +151,9 @@ func claim(i: int) -> bool:
 		return false
 	var q: Dictionary = quests[i]
 	var applied: bool = GameState.apply_reward_once(_quest_tx_id(i), {"coins": int(q["coins"])}, true)
+	var xp_applied: bool = BattlePass.add_bonus_xp_once("xp:" + _quest_tx_id(i), int(q["xp"]))
 	q["claimed"] = true
-	if applied:
-		BattlePass.add_bonus_xp(int(q["xp"]))
+	applied = applied or xp_applied
 	_save_now()
 	quests_updated.emit()
 	return applied
@@ -169,9 +169,9 @@ func _auto_claim_leftovers() -> void:
 		var q: Dictionary = quests[i]
 		if _is_quest_done(q) and not bool(q["claimed"]):
 			var applied: bool = GameState.apply_reward_once(_quest_tx_id(i), {"coins": int(q["coins"])}, false)
+			var xp_applied: bool = BattlePass.add_bonus_xp_once("xp:" + _quest_tx_id(i), int(q["xp"]))
 			q["claimed"] = true
-			if applied:
-				BattlePass.add_bonus_xp(int(q["xp"]))
+			if applied or xp_applied:
 				given += 1
 				any_applied = true
 	if all_claimed() and not bonus_claimed:  # elle alınmış görevlerin bonusu da kaybolmasın
@@ -265,6 +265,7 @@ func _generate_for_day(key: String) -> Array:
 ## Kayıt birleştirme: aynı karede gelen kayıt istekleri tek yazmaya iner (eskiden satır temizleyen
 ## bir hamlede 3-4 ayrı güvenli kayıt yapılıyordu ve takılma yaratıyordu). Bekleyen kayıt
 ## uygulama arka plana atılınca / kapanınca / ağaçtan çıkarken hemen yazılır.
+const SAVE_RETRY_SEC: float = 2.0
 var _save_queued: bool = false
 
 
@@ -289,7 +290,10 @@ func _notification(what: int) -> void:
 ## Hemen yazar (testler ve kritik anlar için).
 func _save_now() -> void:
 	_save_queued = false
-	SafeSave.write_json(SAVE_PATH, {"day_key": day_key, "quests": quests, "bonus_claimed": bonus_claimed})
+	var save_ok: bool = SafeSave.write_json(SAVE_PATH, {"day_key": day_key, "quests": quests, "bonus_claimed": bonus_claimed})
+	last_save_ok = save_ok
+	if not save_ok:
+		_on_save_failed()
 
 
 func _load() -> void:
@@ -323,3 +327,24 @@ func _load() -> void:
 					qd["alt_progress"] = maxi(0, SafeSave.as_int(qd, "alt_progress", 0))
 					qd["alt_max_type"] = SafeSave.as_bool(qd, "alt_max_type", false)
 				quests.append(qd)
+
+
+## Kayıt yazılamadıysa (ör. depolama dolu) veri bellekte kalır; 2 sn sonra ve uygulama
+## arka plana atılınca/kapanınca yeniden denenir. Bekleyen bayrak açık kalır.
+var last_save_ok: bool = true
+var _save_retry_armed: bool = false
+
+
+func _on_save_failed() -> void:
+	_save_queued = true
+	push_warning("Kayıt yazılamadı, yeniden denenecek: " + SAVE_PATH)
+	if _save_retry_armed or not is_inside_tree():
+		return
+	_save_retry_armed = true
+	get_tree().create_timer(SAVE_RETRY_SEC).timeout.connect(_retry_failed_save)
+
+
+func _retry_failed_save() -> void:
+	_save_retry_armed = false
+	if _save_queued:
+		_save_now()

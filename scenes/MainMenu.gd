@@ -28,7 +28,6 @@ var _active_overlay: Control = null
 ## (KVKK onayı ve ilk tema seçimi zorunlu kurulum adımıdır, sınıra sayılmaz.)
 const MAX_SESSION_MODALS: int = 3
 static var _session_modals: int = 0
-static var _gift_backlog: Array = []
 
 
 const NoticeModalScript := preload("res://scripts/NoticeModal.gd")
@@ -779,7 +778,7 @@ func _show_menu_extras() -> void:
 	# penceresi ise sıraya girer.
 	var perks: Array = AdManager.claim_daily_perks()
 	if not perks.is_empty():
-		_gift_backlog.append({"title": "GÜNLÜK HEDİYEN", "lines": perks + [ThemeManager.localize("Reklam Yolu ödülü, her gün yenilenir.")], "icon": "gift", "name": "daily_gift"})
+		AdManager.push_gift_notice({"title": "GÜNLÜK HEDİYEN", "lines": perks + [ThemeManager.localize("Reklam Yolu ödülü, her gün yenilenir.")], "icon": "gift", "name": "daily_gift"})
 	_run_extras_queue(build_extras_queue())
 
 
@@ -790,7 +789,7 @@ static func build_extras_queue() -> Array:
 		queue.append("week")
 	if not AdManager._pending_notices.is_empty():
 		queue.append("notices")
-	for _i in range(_gift_backlog.size()):
+	for _i in range(AdManager.gift_backlog.size()):
 		queue.append("gift")
 	if GameState.should_auto_show_starter_pack():
 		queue.append("starter")
@@ -853,8 +852,7 @@ func _run_extras_queue(queue: Array) -> void:
 					lines.append(ThemeManager.localize(str(n)))
 				item = {"title": "KALICI ÖDÜL AÇILDI!", "lines": lines, "icon": "star"}
 		"gift":
-			if not _gift_backlog.is_empty():
-				item = _gift_backlog.pop_front()
+			item = AdManager.pop_gift_notice()
 		"starter":
 			GameState.mark_starter_pack_shown()
 			note_modal_shown("starter")

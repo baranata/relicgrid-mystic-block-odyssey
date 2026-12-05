@@ -111,6 +111,10 @@ var _ads_total: int = 0
 var _milestones_claimed: int = 0
 var _perk_day: String = ""
 var _pending_notices: Array = []
+## Ana menüde gösterilmeyi bekleyen günlük hediye pencereleri (oturum sınırı dolunca ertelenir).
+## Bildirimler kalıcıdır: uygulama kapansa da bir sonraki açılışta gösterilir.
+var gift_backlog: Array = []
+const MAX_GIFT_BACKLOG: int = 3
 
 
 func _ready() -> void:
@@ -367,6 +371,7 @@ func _sync_day() -> void:
 ## Kayıt birleştirme: aynı karede gelen kayıt istekleri tek yazmaya iner (eskiden satır temizleyen
 ## bir hamlede 3-4 ayrı güvenli kayıt yapılıyordu ve takılma yaratıyordu). Bekleyen kayıt
 ## uygulama arka plana atılınca / kapanınca / ağaçtan çıkarken hemen yazılır.
+const SAVE_RETRY_SEC: float = 2.0
 var _save_queued: bool = false
 
 
@@ -392,7 +397,7 @@ func _notification(what: int) -> void:
 func _save_now() -> void:
 	_save_queued = false
 	_unsaved_play_seconds = 0.0
-	SafeSave.write_json(SAVE_PATH, {
+	var save_ok: bool = SafeSave.write_json(SAVE_PATH, {
 		"pressure": _pressure,
 		"jitter": _jitter,
 		"total_play_seconds": _total_play_seconds,
@@ -405,8 +410,13 @@ func _save_now() -> void:
 		"rewarded_today": _rewarded_today,
 		"ads_total": _ads_total,
 		"milestones_claimed": _milestones_claimed,
-		"perk_day": _perk_day
+		"perk_day": _perk_day,
+		"pending_notices": _pending_notices,
+		"gift_backlog": gift_backlog
 	})
+	last_save_ok = save_ok
+	if not save_ok:
+		_on_save_failed()
 
 
 func _load() -> void:
@@ -430,6 +440,20 @@ func _load() -> void:
 	_ads_total = maxi(0, SafeSave.as_int(d, "ads_total", 0))
 	_milestones_claimed = clampi(SafeSave.as_int(d, "milestones_claimed", 0), 0, AD_MILESTONES.size())
 	_perk_day = SafeSave.as_str(d, "perk_day", "")
+	_pending_notices = []
+	var raw_notes: Variant = d.get("pending_notices", [])
+	if typeof(raw_notes) == TYPE_ARRAY:
+		for n in raw_notes:
+			if typeof(n) == TYPE_STRING:
+				_pending_notices.append(n)
+	gift_backlog = []
+	var raw_gifts: Variant = d.get("gift_backlog", [])
+	if typeof(raw_gifts) == TYPE_ARRAY:
+		for g in raw_gifts:
+			if typeof(g) == TYPE_DICTIONARY and typeof(g.get("lines", null)) == TYPE_ARRAY and typeof(g.get("title", null)) == TYPE_STRING:
+				gift_backlog.append(g)
+	while gift_backlog.size() > MAX_GIFT_BACKLOG:
+		gift_backlog.pop_front()
 
 
 # --- HEDİYELİ REKLAM ÖN EKRANI ---
@@ -545,7 +569,26 @@ func claim_daily_perks() -> Array:
 func pop_notices() -> Array:
 	var out: Array = _pending_notices.duplicate()
 	_pending_notices.clear()
+	if not out.is_empty():
+		_save()
 	return out
+
+
+## Günlük hediye penceresini kalıcı sıraya ekler (en eski fazlalık düşer).
+func push_gift_notice(item: Dictionary) -> void:
+	gift_backlog.append(item)
+	while gift_backlog.size() > MAX_GIFT_BACKLOG:
+		gift_backlog.pop_front()
+	_save()
+
+
+## Sıradaki günlük hediye penceresini alır (yoksa boş sözlük).
+func pop_gift_notice() -> Dictionary:
+	if gift_backlog.is_empty():
+		return {}
+	var item: Dictionary = gift_backlog.pop_front()
+	_save()
+	return item
 
 
 ## Bekleyen bildirimleri sırayla gösterip sonra then_do'yu çağırır.
@@ -571,3 +614,24 @@ func _show_pending_notices(then_do: Callable) -> void:
 		layer.queue_free()
 		then_do.call()
 	)
+
+
+## Kayıt yazılamadıysa (ör. depolama dolu) veri bellekte kalır; 2 sn sonra ve uygulama
+## arka plana atılınca/kapanınca yeniden denenir. Bekleyen bayrak açık kalır.
+var last_save_ok: bool = true
+var _save_retry_armed: bool = false
+
+
+func _on_save_failed() -> void:
+	_save_queued = true
+	push_warning("Kayıt yazılamadı, yeniden denenecek: " + SAVE_PATH)
+	if _save_retry_armed or not is_inside_tree():
+		return
+	_save_retry_armed = true
+	get_tree().create_timer(SAVE_RETRY_SEC).timeout.connect(_retry_failed_save)
+
+
+func _retry_failed_save() -> void:
+	_save_retry_armed = false
+	if _save_queued:
+		_save_now()
