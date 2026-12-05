@@ -5,6 +5,7 @@ extends Control
 ## Döndür güçlendiricisi simetri koruması ve Kayıt/Yükleme.
 
 signal piece_placed_from_tray(summary: Dictionary)
+signal turn_finished(summary: Dictionary, tray_emptied: bool)
 signal no_moves_remaining
 signal piece_rotated
 signal symmetric_rotate_rejected
@@ -83,7 +84,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-func setup_tray(board: GridBoard, seed_val: int, max_tier: int, is_special: bool = false) -> void:
+func setup_tray(board: GridBoard, seed_val: int, max_tier: int, is_special: bool = false, skip_refill: bool = false) -> void:
 	grid_board = board
 	_rng.seed = seed_val
 	_block_spawner = BlockSpawner.new(seed_val)
@@ -98,7 +99,32 @@ func setup_tray(board: GridBoard, seed_val: int, max_tier: int, is_special: bool
 	_return_anim_slot = -1
 	_interaction_locked = false
 	slots = [{}, {}, {}]
-	refill_tray()
+	if not skip_refill:
+		refill_tray()
+
+
+func export_rng_state() -> Dictionary:
+	var sp: Dictionary = _block_spawner.export_rng_state() if _block_spawner != null else {}
+	return {
+		"tray_seed": str(_rng.seed),
+		"tray_state": str(_rng.state),
+		"spawner_seed": str(sp.get("seed", "")),
+		"spawner_state": str(sp.get("state", ""))
+	}
+
+
+func import_rng_state(d: Dictionary) -> void:
+	if d.has("tray_seed") and str(d["tray_seed"]) != "":
+		_rng.seed = str(d["tray_seed"]).to_int()
+	if d.has("tray_state") and str(d["tray_state"]) != "":
+		_rng.state = str(d["tray_state"]).to_int()
+	if _block_spawner == null:
+		_block_spawner = BlockSpawner.new()
+	if d.has("spawner_seed") or d.has("spawner_state"):
+		_block_spawner.import_rng_state({
+			"seed": str(d.get("spawner_seed", "")),
+			"state": str(d.get("spawner_state", ""))
+		})
 
 
 func set_rotate_targeting(active: bool) -> void:
@@ -496,16 +522,18 @@ func _finish_drag(global_pointer: Vector2) -> void:
 	if placed_ok:
 		slots[slot_idx] = {}
 		queue_redraw()
+		var tray_emptied: bool = is_tray_empty()
 		piece_placed_from_tray.emit(summary)
 
 		if not _interaction_locked:
-			if is_tray_empty():
+			if tray_emptied:
 				# 3'lü tur bitti: kombo kuralı (tur içinde temizleme yoksa duraklat / kopar)
 				if grid_board != null:
 					grid_board.end_round()
 				refill_tray()
 			else:
 				check_moves_still_possible()
+		turn_finished.emit(summary, tray_emptied)
 	else:
 		AudioManager.play_invalid()
 		_return_anim_slot = slot_idx

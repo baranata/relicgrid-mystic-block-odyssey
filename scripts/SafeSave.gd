@@ -23,14 +23,27 @@ static func write_json(path: String, data: Dictionary) -> bool:
 	var abs_path: String = ProjectSettings.globalize_path(path)
 	var abs_tmp: String = ProjectSettings.globalize_path(tmp)
 	# Yedek her yazmada döner: yalnızca bir yeniden adlandırma, kopya değil (ucuz).
-	# N yazmada bir döndürmek yedeği eskitiyordu: asıl dosya bozulunca 19 kayda kadar ilerleme kayboluyordu.
+	# Önce mevcut asıl dosyanın geçerli JSON olduğunu doğrula: bozuksa sağlam .bak'ın üzerine YAZMA,
+	# bozuk dosyayı .corrupt olarak ayır.
 	if FileAccess.file_exists(path):
-		if FileAccess.file_exists(path + ".bak"):
-			DirAccess.remove_absolute(abs_path + ".bak")
-		DirAccess.rename_absolute(abs_path, abs_path + ".bak")
+		var existing_parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if existing_parsed is Dictionary:
+			if FileAccess.file_exists(path + ".bak"):
+				if DirAccess.remove_absolute(abs_path + ".bak") != OK:
+					return false
+			if DirAccess.rename_absolute(abs_path, abs_path + ".bak") != OK:
+				return false
+		else:
+			if FileAccess.file_exists(path + ".corrupt"):
+				if DirAccess.remove_absolute(abs_path + ".corrupt") != OK:
+					return false
+			if DirAccess.rename_absolute(abs_path, abs_path + ".corrupt") != OK:
+				return false
+			push_warning("SafeSave: %s bozuk, .bak korunup .corrupt olarak saklandı" % path)
 	if DirAccess.rename_absolute(abs_tmp, abs_path) != OK:
 		if FileAccess.file_exists(path):
-			DirAccess.remove_absolute(abs_path)
+			if DirAccess.remove_absolute(abs_path) != OK:
+				return false
 		if DirAccess.rename_absolute(abs_tmp, abs_path) != OK:
 			return false
 	return true

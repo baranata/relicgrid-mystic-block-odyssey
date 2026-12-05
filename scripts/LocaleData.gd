@@ -39,7 +39,7 @@ const EXACT: Dictionary = {
 		"GÖREV TAMAM!": "QUEST DONE!", "Kaldığın yerden devam!": "Resumed your game!",
 		"Bu şekil zaten simetrik!": "This shape is symmetric!", "Parçalar zorlaştı!": "Pieces got harder!",
 		"HARİKA!": "GREAT!", "MÜKEMMEL!": "PERFECT!", "EFSANE!": "LEGENDARY!", "DURDURULAMAZ!": "UNSTOPPABLE!",
-		"Bugünün ödülü alındı": "Today's reward claimed", "SONSUZ MOD": "ENDLESS MODE",
+		"Bugünün ödülü alındı": "Today's reward claimed", "Antrenman: ödül yok": "Practice: no rewards", "SONSUZ MOD": "ENDLESS MODE",
 		"NORMAL": "NORMAL", "ÖZEL": "SPECIAL", "EN İYİ": "BEST", "OYNA": "PLAY",
 		"Günlük oyunu tamamla": "Complete Daily Puzzle",
 		"HEDİYE ÇARKI": "GIFT WHEEL", "Reklam için teşekkürler. Çevir, kazan.": "Thanks for watching. Spin to win!",

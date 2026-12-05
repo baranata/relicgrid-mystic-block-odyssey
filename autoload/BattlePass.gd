@@ -98,18 +98,26 @@ func get_xp_into_tier() -> int:
 	return xp % XP_PER_TIER
 
 
-## Oyun sonunda çağrılır. Döndürdüğü değer: kazanılan XP.
-## reward_score: bu oyunun ödüllendirilecek skoru (revive sonrası sadece yeni kısım).
-func award_game_xp(reward_score: int, won: bool, stars: int = 0, first_daily: bool = false) -> int:
-	_sync_season()
-	if reward_score <= 0 and not won:
-		return 0
-	var gained: int = clampi(int(reward_score / 20), 0, 200)
+static func _total_game_xp(score: int, won: bool = false, stars: int = 0, first_daily: bool = false) -> int:
+	var total: int = clampi(int(maxi(0, score) / 20), 0, 200)
 	if won:
-		gained += 80 + clampi(stars, 0, 3) * 25
+		total += 80 + clampi(stars, 0, 3) * 25
 	if first_daily:
-		gained += 150
-	gained = maxi(gained, 10)
+		total += 150
+	return maxi(total, 10)
+
+
+## Oyun sonunda çağrılır. Döndürdüğü değer: kazanılan XP.
+## already_rewarded_score > 0 (revive sonrası): toplam_hak(toplam_skor) - toplam_hak(daha_önce_ödenen_skor).
+func award_game_xp(total_score: int, won: bool, stars: int = 0, first_daily: bool = false, already_rewarded_score: int = 0) -> int:
+	_sync_season()
+	if total_score <= already_rewarded_score and not won:
+		return 0
+	var total_xp: int = _total_game_xp(total_score, won, stars, first_daily)
+	var prev_xp: int = _total_game_xp(already_rewarded_score, false, 0, false) if already_rewarded_score > 0 else 0
+	var gained: int = maxi(0, total_xp - prev_xp)
+	if gained <= 0:
+		return 0
 	var before_tier: int = get_tier()
 	xp = mini(xp + gained, TIER_COUNT * XP_PER_TIER)
 	_save()
@@ -166,18 +174,39 @@ func can_claim(tier: int, is_premium_track: bool) -> bool:
 	return not is_claimed(tier, is_premium_track)
 
 
+func _tx_id(tier: int, is_premium_track: bool) -> String:
+	return "bp:S%d:%s:%d" % [season_id, "prem" if is_premium_track else "free", tier]
+
+
+func _reward_to_grant_dict(reward: Dictionary) -> Dictionary:
+	match str(reward.get("type", "")):
+		"coins":
+			return {"coins": int(reward.get("amount", 0))}
+		"booster":
+			return {"booster": str(reward.get("id", "")), "booster_amount": int(reward.get("amount", 1))}
+		"theme":
+			return {"theme": str(reward.get("id", ""))}
+	return {}
+
+
 func claim(tier: int, is_premium_track: bool) -> bool:
 	_sync_season()
 	if not can_claim(tier, is_premium_track):
 		return false
-	_grant(get_reward(tier, is_premium_track))
+	var applied: bool = GameState.apply_reward_once(
+		_tx_id(tier, is_premium_track),
+		_reward_to_grant_dict(get_reward(tier, is_premium_track)),
+		true
+	)
 	if is_premium_track:
-		claimed_premium.append(tier)
+		if not claimed_premium.has(tier):
+			claimed_premium.append(tier)
 	else:
-		claimed_free.append(tier)
-	_save()
+		if not claimed_free.has(tier):
+			claimed_free.append(tier)
+	_save_now()
 	pass_updated.emit()
-	return true
+	return applied
 
 
 ## Alınabilir tüm ödülleri tek seferde toplar. Döndürdüğü değer: toplanan ödül sayısı.
@@ -189,14 +218,24 @@ func claim_all() -> int:
 ## claim_all'ın sezon kontrolü yapmayan hali (_sync_season içinden güvenle çağrılır).
 func _claim_all_no_sync() -> int:
 	var n: int = 0
+	var touched: bool = false
 	for t in range(1, get_tier() + 1):
 		for prem in [false, true]:
 			if can_claim(t, prem):
-				_grant(get_reward(t, prem))
-				(claimed_premium if prem else claimed_free).append(t)
-				n += 1
-	if n > 0:
-		_save()
+				var applied: bool = GameState.apply_reward_once(
+					_tx_id(t, prem),
+					_reward_to_grant_dict(get_reward(t, prem)),
+					false
+				)
+				var arr: Array = claimed_premium if prem else claimed_free
+				if not arr.has(t):
+					arr.append(t)
+				touched = true
+				if applied:
+					n += 1
+	if touched:
+		GameState.save_game_now()
+		_save_now()
 		pass_updated.emit()
 	return n
 

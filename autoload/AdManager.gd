@@ -490,18 +490,26 @@ func _next_milestone_line() -> String:
 
 func _count_ad() -> void:
 	_ads_total += 1
+	var milestone_unlocked: bool = false
 	while _milestones_claimed < AD_MILESTONES.size() and _ads_total >= int(AD_MILESTONES[_milestones_claimed]["ads"]):
 		var m: Dictionary = AD_MILESTONES[_milestones_claimed]
 		_milestones_claimed += 1
+		milestone_unlocked = true
+		var tx_id: String = "ad_milestone:%d" % int(m["ads"])
+		var applied: bool = true
 		match str(m["type"]):
 			"coins":
-				GameState.add_coins(int(m["amount"]), true)
+				applied = GameState.apply_reward_once(tx_id, {"coins": int(m["amount"])}, true)
 			"daily_booster":
 				# Açıldığı gün de hemen bir tane ver
-				_grant_booster(str(m["id"]), 1)
-		_pending_notices.append(str(m["text"]))
-		AnalyticsManager.log_event("ad_milestone", {"ads": int(m["ads"]), "type": str(m["type"])})
-	_save()
+				applied = GameState.apply_reward_once(tx_id, {"booster": str(m["id"]), "booster_amount": 1}, true)
+		if applied:
+			_pending_notices.append(str(m["text"]))
+			AnalyticsManager.log_event("ad_milestone", {"ads": int(m["ads"]), "type": str(m["type"])})
+	if milestone_unlocked:
+		_save_now()
+	else:
+		_save()
 
 
 func _grant_booster(bid: String, amount: int) -> void:
@@ -524,9 +532,12 @@ func claim_daily_perks() -> Array:
 		for i in range(_milestones_claimed):
 			var m: Dictionary = AD_MILESTONES[i]
 			if str(m["type"]) == "daily_booster":
-				_grant_booster(str(m["id"]), 1)
-				given.append("+1 " + ThemeManager.localize(str(names.get(str(m["id"]), "Güçlendirici"))))
-	_save()
+				var tx_id: String = "ad_perk:%s:%s" % [today, str(m["id"])]
+				if GameState.apply_reward_once(tx_id, {"booster": str(m["id"]), "booster_amount": 1}, false):
+					given.append("+1 " + ThemeManager.localize(str(names.get(str(m["id"]), "Güçlendirici"))))
+		if not given.is_empty():
+			GameState.save_game_now()
+	_save_now()
 	return given
 
 

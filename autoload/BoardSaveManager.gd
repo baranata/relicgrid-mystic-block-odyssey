@@ -11,8 +11,11 @@ const LEGACY_SAVED_RUN_PATH: String = "user://saved_run.json"
 
 
 ## Kayıt birleştirme: kare başına en fazla bir ertelenmiş yazma; PAUSED, WM_CLOSE_REQUEST ve EXIT_TREE'de hemen yazılır.
+signal save_failed(path: String)
+
 var _save_queued: bool = false
 var _pending_saves: Dictionary = {}
+var last_save_ok: bool = true
 
 
 func _ready() -> void:
@@ -76,15 +79,18 @@ func _flush_queued_save() -> void:
 		_save_now()
 
 
-## Bekleyen tüm oyun içi kayıtları hemen diske yazar.
-func _save_now() -> void:
+## Bekleyen tüm oyun içi kayıtları hemen diske yazar. Tümü başarılıysa true döner.
+func _save_now() -> bool:
 	_save_queued = false
 	if _pending_saves.is_empty():
-		return
+		return true
 	var batch: Dictionary = _pending_saves.duplicate()
 	_pending_saves.clear()
+	var all_ok: bool = true
 	for path in batch.keys():
-		_write_json(str(path), batch[path])
+		if not _write_json(str(path), batch[path]):
+			all_ok = false
+	return all_ok
 
 
 func load_run(mode: int, stage: int = 0) -> Dictionary:
@@ -126,8 +132,15 @@ func clear_saved_run(mode: int, stage: int = 0) -> void:
 	SafeSave.remove(path)  # .bak/.tmp de silinir, yoksa biten oyun geri gelir
 
 
-func _write_json(path: String, data: Dictionary) -> void:
-	SafeSave.write_json(path, data)
+func _write_json(path: String, data: Dictionary) -> bool:
+	var ok: bool = SafeSave.write_json(path, data)
+	last_save_ok = ok
+	if not ok:
+		push_warning("BoardSaveManager: kayıt yazılamadı: %s" % path)
+		save_failed.emit(path)
+		if AnalyticsManager != null:
+			AnalyticsManager.log_event("save_failed", {"path": path.get_file()})
+	return ok
 
 
 func _read_json(path: String) -> Dictionary:

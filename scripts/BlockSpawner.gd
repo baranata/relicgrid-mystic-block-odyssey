@@ -67,6 +67,20 @@ func _init(seed_value: int = -1) -> void:
 	_build_catalog()
 
 
+func export_rng_state() -> Dictionary:
+	return {
+		"seed": str(_rng.seed),
+		"state": str(_rng.state)
+	}
+
+
+func import_rng_state(d: Dictionary) -> void:
+	if d.has("seed") and str(d["seed"]) != "":
+		_rng.seed = str(d["seed"]).to_int()
+	if d.has("state") and str(d["state"]) != "":
+		_rng.state = str(d["state"]).to_int()
+
+
 func _build_catalog() -> void:
 	# RelicGrid PieceLibrary ID'leriyle birebir eşleşen klasik Block Blast şekil havuzu
 	_catalog = [
@@ -161,19 +175,52 @@ func generate_trio(board: Array[Array], allow_rescue_boost: bool = true) -> Arra
 			last_trio_used_rescue = used_rescue
 			return candidate
 
-	# Fallback (Game Over yakını): 1 garanti sığan parça + 2 ağırlıklı rastgele parça
-	var fallback: Array[BlockShape] = []
-	if not rescue_candidates.is_empty() and (needs_rescue or allow_rescue_boost):
-		fallback.append(_pick_weighted(rescue_candidates))
-		last_trio_used_rescue = true
-	elif not fittable_candidates.is_empty():
-		fallback.append(_pick_weighted(fittable_candidates))
-	else:
-		fallback.append(_pick_weighted(dynamic_pool))
+	# Fallback (Game Over yakını): birkaç son çare set dene; is_trio_solvable olanı seç,
+	# hiçbiri değilse en az iki parçası sığanı (en çok sığanı) seç.
+	var best_fallback: Array[BlockShape] = []
+	var best_fit_count: int = -1
+	var best_used_rescue: bool = false
+	var fit_pool: Array[BlockShape] = fittable_candidates if not fittable_candidates.is_empty() else dynamic_pool
 
-	while fallback.size() < TRAY_SIZE:
-		fallback.append(_pick_weighted(dynamic_pool))
-	return fallback
+	for _fb_try: int in range(8):
+		var fb: Array[BlockShape] = []
+		var fb_rescue: bool = false
+		if not rescue_candidates.is_empty() and (needs_rescue or allow_rescue_boost):
+			fb.append(_pick_weighted(rescue_candidates))
+			fb_rescue = true
+		else:
+			fb.append(_pick_weighted(fit_pool))
+
+		var fb_guard: int = 0
+		while fb.size() < TRAY_SIZE and fb_guard < 16:
+			fb_guard += 1
+			var cand_p: BlockShape = _pick_weighted(fit_pool)
+			if _violates_duplicate_rule(fb, cand_p):
+				continue
+			fb.append(cand_p)
+		while fb.size() < TRAY_SIZE:
+			fb.append(_pick_weighted(fit_pool))
+
+		if is_trio_solvable(board, fb):
+			last_trio_used_rescue = fb_rescue
+			return fb
+
+		var fit_cnt: int = _count_fittable_in_trio(board, fb)
+		if fit_cnt > best_fit_count:
+			best_fit_count = fit_cnt
+			best_fallback = fb
+			best_used_rescue = fb_rescue
+
+	last_trio_used_rescue = best_used_rescue
+	return best_fallback
+
+
+func _count_fittable_in_trio(board: Array[Array], trio: Array[BlockShape]) -> int:
+	var count: int = 0
+	for p: BlockShape in trio:
+		if p != null and _can_piece_fit_anywhere(board, p):
+			count += 1
+	return count
 
 
 func can_any_piece_fit(board: Array[Array], remaining_pieces: Array[BlockShape]) -> bool:

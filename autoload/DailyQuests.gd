@@ -106,17 +106,26 @@ func report(type: String, amount: int = 1) -> void:
 
 # --- ÖDÜL ---
 
+func _quest_tx_id(i: int) -> String:
+	return "quest:%s:%d" % [day_key, i]
+
+
+func _bonus_tx_id() -> String:
+	return "quest_bonus:%s" % day_key
+
+
 func claim(i: int) -> bool:
 	_sync_day()
 	if i < 0 or i >= quests.size() or not is_done(i) or bool(quests[i]["claimed"]):
 		return false
 	var q: Dictionary = quests[i]
+	var applied: bool = GameState.apply_reward_once(_quest_tx_id(i), {"coins": int(q["coins"])}, true)
 	q["claimed"] = true
-	BattlePass.add_bonus_xp(int(q["xp"]))
-	GameState.add_coins(int(q["coins"]), true)
-	_save()
+	if applied:
+		BattlePass.add_bonus_xp(int(q["xp"]))
+	_save_now()
 	quests_updated.emit()
-	return true
+	return applied
 
 
 ## Gün biterken tamamlanmış ama alınmamış görev ödüllerini oyuncu adına verir (eskiden siliniyordu).
@@ -124,32 +133,35 @@ func _auto_claim_leftovers() -> void:
 	if quests.size() != QUESTS_PER_DAY:
 		return
 	var given: int = 0
-	for q in quests:
+	var any_applied: bool = false
+	for i in range(quests.size()):
+		var q: Dictionary = quests[i]
 		if int(q["progress"]) >= int(q["target"]) and not bool(q["claimed"]):
+			var applied: bool = GameState.apply_reward_once(_quest_tx_id(i), {"coins": int(q["coins"])}, false)
 			q["claimed"] = true
-			BattlePass.add_bonus_xp(int(q["xp"]))
-			GameState.add_coins(int(q["coins"]), false)
-			given += 1
+			if applied:
+				BattlePass.add_bonus_xp(int(q["xp"]))
+				given += 1
+				any_applied = true
 	if all_claimed() and not bonus_claimed:  # elle alınmış görevlerin bonusu da kaybolmasın
-		bonus_claimed = true
 		var bid: String = str(ALL_DONE_BONUS["booster"])
-		GameState.boosters[bid] = GameState.get_booster_count(bid) + int(ALL_DONE_BONUS["amount"])
-	if given > 0 or bonus_claimed:
-		GameState.save_game()
+		if GameState.apply_reward_once(_bonus_tx_id(), {"booster": bid, "booster_amount": int(ALL_DONE_BONUS["amount"])}, false):
+			any_applied = true
+		bonus_claimed = true
+	if any_applied:
+		GameState.save_game_now()
 		AnalyticsManager.log_event("quests_auto_claimed", {"count": given})
 
 
 func claim_bonus() -> bool:
 	if not can_claim_bonus():
 		return false
-	bonus_claimed = true
 	var bid: String = str(ALL_DONE_BONUS["booster"])
-	GameState.boosters[bid] = GameState.get_booster_count(bid) + int(ALL_DONE_BONUS["amount"])
-	GameState.save_game()
-	GameState.state_updated.emit()
-	_save()
+	var applied: bool = GameState.apply_reward_once(_bonus_tx_id(), {"booster": bid, "booster_amount": int(ALL_DONE_BONUS["amount"])}, true)
+	bonus_claimed = true
+	_save_now()
 	quests_updated.emit()
-	return true
+	return applied
 
 
 # --- GÜN DEĞİŞİMİ ---

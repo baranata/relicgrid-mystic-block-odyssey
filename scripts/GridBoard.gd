@@ -289,14 +289,41 @@ func _emit_combo_state() -> void:
 	combo_changed.emit(streak_count, get_remaining_grace_moves(), 3)
 
 
-func restore_combo_state(saved_streak: int, saved_moves_since_clear: int) -> void:
+func restore_combo_state(
+	saved_streak: int,
+	saved_moves_since_clear: int,
+	saved_round_had_clear: Variant = null,
+	saved_round_moves: int = 0,
+	saved_combo_paused: bool = false,
+	saved_combo_rescue_used: bool = false
+) -> void:
 	streak_count = maxi(0, saved_streak)
 	moves_since_clear = clampi(saved_moves_since_clear, 0, COMBO_GRACE_MAX)
-	round_had_clear = streak_count > 0
-	round_moves = 0
-	combo_paused = false
-	combo_rescue_used = false
+	round_had_clear = (streak_count > 0) if saved_round_had_clear == null else bool(saved_round_had_clear)
+	round_moves = maxi(0, saved_round_moves)
+	combo_paused = saved_combo_paused
+	combo_rescue_used = saved_combo_rescue_used
 	_emit_combo_state()
+
+
+func restore_fever_state(saved_charge: float, saved_moves_left: int) -> void:
+	fever_charge = clampf(saved_charge, 0.0, 1.0)
+	fever_moves_left = maxi(0, saved_moves_left)
+	fever_changed.emit(fever_charge, fever_moves_left)
+
+
+func export_rng_state() -> Dictionary:
+	return {
+		"seed": str(_rng.seed),
+		"state": str(_rng.state)
+	}
+
+
+func import_rng_state(d: Dictionary) -> void:
+	if d.has("seed") and str(d["seed"]) != "":
+		_rng.seed = str(d["seed"]).to_int()
+	if d.has("state") and str(d["state"]) != "":
+		_rng.state = str(d["state"]).to_int()
 
 
 # --- OBJECT POOLING (Blok Patlama Düğümleri) ---
@@ -539,6 +566,7 @@ func export_occupied_cells() -> Array:
 					"block_value": block_val,
 					"rune_id": int(cell["rune_id"]),
 					"special_rune": bool(cell.get("special_rune", false)),
+					"lightning": bool(cell.get("lightning", false)),
 					"skip_next_tick": bool(cell.get("skip_next_tick", false))
 				})
 	return out
@@ -573,6 +601,7 @@ func import_occupied_cells(saved_cells: Array) -> void:
 			"palette_id": str(item.get("color", "jade")),
 			"rune_id": int(item.get("rune_id", 0)),
 			"special_rune": bool(item.get("special_rune", false)),
+			"lightning": bool(item.get("lightning", false)),
 			"pop_t": 1.0,
 			"flash_t": 0.0
 		}

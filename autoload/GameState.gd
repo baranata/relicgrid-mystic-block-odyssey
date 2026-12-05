@@ -146,11 +146,16 @@ var last_login_reward_key: String = ""
 # Sonsuz mod ilk açılış el rehberi + Ömür boyu istatistikler & Başarımlar
 var first_launch_done: bool = false
 var endless_tutorial_done: bool = false
+var tutorial_coins_claimed: bool = false
 var stat_games_played: int = 0
 var stat_lines_cleared: int = 0
 var stat_max_combo: int = 0
 var stat_total_score: int = 0
 var claimed_achievements: Array = []
+
+## Tek seferlik ödül işlemlerinin (günlük görev, sezon kartı, reklam yolu) tekrar uygulanmasını engeller.
+const MAX_APPLIED_REWARD_TXS: int = 200
+var applied_reward_txs: Array = []
 
 const ACHIEVEMENTS: Array = [
 	{"id": "lines_10", "title": "10 satır temizle", "stat": "lines", "target": 10, "coins": 50},
@@ -532,9 +537,42 @@ func unlock_and_equip_theme(theme_id: String, cost: int) -> bool:
 	return true
 
 
+## Tek seferlik ödül işlemi daha önce uygulanmış mı?
+func has_applied_reward(tx_id: String) -> bool:
+	return tx_id != "" and applied_reward_txs.has(tx_id)
+
+
+## Ödülü ve benzersiz işlem kimliğini (tx_id) AYNI kayıtta birlikte uygular.
+## Aynı tx_id ikinci kez gelirse hiçbir şey vermez ve false döndürür.
+## reward: {"coins": int, "coins_apply_bonus": bool, "booster": String, "booster_amount": int, "theme": String}
+func apply_reward_once(tx_id: String, reward: Dictionary, save_immediately: bool = true) -> bool:
+	if tx_id == "" or applied_reward_txs.has(tx_id):
+		return false
+	var coin_amt: int = int(reward.get("coins", 0))
+	if coin_amt > 0:
+		var apply_bonus: bool = bool(reward.get("coins_apply_bonus", true))
+		add_coins(coin_amt, false, apply_bonus)
+	var bid: String = str(reward.get("booster", ""))
+	var bamt: int = int(reward.get("booster_amount", 1))
+	if bid != "" and bamt > 0:
+		boosters[bid] = get_booster_count(bid) + bamt
+	var tid: String = str(reward.get("theme", ""))
+	if tid != "" and not is_theme_unlocked(tid):
+		unlocked_themes.append(tid)
+	applied_reward_txs.append(tx_id)
+	while applied_reward_txs.size() > MAX_APPLIED_REWARD_TXS:
+		applied_reward_txs.pop_front()
+	if save_immediately:
+		save_game_now()
+	else:
+		save_game()
+	state_updated.emit()
+	return true
+
+
 # --- OYUN SONU KAYITLARI ---
 
-func record_campaign_victory(stage: int, score: int, stars: int) -> Dictionary:
+func record_campaign_victory(stage: int, score: int, stars: int, already_paid_coins: int = 0, already_paid_lp: int = 0) -> Dictionary:
 	_sync_calendar_states()
 	var key: String = str(stage)
 	var prev_stars: int = int(stage_stars.get(key, 0))
@@ -546,13 +584,21 @@ func record_campaign_victory(stage: int, score: int, stars: int) -> Dictionary:
 
 	# İlk geçiş tam ödül; tekrar oynamada sadece kazanılan YENİ yıldızlar altın verir,
 	# lig puanı da %20'ye düşer (eskiden 1. bölümü tekrar tekrar oynayarak altın/lig kasılıyordu).
+	# Canlanma öncesi başarısız denemede ödenen altın/LP varsa toplam haktan düşülür.
 	var first_clear: bool = prev_stars <= 0
 	var new_stars: int = maxi(0, clampi(stars, 1, 3) - prev_stars)
-	var coin_gain: int = (25 + stars * 15) if first_clear else new_stars * 15
+	var base_coin_gain: int = (25 + stars * 15) if first_clear else new_stars * 15
+	var full_coin_gain: int = base_coin_gain
+	if full_coin_gain > 0 and AdManager != null:
+		var bonus_pct: int = AdManager.get_coin_bonus_pct()
+		if bonus_pct > 0:
+			full_coin_gain = int(round(float(full_coin_gain) * (1.0 + float(bonus_pct) / 100.0)))
+	var coin_gain: int = maxi(0, full_coin_gain - maxi(0, already_paid_coins))
 	if coin_gain > 0:
-		coin_gain = add_coins(coin_gain, false)
+		coin_gain = add_coins(coin_gain, false, false)
 	var league_full: int = maxi(40, int(round(float(score) * 0.25)) + stars * 35)
-	var league_gain: int = league_full if (first_clear or new_stars > 0) else maxi(5, int(round(float(league_full) * 0.2)))
+	var league_target: int = league_full if (first_clear or new_stars > 0) else maxi(5, int(round(float(league_full) * 0.2)))
+	var league_gain: int = maxi(0, league_target - maxi(0, already_paid_lp))
 	add_weekly_points(league_gain, false)
 	AnalyticsManager.log_event("campaign_stage_result", {"stage": stage, "won": true, "stars": stars, "score": score})
 	save_game()
@@ -606,8 +652,26 @@ func record_daily_victory(score: int) -> Dictionary:
 	}
 
 
+static func _endless_total_coins(score: int) -> int:
+	var s: int = maxi(0, score)
+	var lin_s: float = minf(float(s), 3000.0)
+	var tail_s: float = maxf(0.0, float(s) - 3000.0)
+	var raw_coins: int = int(floor(lin_s / 50.0 + sqrt(tail_s / 15.0)))
+	return clampi(raw_coins, 10, 180)
+
+
+static func _endless_total_lp(score: int, is_special: bool) -> int:
+	var s: int = maxi(0, score)
+	var lin_s: float = minf(float(s), 3000.0)
+	var tail_s: float = maxf(0.0, float(s) - 3000.0)
+	var lp_mult: float = 0.12 if is_special else 0.10
+	var raw_lp: int = int(round(lin_s * lp_mult + sqrt(tail_s * (7.5 if is_special else 5.5))))
+	return clampi(raw_lp, 15, 700)
+
+
 ## already_rewarded_score: Revive sonrası ikinci Game Over'da, ilk seferde ödülü
-## verilmiş skor. Rekor tam skorla güncellenir ama altın/LP sadece yeni kısım için verilir.
+## verilmiş skor. Toplam hak(toplam_skor) - toplam_hak(daha_önce_ödenen_skor) ile hesaplanır;
+## böylece canlanma azalan getirili eğriyi baştan başlatmaz ve tavanlar oyunun toplamına uygulanır.
 func record_endless_run(score: int, is_special: bool = false, already_rewarded_score: int = 0) -> Dictionary:
 	_sync_calendar_states()
 	var is_record: bool = false
@@ -621,22 +685,10 @@ func record_endless_run(score: int, is_special: bool = false, already_rewarded_s
 			best_normal_endless = score
 
 	endless_high_score = maxi(best_normal_endless, best_special_endless)
-	var reward_score: int = maxi(0, score - already_rewarded_score)
-	var coin_gain: int = 0
-	var league_gain: int = 0
-	# Azalan verimli ekonomi eğrisi: ilk 3000 skor lineer, sonrası karekök + oyun başı tavan
-	if reward_score > 0 or already_rewarded_score <= 0:
-		var lin_s: float = minf(float(reward_score), 3000.0)
-		var tail_s: float = maxf(0.0, float(reward_score) - 3000.0)
-		var lp_mult: float = 0.12 if is_special else 0.10
-		var raw_coins: int = int(floor(lin_s / 50.0 + sqrt(tail_s / 15.0)))
-		var raw_lp: int = int(round(lin_s * lp_mult + sqrt(tail_s * (7.5 if is_special else 5.5))))
-		if already_rewarded_score <= 0:
-			coin_gain = clampi(raw_coins, 10, 180)
-			league_gain = clampi(raw_lp, 15, 700)
-		else:
-			coin_gain = clampi(raw_coins, 0, 120)
-			league_gain = clampi(raw_lp, 0, 450)
+	var prev_coins: int = _endless_total_coins(already_rewarded_score) if already_rewarded_score > 0 else 0
+	var prev_lp: int = _endless_total_lp(already_rewarded_score, is_special) if already_rewarded_score > 0 else 0
+	var coin_gain: int = maxi(0, _endless_total_coins(score) - prev_coins)
+	var league_gain: int = maxi(0, _endless_total_lp(score, is_special) - prev_lp)
 	coin_gain = add_coins(coin_gain, false)
 	add_weekly_points(league_gain, false)
 	AnalyticsManager.log_event("economy_flow", {"source": "endless", "coins": coin_gain, "lp": league_gain})
@@ -649,17 +701,22 @@ func record_endless_run(score: int, is_special: bool = false, already_rewarded_s
 	}
 
 
+static func _failed_attempt_total_coins(score: int) -> int:
+	return clampi(int(floor(float(maxi(0, score)) / 60.0)), 5, 60)
+
+
+static func _failed_attempt_total_lp(score: int) -> int:
+	return clampi(int(round(float(maxi(0, score)) * 0.10)), 10, 220)
+
+
 func record_failed_attempt_points(score: int, already_rewarded_score: int = 0) -> Dictionary:
 	_sync_calendar_states()
-	var reward_score: int = maxi(0, score - already_rewarded_score)
-	if reward_score <= 0:
+	if score <= already_rewarded_score and already_rewarded_score > 0:
 		return {"league_gain": 0, "coin_gain": 0}
-	var first_time: bool = already_rewarded_score <= 0
-	var coin_gain: int = mini(60, int(floor(float(reward_score) / 60.0)))
-	var league_gain: int = mini(220, int(round(float(reward_score) * 0.10)))
-	if first_time:
-		coin_gain = maxi(5, coin_gain)
-		league_gain = maxi(10, league_gain)
+	var prev_coins: int = _failed_attempt_total_coins(already_rewarded_score) if already_rewarded_score > 0 else 0
+	var prev_lp: int = _failed_attempt_total_lp(already_rewarded_score) if already_rewarded_score > 0 else 0
+	var coin_gain: int = maxi(0, _failed_attempt_total_coins(score) - prev_coins)
+	var league_gain: int = maxi(0, _failed_attempt_total_lp(score) - prev_lp)
 	coin_gain = add_coins(coin_gain, false)
 	add_weekly_points(league_gain, false)
 	AnalyticsManager.log_event("economy_flow", {"source": "failed_attempt", "coins": coin_gain, "lp": league_gain})
@@ -1119,11 +1176,13 @@ func save_game_now() -> void:
 		"last_login_reward_key": last_login_reward_key,
 		"first_launch_done": first_launch_done,
 		"endless_tutorial_done": endless_tutorial_done,
+		"tutorial_coins_claimed": tutorial_coins_claimed,
 		"stat_games_played": stat_games_played,
 		"stat_lines_cleared": stat_lines_cleared,
 		"stat_max_combo": stat_max_combo,
 		"stat_total_score": stat_total_score,
-		"claimed_achievements": claimed_achievements
+		"claimed_achievements": claimed_achievements,
+		"applied_reward_txs": applied_reward_txs
 	}
 	SafeSave.write_json(SAVE_PATH, payload)
 
@@ -1215,6 +1274,16 @@ func load_save() -> void:
 				var s: String = str(aid)
 				if s != "" and not claimed_achievements.has(s):
 					claimed_achievements.append(s)
+	applied_reward_txs.clear()
+	var raw_txs: Variant = data.get("applied_reward_txs", [])
+	if typeof(raw_txs) == TYPE_ARRAY:
+		for tx in raw_txs:
+			if typeof(tx) == TYPE_STRING:
+				var ts_tx: String = str(tx)
+				if ts_tx != "" and not applied_reward_txs.has(ts_tx):
+					applied_reward_txs.append(ts_tx)
+		while applied_reward_txs.size() > MAX_APPLIED_REWARD_TXS:
+			applied_reward_txs.pop_front()
 
 	stage_stars.clear()
 	var raw_stars: Variant = data.get("stage_stars", {})
@@ -1222,6 +1291,7 @@ func load_save() -> void:
 		var sd: Dictionary = raw_stars
 		for k in sd.keys():
 			stage_stars[str(k)] = clampi(SafeSave.as_int(sd, str(k), 0), 0, 3)
+	tutorial_coins_claimed = SafeSave.as_bool(data, "tutorial_coins_claimed", unlocked_stage > 1 or int(stage_stars.get("1", 0)) > 0)
 
 	stage_best_scores.clear()
 	var raw_scores: Variant = data.get("stage_best_scores", {})
@@ -1257,9 +1327,12 @@ func record_line_clear_stat(lines: int, combo: int) -> void:
 		save_game()
 
 
-func record_game_finished_stat(final_score: int) -> void:
-	stat_games_played += 1
-	stat_total_score += maxi(0, final_score)
+func record_game_finished_stat(final_score: int, is_revive_continuation: bool = false, prev_score: int = 0) -> void:
+	if not is_revive_continuation:
+		stat_games_played += 1
+		stat_total_score += maxi(0, final_score)
+	else:
+		stat_total_score += maxi(0, final_score - maxi(0, prev_score))
 	save_game()
 	state_updated.emit()
 

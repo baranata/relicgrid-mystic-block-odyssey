@@ -65,11 +65,10 @@ func _ready() -> void:
 ## Eskiden doğrudan Sonsuz moda giriyordu: hedef ve rehber yoktu, ilk dakikada ne yapacağı belli değildi.
 ## Sonsuz modun kendi el rehberi, oyuncu Sonsuz'u ilk açtığında yine gösterilir.
 func _start_first_session() -> void:
-	GameState.first_launch_done = true
+	# first_launch_done oyuncu ilk bölüme (GameScene) GİRDİKTEN sonra kaydedilir.
 	GameState.active_mode = GameState.PlayMode.CAMPAIGN
 	GameState.selected_stage = 1
 	GameState.campaign_page = 0
-	GameState.save_game()
 	AnalyticsManager.log_event("first_launch_instant_play", {"mode": "campaign_1"})
 	get_tree().change_scene_to_file.call_deferred("res://scenes/GameScene.tscn")
 

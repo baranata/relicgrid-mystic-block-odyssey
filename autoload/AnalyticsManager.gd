@@ -238,16 +238,23 @@ func log_event(event_name: String, params: Dictionary = {}) -> void:
 			bp[b_key] = int(bp.get(b_key, 0)) + 1
 		"revive_used":
 			stats["revives_used"] = int(stats["revives_used"]) + 1
-		"ad_watched", "interstitial_shown":
+		"ad_watched":
 			stats["ads_watched"] = int(stats["ads_watched"]) + 1
+		"interstitial_shown":
+			pass
 		"purchase_completed":
 			stats["purchases_made"] = int(stats["purchases_made"]) + 1
 		"economy_flow", "campaign_stage_result":
 			pass
 		"game_over":
 			var sc: int = int(params.get("score", 0))
-			stats["games_finished"] = int(stats["games_finished"]) + 1
-			stats["total_score"] = int(stats["total_score"]) + sc
+			var is_revive_cont: bool = bool(params.get("revive_continuation", false))
+			var prev_sc: int = int(params.get("prev_score", 0))
+			if not is_revive_cont:
+				stats["games_finished"] = int(stats["games_finished"]) + 1
+				stats["total_score"] = int(stats["total_score"]) + sc
+			else:
+				stats["total_score"] = int(stats["total_score"]) + maxi(0, sc - maxi(0, prev_sc))
 			stats["highest_score"] = maxi(int(stats["highest_score"]), sc)
 			recent_runs.append({
 				"date": Time.get_datetime_string_from_system(),
