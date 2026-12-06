@@ -136,6 +136,11 @@ Ses kararı verildiğinde. Epidemic Sound kullanılmayacak.
   - `perf_log.csv`
 - Gelen veriyle küçük bir ayar grubu yapılacak, sonra üretime (herkese açık) geçilecek.
 
+## İş bölümü
+- **Antigravity (arkadaşın):** 18a (Türkçe harfler), 19 (AdMob, Play Billing, UMP/KVKK), 21 (release ve mağaza sayfası), cihaz testi, karar verilirse 20 (ses). Ayrıntılar ve dosya sahipliği: `docs/ANTIGRAVITY_GOREVLERI.md`.
+- **Claude:** 12, 13, 14, 15 ⚖️, 16 ⚖️, 17, 18b (TR/EN metin karışıklığı), tur 5 ve tur 6 değerlendirmeleri.
+- Önce PR #5 birleşir. Sonra iki taraf aynı anda, ayrı dallarda ve küçük PR'larla çalışır.
+
 ## Sıra ve bağımlılıklar
 - 12 → 13 → 14 sırayla gider. 15 ve 16 onay beklerken 14 ve 17 ilerleyebilir.
 - 18–21, tur 5 hedefi tutunca başlar. 19 için AdMob ve Play Console hesapları gerekir.
