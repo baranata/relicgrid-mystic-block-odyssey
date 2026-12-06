@@ -1337,7 +1337,7 @@ func _spawn_floating_text(text_val: String, pos: Vector2, col: Color, font_sz: i
 	lbl.add_theme_font_size_override("font_size", font_sz)
 	lbl.add_theme_color_override("font_color", col)
 	lbl.add_theme_color_override("font_outline_color", Color("#06100C"))
-	lbl.add_theme_constant_override("outline_size", 6)
+	lbl.add_theme_constant_override("outline_size", 9)
 	lbl.size = Vector2(260, 44)
 	lbl.position = target_pos
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE

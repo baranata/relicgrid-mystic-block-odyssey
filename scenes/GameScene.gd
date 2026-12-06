@@ -298,16 +298,17 @@ func _build_layout() -> void:
 	_goal_info_lbl.visible = false
 	hud_zone.add_child(_goal_info_lbl)
 
-	# İnce 6px hedef ilerleme çubuğu (sadece Macera/Günlük modlarda görünür)
+	# Hedef ilerleme çubuğu (Grup 14: 6 -> 8 px, telefonda daha okunur)
 	_progress_bar_canvas = Control.new()
-	_progress_bar_canvas.custom_minimum_size = Vector2(0, 6)
+	_progress_bar_canvas.custom_minimum_size = Vector2(0, 8)
 	_progress_bar_canvas.draw.connect(_draw_goal_progress_bar)
 	hud_zone.add_child(_progress_bar_canvas)
 
 	# Canlı Combo Grace Satırı (sadece kombo aktifken görünür)
 	_combo_grace_row = HBoxContainer.new()
 	_combo_grace_row.add_theme_constant_override("separation", 8)
-	_combo_grace_row.visible = false
+	# Grup 14: satır gizlenmez, saydamlaşır: yeri hep ayrılı kalır, kombo/fever gelince tahta kaymaz
+	_combo_grace_row.modulate.a = 0.0
 
 	_combo_hud_label = ThemeManager.make_title("", 18, "gold_light", false)
 	_combo_grace_row.add_child(_combo_hud_label)
@@ -334,7 +335,7 @@ func _build_layout() -> void:
 	# FEVER / ATEŞ MODU Enerji Çubuğu (dolunca 5 hamle 2x puan + zincirleme blok patlatma!)
 	_fever_row = HBoxContainer.new()
 	_fever_row.add_theme_constant_override("separation", 8)
-	_fever_row.visible = false
+	_fever_row.modulate.a = 0.0
 	_fever_lbl = ThemeManager.make_label("FEVER", 14, Color("#F59E0B"))
 	_fever_row.add_child(_fever_lbl)
 	_fever_bar = ProgressBar.new()
@@ -454,11 +455,21 @@ func _build_layout() -> void:
 		qbtn.pressed.connect(func() -> void: _on_booster_pressed(qb_id))
 		_quick_booster_btns[qb_id] = qbtn
 		qb_col.add_child(qbtn)
-		var qlbl := ThemeManager.make_label(str(qb[3]), 14, "text_dim", true)
+		var qlbl := ThemeManager.make_label(str(qb[3]), 16, "text_main", true)
 		qlbl.clip_text = true
 		qb_col.add_child(qlbl)
 		quick_boost_hb.add_child(qb_col)
-	tray_zone.add_child(quick_boost_hb)
+	var qb_panel := PanelContainer.new()
+	var qb_sb := StyleBoxFlat.new()
+	qb_sb.bg_color = Color(0.30, 0.20, 0.12, 0.13)
+	qb_sb.set_corner_radius_all(16)
+	qb_sb.content_margin_left = 10
+	qb_sb.content_margin_right = 10
+	qb_sb.content_margin_top = 6
+	qb_sb.content_margin_bottom = 4
+	qb_panel.add_theme_stylebox_override("panel", qb_sb)
+	qb_panel.add_child(quick_boost_hb)
+	tray_zone.add_child(qb_panel)
 
 	piece_tray = PieceTray.new()
 	piece_tray.name = "PieceTray"
@@ -867,6 +878,7 @@ func _try_resume_saved_run() -> bool:
 		_tut_step = -1
 		grid_board.set_tutorial_cells([])
 		_hide_tutorial_hand()
+	_refresh_tutorial_score_visibility()
 
 	var saved_tray: Variant = data.get("tray_slots", [])
 	if typeof(saved_tray) == TYPE_ARRAY and not (saved_tray as Array).is_empty():
@@ -983,9 +995,9 @@ func _on_combo_changed(combo_streak: int, remaining_grace: int, max_grace: int) 
 	if _combo_grace_row == null:
 		return
 	if combo_streak <= 0:
-		_combo_grace_row.visible = false
+		_combo_grace_row.modulate.a = 0.0
 		return
-	_combo_grace_row.visible = true
+	_combo_grace_row.modulate.a = 1.0
 	if grid_board != null and grid_board.combo_paused:
 		_combo_hud_label.text = ThemeManager.localize("KOMBO x%d DURAKLADI · İLK TAŞLA TEMİZLE!") % combo_streak
 		_combo_grace_bar.max_value = 1.0
@@ -1231,12 +1243,63 @@ func _add_score(delta_pts: int) -> void:
 
 
 ## Oyun sonu ekranına "Reklam izle, altını 2'ye katla" butonu ekler (oyun başına 1 kez).
+## Grup 14: zafer yıldızları. Kazanılanlar dolu altın, sırayla büyüyüp yerine oturur (her birinde ses).
+func _make_victory_stars(stars: int) -> HBoxContainer:
+	var star_row := HBoxContainer.new()
+	star_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	star_row.add_theme_constant_override("separation", 14)
+	for si in range(3):
+		var earned: bool = si < stars
+		var st := Control.new()
+		st.custom_minimum_size = Vector2(72, 72)
+		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		st.set_meta("earned", earned)
+		st.draw.connect(_draw_victory_star.bind(st, earned))
+		star_row.add_child(st)
+		if earned:
+			st.pivot_offset = Vector2(36, 36)
+			st.scale = Vector2.ZERO
+			var tw := st.create_tween()
+			tw.tween_interval(0.25 + 0.28 * float(si))
+			tw.tween_callback(func() -> void: AudioManager.play_pickup())
+			tw.tween_property(st, "scale", Vector2(1.25, 1.25), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(st, "scale", Vector2.ONE, 0.12)
+	return star_row
+
+
+func _draw_victory_star(st: Control, earned: bool) -> void:
+	var c: Vector2 = st.size * 0.5
+	var r_out: float = minf(st.size.x, st.size.y) * 0.48
+	var r_in: float = r_out * 0.46
+	var pts := PackedVector2Array()
+	for k in range(10):
+		var ang: float = -PI * 0.5 + float(k) * PI / 5.0
+		var rr: float = r_out if k % 2 == 0 else r_in
+		pts.append(c + Vector2(cos(ang), sin(ang)) * rr)
+	if earned:
+		var sh := PackedVector2Array()
+		for p in pts:
+			sh.append(p + Vector2(0, 3))
+		st.draw_colored_polygon(sh, Color("#B7791F"))
+		st.draw_colored_polygon(pts, Color("#FACC15"))
+		var hi := PackedVector2Array()
+		for p in pts:
+			hi.append(c + (p - c) * 0.55 + Vector2(0, -r_out * 0.12))
+		st.draw_colored_polygon(hi, Color(1, 0.95, 0.6, 0.55))
+	else:
+		st.draw_colored_polygon(pts, Color(0, 0, 0, 0.12))
+		var outline := pts.duplicate()
+		outline.append(pts[0])
+		st.draw_polyline(outline, Color(0.55, 0.5, 0.42, 0.7), 3.0, true)
+
+
 func _add_double_coins_button(coin_amount: int) -> void:
 	if coin_amount <= 0:
 		return
 	_offer_shown = true
-	var dbl_btn := ThemeManager.make_button("2X ALTIN  ·  +%d" % coin_amount, 24, "emerald", 16, "video")
-	dbl_btn.custom_minimum_size = Vector2(0, 76)
+	# Grup 14: ikincil buton (asıl buton SONRAKİ / TEKRAR); reklam teklifi aynı, yalnızca öncelik sırası değişti
+	var dbl_btn := ThemeManager.make_button("2X ALTIN  ·  +%d" % coin_amount, 22, "stone", 14, "video")
+	dbl_btn.custom_minimum_size = Vector2(0, 64)
 	dbl_btn.pressed.connect(func() -> void:
 		dbl_btn.disabled = true
 		AdManager.show_rewarded("double_coins", func(completed: bool) -> void:
@@ -1679,18 +1742,14 @@ func _trigger_stage_clear() -> void:
 	_modal_backdrop.visible = true
 
 	_modal_box.add_child(ThemeManager.make_title("ZAFER!", 48, "gold_light"))
-	var star_row := HBoxContainer.new()
-	star_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	star_row.add_theme_constant_override("separation", 14)
-	for si in range(3):
-		star_row.add_child(ThemeManager.make_icon("star", 64, "gold_light" if si < stars else Color(0.25, 0.32, 0.29)))
-	_modal_box.add_child(star_row)
+	_modal_box.add_child(_make_victory_stars(stars))
 	_modal_box.add_child(ThemeManager.make_label("%d" % current_score, 36, "text_main", true))
 	if daily_already_claimed:
 		_modal_box.add_child(ThemeManager.make_label("Antrenman: ödül yok", 22, "text_dim", true))
 	else:
-		_modal_box.add_child(_make_reward_row(int(reward_info.get("coin_gain", 0)), int(reward_info.get("league_gain", 0)), xp_gain))
-		_add_double_coins_button(int(reward_info.get("coin_gain", 0)))
+		var vrow: HBoxContainer = _make_reward_row(int(reward_info.get("coin_gain", 0)), int(reward_info.get("league_gain", 0)), xp_gain)
+		if vrow.get_child_count() > 0:
+			_modal_box.add_child(vrow)
 
 	var was_counted: bool = _quest_game_counted
 	if not _quest_game_counted:
@@ -1725,6 +1784,10 @@ func _trigger_stage_clear() -> void:
 			, _declined_offer())
 		)
 		_modal_box.add_child(next_btn)
+
+	# Grup 14: 2X ALTIN asıl butonun (SONRAKİ) altında, ikincil
+	if not daily_already_claimed:
+		_add_double_coins_button(int(reward_info.get("coin_gain", 0)))
 
 	var replay_btn := ThemeManager.make_button("TEKRAR", 24, "stone", 16, "refresh")
 	replay_btn.custom_minimum_size = Vector2(0, 72)
@@ -1805,6 +1868,13 @@ func _trigger_game_over() -> void:
 	if not is_goal_mode and not new_record and best_now > 0 and current_score < best_now:
 		_modal_box.add_child(_make_record_gap_box(current_score, best_now))
 
+	if daily_already_claimed:
+		_modal_box.add_child(ThemeManager.make_label("Antrenman: ödül yok", 22, "text_dim", true))
+	else:
+		var lrow: HBoxContainer = _make_reward_row(coin_gain, lp_gain, xp_gain)
+		if lrow.get_child_count() > 0:
+			_modal_box.add_child(lrow)
+
 	# Tek Seferlik İkinci Şans (Revive): SADECE ödüllü reklamla. Altınla veya
 	# NO ADS/VIP ile ücretsiz alınamaz.
 	if not _revive_used:
@@ -1823,12 +1893,6 @@ func _trigger_game_over() -> void:
 		)
 		_modal_box.add_child(revive_btn)
 
-	if daily_already_claimed:
-		_modal_box.add_child(ThemeManager.make_label("Antrenman: ödül yok", 22, "text_dim", true))
-	else:
-		_add_double_coins_button(coin_gain)
-		_modal_box.add_child(_make_reward_row(coin_gain, lp_gain, xp_gain))
-
 	var retry_btn := ThemeManager.make_button("TEKRAR", 28, "emerald", 18, "refresh")
 	retry_btn.custom_minimum_size = Vector2(0, 88)
 	retry_btn.pressed.connect(func() -> void:
@@ -1837,6 +1901,9 @@ func _trigger_game_over() -> void:
 		AdManager.on_game_end_continue(func() -> void: _start_configured_level(true), _declined_offer())
 	)
 	_modal_box.add_child(retry_btn)
+	# Grup 14: 2X ALTIN asıl butonun (TEKRAR) altında, ikincil
+	if not daily_already_claimed:
+		_add_double_coins_button(coin_gain)
 	AnalyticsManager.log_event("game_over", {
 		"score": current_score,
 		"new_best": new_record,
@@ -2101,6 +2168,8 @@ func _make_reward_row(coin_gain: int, lp_gain: int, xp_gain: int) -> HBoxContain
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	for item in [[coin_gain, "ALTIN", ThemeManager.get_color("gold_light")], [lp_gain, "LP", Color("#C084FC")], [xp_gain, "XP", Color("#34D399")]]:
+		if int(item[0]) <= 0:
+			continue  # Grup 14: 0 kazanılan kutu gösterilmez ("+0" boş görünüyordu)
 		var box := _make_inset_box()
 		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var vb := VBoxContainer.new()
@@ -2228,7 +2297,15 @@ func _start_tutorial_step(idx: int) -> void:
 	_tutorial_title_lbl.text = ThemeManager.localize("ÖĞRETİCİ") + " · %d / %d" % [idx + 1, _tut_steps.size()]
 	_tutorial_tip_lbl.text = ThemeManager.localize(str(st.get("tip", "")))
 	_show_tutorial_hand(st.get("target", []))
+	_refresh_tutorial_score_visibility()
 	save_current_progress()
+
+
+## Öğretici adımlarında puan gizlenir (rehber puanları sayılmaz; oyuncunun dikkati hedefte kalsın).
+## Yer ayrılmış kalır (modulate), böylece öğretici bitince HUD kaymaz.
+func _refresh_tutorial_score_visibility() -> void:
+	if _score_holder != null and is_instance_valid(_score_holder):
+		_score_holder.modulate.a = 0.0 if _tut_step >= 0 else 1.0
 
 
 ## Öğreticiyi kapatır/atlar: zorunlu yerleştirme alanlarını kaldırır ve bölümü normal oynanır hale getirir.
@@ -2239,6 +2316,7 @@ func skip_tutorial() -> void:
 		return
 	AnalyticsManager.log_event("tutorial_skip", {"step": _tut_step + 1, "of": _tut_steps.size(), "stage": GameState.selected_stage})
 	_tut_step = -1
+	_refresh_tutorial_score_visibility()
 	_hide_tutorial_hand()
 	grid_board.set_tutorial_cells([])
 	if not GameState.tutorial_coins_claimed:
@@ -2278,6 +2356,7 @@ func _advance_tutorial(lines: int) -> void:
 	# Rehber bitti: serbest oyun
 	AnalyticsManager.log_event("tutorial_complete", {"steps": _tut_steps.size(), "stage": GameState.selected_stage})
 	_tut_step = -1
+	_refresh_tutorial_score_visibility()
 	grid_board.set_tutorial_cells([])
 	if not GameState.tutorial_coins_claimed:
 		GameState.tutorial_coins_claimed = true
@@ -2492,7 +2571,7 @@ func _show_all_clear_dopamine_banner(score_bonus: int, gold_bonus: int) -> void:
 func _on_fever_changed(charge: float, moves_left: int) -> void:
 	if _fever_row == null:
 		return
-	_fever_row.visible = (charge > 0.01 or moves_left > 0)
+	_fever_row.modulate.a = 1.0 if (charge > 0.01 or moves_left > 0) else 0.0
 	_fever_bar.value = clampf(charge, 0.0, 1.0)
 	if moves_left > 0:
 		_fever_lbl.text = "★ FEVER x2 (%d)" % moves_left
