@@ -1032,17 +1032,19 @@ func toggle_reduced_motion() -> bool:
 	return reduced_motion
 
 
-const FONT_ROUND_PATH: String = "res://assets/fonts/Fredoka-Variable.ttf"
+const FONT_ROUND_PATH: String = "res://assets/fonts/Nunito-Variable.ttf"
 
 
 func _setup_fonts() -> void:
 	font_body = _load_font(FONT_BODY_PATH, 500)
 	font_display = _load_font(FONT_DISPLAY_PATH, 900)
-	# Hamur temasında yuvarlak, tombul Fredoka; Fredoka'da olmayan harfler (Kiril, Asya) Rubik'ten gelir
+	if font_display != null and font_body != null:
+		font_display.fallbacks = [font_body]
+	# Hamur temasında yuvarlak uçlu ve tam Türkçe destekli Nunito; eksik harfler için Rubik yedek
 	if bool(get_theme_data().get("clay", false)) and ResourceLoader.exists(FONT_ROUND_PATH):
 		var rubik: Font = font_body
-		var r_body: Font = _load_font(FONT_ROUND_PATH, 500)
-		var r_disp: Font = _load_font(FONT_ROUND_PATH, 650)
+		var r_body: Font = _load_font(FONT_ROUND_PATH, 600)
+		var r_disp: Font = _load_font(FONT_ROUND_PATH, 800)
 		if r_body != null and r_disp != null:
 			if rubik != null:
 				r_body.fallbacks = [rubik]

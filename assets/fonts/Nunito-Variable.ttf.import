@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://ghqi0ynme41t"
-path="res://.godot/imported/Fredoka-Variable.ttf-be82ba9dfdb46f07e2455d8b62d90c28.fontdata"
+uid="uid://c34soniej2lkb"
+path="res://.godot/imported/Nunito-Variable.ttf-6f6325d3224193810a20dd678ce56bea.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Fredoka-Variable.ttf"
-dest_files=["res://.godot/imported/Fredoka-Variable.ttf-be82ba9dfdb46f07e2455d8b62d90c28.fontdata"]
+source_file="res://assets/fonts/Nunito-Variable.ttf"
+dest_files=["res://.godot/imported/Nunito-Variable.ttf-6f6325d3224193810a20dd678ce56bea.fontdata"]
 
 [params]
 
