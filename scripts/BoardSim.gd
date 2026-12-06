@@ -7,6 +7,12 @@ extends RefCounted
 ## - Buzlu blok (FROZEN_RELIC) ice_layers > 1 iken 1 katman kaybeder, <= 1 iken kırılır.
 ## - Çatlak taş (CRACKED_STONE) doğrudan veya komşu temizlemeyle hamlede en fazla 1 hasar alır.
 ## - Fever aktifken satır temizlendiğinde en fazla 2 normal blok deterministik sırayla ek temizlenir.
+## Hamle sonrası aşama (post_move) da ortaktır:
+## - Kombo serisi ve Fever dolumu/açılması (GridBoard.place_piece ile aynı sıra).
+## - Bomba (Lanetli Mühür) sayacı: süresi dolan bomba komşu boş hücreye 1-HP taş yayar.
+## - Özel Sonsuz'da her 4 hamlede bir dinamik engel.
+## Bomba ve dinamik engel tahtanın RNG'sini kullanır. Simülasyon RNG'nin KOPYASIYLA
+## (rng_seed/rng_state) çalışır, gerçek oyunun RNG'sini ilerletmez.
 
 
 static func snapshot_from_board(board) -> Dictionary:
@@ -25,6 +31,10 @@ static func snapshot_from_board(board) -> Dictionary:
 	hp.resize(n)
 	ice.resize(n)
 	lightning.resize(n)
+	var curse := PackedInt32Array()
+	var skip := PackedByteArray()
+	curse.resize(n)
+	skip.resize(n)
 	for r in range(R):
 		var row_off: int = r * C
 		for c in range(C):
@@ -38,6 +48,9 @@ static func snapshot_from_board(board) -> Dictionary:
 				hp[idx] = maxi(1, int(cell.get("hp", 1)))
 				ice[idx] = maxi(0, int(cell.get("ice_layers", 0)))
 				lightning[idx] = 1 if bool(cell.get("lightning", false)) else 0
+				curse[idx] = int(cell.get("curse_timer", 0))
+				skip[idx] = 1 if bool(cell.get("skip_next_tick", false)) else 0
+	var rng_obj: RandomNumberGenerator = board.get("_rng")
 	return {
 		"R": R,
 		"C": C,
@@ -48,6 +61,19 @@ static func snapshot_from_board(board) -> Dictionary:
 		"ice": ice,
 		"lightning": lightning,
 		"fever_moves_left": board.fever_moves_left,
+		"curse": curse,
+		"skip": skip,
+		# Hamle sonrası aşama için tahta durumu
+		"post_move": true,
+		"turn_counter": int(board.get("_turn_counter")),
+		"spawn_dynamic": bool(board.get("spawn_dynamic_endless")),
+		"rng_seed": rng_obj.seed if rng_obj != null else 0,
+		"rng_state": rng_obj.state if rng_obj != null else 0,
+		"fever_charge": float(board.get("fever_charge")),
+		"fever_per_line": float(AnalyticsManager.ab_value("fever_charge", 0.15)) if AnalyticsManager != null else 0.15,
+		"streak": int(board.get("streak_count")),
+		"combo_paused": bool(board.get("combo_paused")),
+		"round_moves": int(board.get("round_moves")),
 	}
 
 
@@ -62,6 +88,18 @@ static func clone_state(b: Dictionary) -> Dictionary:
 		"ice": (b["ice"] as PackedByteArray).duplicate(),
 		"lightning": (b["lightning"] as PackedByteArray).duplicate(),
 		"fever_moves_left": int(b.get("fever_moves_left", 0)),
+		"curse": (b["curse"] as PackedInt32Array).duplicate() if b.has("curse") else PackedInt32Array(),
+		"skip": (b["skip"] as PackedByteArray).duplicate() if b.has("skip") else PackedByteArray(),
+		"post_move": bool(b.get("post_move", false)),
+		"turn_counter": int(b.get("turn_counter", 0)),
+		"spawn_dynamic": bool(b.get("spawn_dynamic", false)),
+		"rng_seed": int(b.get("rng_seed", 0)),
+		"rng_state": int(b.get("rng_state", 0)),
+		"fever_charge": float(b.get("fever_charge", 0.0)),
+		"fever_per_line": float(b.get("fever_per_line", 0.15)),
+		"streak": int(b.get("streak", 0)),
+		"combo_paused": bool(b.get("combo_paused", false)),
+		"round_moves": int(b.get("round_moves", 0)),
 	}
 
 
@@ -96,6 +134,10 @@ static func apply_move(
 	var hp: PackedByteArray = state["hp"]
 	var ice: PackedByteArray = state["ice"]
 	var lightning: PackedByteArray = state["lightning"]
+	var has_curse: bool = state.has("curse") and (state["curse"] as PackedInt32Array).size() == occ.size()
+	var curse: PackedInt32Array = state["curse"] if has_curse else PackedInt32Array()
+	var skip: PackedByteArray = state["skip"] if has_curse else PackedByteArray()
+	state["turn_counter"] = int(state.get("turn_counter", 0)) + 1
 
 	var idx_in_piece: int = 0
 	for off in sh_cells:
@@ -104,6 +146,7 @@ static func apply_move(
 		var obs_t: int = LevelGenerator.ObstacleType.NONE
 		var ice_val: int = 0
 		var is_lightning: bool = false
+		var bomb_val: int = 0
 		if idx_in_piece == 0 and not specs.is_empty():
 			var spec_type: String = str(specs.get("type", ""))
 			if spec_type == "ice":
@@ -111,6 +154,7 @@ static func apply_move(
 				ice_val = maxi(1, int(specs.get("value", 2)))
 			elif spec_type == "bomb":
 				obs_t = LevelGenerator.ObstacleType.CURSED_SEAL
+				bomb_val = maxi(4, int(specs.get("value", 8)))
 			elif spec_type == "lightning":
 				is_lightning = true
 		occ[p_idx] = 1
@@ -118,6 +162,9 @@ static func apply_move(
 		hp[p_idx] = 1
 		ice[p_idx] = ice_val
 		lightning[p_idx] = 1 if is_lightning else 0
+		if has_curse:
+			curse[p_idx] = bomb_val
+			skip[p_idx] = 1 if bomb_val > 0 else 0  # bomba ilk tur koruması
 		idx_in_piece += 1
 
 	state["occ"] = occ
@@ -125,7 +172,220 @@ static func apply_move(
 	state["hp"] = hp
 	state["ice"] = ice
 	state["lightning"] = lightning
-	return resolve_clears(state)
+	if has_curse:
+		state["curse"] = curse
+		state["skip"] = skip
+	var res: Dictionary = resolve_clears(state)
+	if bool(state.get("post_move", false)) and has_curse:
+		res["post"] = post_move(state, res)
+	return res
+
+
+## Hamle sonrası aşama (temizlemeden sonra): seri + Fever dolumu, bomba sayacı, dinamik engel.
+## GridBoard.place_piece ile aynı sırada ve aynı RNG çağrı sırasıyla çalışır.
+static func post_move(state: Dictionary, res: Dictionary) -> Dictionary:
+	var lines_count: int = int(res["lines_count"])
+	# Kombo serisi (GridBoard.place_piece ile aynı)
+	var streak: int = int(state.get("streak", 0))
+	var paused: bool = bool(state.get("combo_paused", false))
+	var round_moves: int = int(state.get("round_moves", 0))
+	if lines_count > 0:
+		paused = false
+		streak += 1
+	elif paused and round_moves == 0:
+		paused = false
+		streak = 0
+	state["streak"] = streak
+	state["combo_paused"] = paused
+	state["round_moves"] = round_moves + 1
+	# Fever dolumu / açılması
+	var fever_activated: bool = false
+	if bool(res["was_fever"]):
+		state["fever_charge"] = float(state["fever_moves_left"]) / 5.0
+	elif lines_count > 0:
+		var per_line: float = float(state.get("fever_per_line", 0.15))
+		var ch: float = minf(1.0, float(state.get("fever_charge", 0.0)) + per_line * float(lines_count) + (per_line * 0.4 if streak >= 2 else 0.0))
+		state["fever_charge"] = ch
+		if ch >= 1.0:
+			state["fever_moves_left"] = 5
+			fever_activated = true
+	# Bomba sayacı ve dinamik engel: RNG kopyasıyla
+	var tick: Dictionary = tick_seals(state, func() -> RandomNumberGenerator:
+		return _state_rng(state)
+	)
+	var spawn: Dictionary = {}
+	if bool(state.get("spawn_dynamic", false)) and int(state.get("turn_counter", 0)) % 4 == 0:
+		spawn = spawn_dynamic(state, _state_rng(state))
+	_store_rng(state)
+	return {"tick": tick, "spawn": spawn, "fever_activated": fever_activated}
+
+
+## Simülasyon durumundaki RNG kopyası (ilk kullanımda kurulur, hamleler arasında sürer).
+static func _state_rng(state: Dictionary) -> RandomNumberGenerator:
+	if state.has("_rng_obj"):
+		return state["_rng_obj"]
+	var r := RandomNumberGenerator.new()
+	r.seed = int(state.get("rng_seed", 0))
+	r.state = int(state.get("rng_state", 0))
+	state["_rng_obj"] = r
+	return r
+
+
+static func _store_rng(state: Dictionary) -> void:
+	if state.has("_rng_obj"):
+		var r: RandomNumberGenerator = state["_rng_obj"]
+		state["rng_state"] = r.state
+		state.erase("_rng_obj")
+
+
+## Bomba (Lanetli Mühür) sayacını bir hamle ilerletir. get_rng yalnızca bir bomba
+## patladığında çağrılır (RNG gereksiz yere oluşturulmaz / ilerletilmez).
+## Döndürür: {"spread": [Vector2i], "expired": [Vector2i], "danger": [Vector2i], "min_danger": int}
+static func tick_seals(state: Dictionary, get_rng: Callable) -> Dictionary:
+	var R: int = state["R"]
+	var C: int = state["C"]
+	var act: PackedByteArray = state["act"]
+	var occ: PackedByteArray = state["occ"]
+	var obs: PackedByteArray = state["obs"]
+	var hp: PackedByteArray = state["hp"]
+	var ice: PackedByteArray = state["ice"]
+	var lightning: PackedByteArray = state["lightning"]
+	var curse: PackedInt32Array = state["curse"]
+	var skip: PackedByteArray = state["skip"]
+	var seals: Array[Vector2i] = []
+	var empty_total: int = 0
+	for r in range(R):
+		for c in range(C):
+			var idx: int = r * C + c
+			if act[idx] == 0:
+				continue
+			if occ[idx] == 0:
+				empty_total += 1
+			elif obs[idx] == LevelGenerator.ObstacleType.CURSED_SEAL:
+				seals.append(Vector2i(c, r))
+	var spread: Array[Vector2i] = []
+	var expired: Array[Vector2i] = []
+	var danger: Array[Vector2i] = []
+	var min_danger: int = 99
+	for sp in seals:
+		var idx: int = sp.y * C + sp.x
+		if occ[idx] == 0 or obs[idx] != LevelGenerator.ObstacleType.CURSED_SEAL:
+			continue
+		if skip[idx] == 1:
+			skip[idx] = 0
+			continue
+		var cur_t: int = curse[idx] - 1
+		if cur_t <= 0:
+			if empty_total >= 2:
+				var nbs: Array[Vector2i] = []
+				for d in SEAL_DIRS:
+					var nb: Vector2i = sp + d
+					if nb.x >= 0 and nb.x < C and nb.y >= 0 and nb.y < R:
+						var nidx: int = nb.y * C + nb.x
+						if act[nidx] == 1 and occ[nidx] == 0:
+							nbs.append(nb)
+				if not nbs.is_empty():
+					var rng: RandomNumberGenerator = get_rng.call()
+					var target: Vector2i = nbs[rng.randi_range(0, nbs.size() - 1)]
+					var tidx: int = target.y * C + target.x
+					occ[tidx] = 1
+					obs[tidx] = LevelGenerator.ObstacleType.CRACKED_STONE
+					hp[tidx] = 1
+					ice[tidx] = 0
+					lightning[tidx] = 0
+					curse[tidx] = 0
+					skip[tidx] = 0
+					empty_total -= 1
+					spread.append(target)
+			# Bomba bir kez yaydıktan sonra 1-HP çatlak taşa dönüşür
+			obs[idx] = LevelGenerator.ObstacleType.CRACKED_STONE
+			hp[idx] = 1
+			curse[idx] = 0
+			expired.append(sp)
+		else:
+			curse[idx] = cur_t
+			if cur_t <= 3:
+				danger.append(sp)
+				min_danger = mini(min_danger, cur_t)
+	state["occ"] = occ
+	state["obs"] = obs
+	state["hp"] = hp
+	state["ice"] = ice
+	state["lightning"] = lightning
+	state["curse"] = curse
+	state["skip"] = skip
+	return {"spread": spread, "expired": expired, "danger": danger, "min_danger": min_danger}
+
+
+const SEAL_DIRS: Array[Vector2i] = [
+	Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+	Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)
+]
+
+
+## Özel Sonsuz dinamik engeli. Boş hücre 12'den azsa hiçbir şey yapmaz (RNG ilerlemez).
+## Döndürür: {} ya da {"pos", "kind" ("rune"|"stone"|"ice"|"seal"), "hp", "pal_idx", "rune_id"}
+static func spawn_dynamic(state: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var R: int = state["R"]
+	var C: int = state["C"]
+	var act: PackedByteArray = state["act"]
+	var occ: PackedByteArray = state["occ"]
+	var obs: PackedByteArray = state["obs"]
+	var empties: Array[Vector2i] = []
+	var bombs: int = 0
+	for r in range(R):
+		for c in range(C):
+			var idx: int = r * C + c
+			if act[idx] == 1 and occ[idx] == 0:
+				empties.append(Vector2i(c, r))
+			elif occ[idx] == 1 and obs[idx] == LevelGenerator.ObstacleType.CURSED_SEAL:
+				bombs += 1
+	if empties.size() < 12:
+		return {}
+	var pick: Vector2i = empties[rng.randi_range(0, empties.size() - 1)]
+	var roll: float = rng.randf()
+	var pal_idx: int = rng.randi_range(0, PieceLibrary.PALETTE_ORDER.size() - 1)
+	var rune_id: int = rng.randi_range(0, 5)
+	var kind: String = "rune"
+	var hp_v: int = 1
+	if roll < 0.34:
+		kind = "rune"
+	elif roll < 0.62:
+		kind = "stone"
+		hp_v = 1 if rng.randf() < 0.6 else 2
+	elif roll < 0.84 or bombs >= 2:
+		kind = "ice"
+	else:
+		kind = "seal"
+	var idx2: int = pick.y * C + pick.x
+	var hp: PackedByteArray = state["hp"]
+	var ice: PackedByteArray = state["ice"]
+	var lightning: PackedByteArray = state["lightning"]
+	var curse: PackedInt32Array = state["curse"]
+	var skip: PackedByteArray = state["skip"]
+	occ[idx2] = 1
+	lightning[idx2] = 0
+	ice[idx2] = 2 if kind == "ice" else 0
+	hp[idx2] = hp_v
+	curse[idx2] = 7 if kind == "seal" else 0
+	skip[idx2] = 1 if kind == "seal" else 0
+	match kind:
+		"rune":
+			obs[idx2] = LevelGenerator.ObstacleType.NONE
+		"stone":
+			obs[idx2] = LevelGenerator.ObstacleType.CRACKED_STONE
+		"ice":
+			obs[idx2] = LevelGenerator.ObstacleType.FROZEN_RELIC
+		"seal":
+			obs[idx2] = LevelGenerator.ObstacleType.CURSED_SEAL
+	state["occ"] = occ
+	state["obs"] = obs
+	state["hp"] = hp
+	state["ice"] = ice
+	state["lightning"] = lightning
+	state["curse"] = curse
+	state["skip"] = skip
+	return {"pos": pick, "kind": kind, "hp": hp_v, "pal_idx": pal_idx, "rune_id": rune_id}
 
 
 ## Tahta üzerindeki tamamlanmış satır/sütun temizlemelerini, yıldırım (+) patlamalarını,

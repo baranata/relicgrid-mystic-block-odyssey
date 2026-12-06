@@ -997,6 +997,12 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 			moves_since_clear += 1
 	round_moves += 1
 
+	# Fever ek temizlemeleri bomba sayacından ÖNCE uygulanır (BoardSim ile aynı sıra: önce tüm temizleme)
+	for ep_var in sim_res["fever_extras"]:
+		var ep: Vector2i = ep_var
+		_spawn_pooled_wave_pop(ep.y, ep.x, Color("#FDE047"), 0.0)
+		cells[ep.y][ep.x] = _make_empty_cell(true)
+
 	var curse_spread_count: int = _tick_cursed_seals()
 
 	if spawn_dynamic_endless and (_turn_counter % 4 == 0):
@@ -1032,10 +1038,6 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 	var fever_activated: bool = false
 	if was_fever:
 		total_gained *= 2
-		for ep_var in sim_res["fever_extras"]:
-			var ep: Vector2i = ep_var
-			_spawn_pooled_wave_pop(ep.y, ep.x, Color("#FDE047"), 0.0)
-			cells[ep.y][ep.x] = _make_empty_cell(true)
 		fever_moves_left = int(sim_state["fever_moves_left"])
 		fever_charge = float(fever_moves_left) / 5.0
 	elif lines_count > 0:
@@ -1175,115 +1177,86 @@ func get_combo_finisher_shapes(shape_pool: Array[Dictionary]) -> Dictionary:
 
 func _spawn_dynamic_special_tile() -> void:
 	_static_dirty = true
-	var empties: Array[Vector2i] = []
-	for r in range(rows):
-		for c in range(cols):
-			if bool(cells[r][c]["active"]) and not bool(cells[r][c]["occupied"]):
-				empties.append(Vector2i(c, r))
-	if empties.size() < 12:
+	# Kural ve RNG çağrıları ortak simülatörde (BoardSim.spawn_dynamic): tepsi planlayıcı da aynısını görür.
+	var st: Dictionary = BoardSim.snapshot_from_board(self)
+	var sp: Dictionary = BoardSim.spawn_dynamic(st, _rng)
+	if sp.is_empty():
 		return
-
-	var pick: Vector2i = empties[_rng.randi_range(0, empties.size() - 1)]
-	var roll: float = _rng.randf()
-	var pal_id: String = str(PieceLibrary.PALETTE_ORDER[_rng.randi_range(0, PieceLibrary.PALETTE_ORDER.size() - 1)])
-	var rune_id: int = _rng.randi_range(0, 5)
-
-	if roll < 0.34:
-		cells[pick.y][pick.x] = {
-			"active": true, "occupied": true, "obstacle": LevelGenerator.ObstacleType.NONE,
-			"hp": 1, "max_hp": 1, "ice_layers": 0, "curse_timer": 0, "curse_max": 7,
-			"skip_next_tick": false, "palette_id": pal_id, "rune_id": rune_id,
-			"special_rune": true, "pop_t": 0.0, "flash_t": 1.0
-		}
-	elif roll < 0.62:
-		cells[pick.y][pick.x] = {
-			"active": true, "occupied": true, "obstacle": LevelGenerator.ObstacleType.CRACKED_STONE,
-			"hp": 1 if _rng.randf() < 0.6 else 2, "max_hp": 2, "ice_layers": 0, "curse_timer": 0, "curse_max": 7,
-			"skip_next_tick": false, "palette_id": "relic_stone", "rune_id": 0,
-			"special_rune": false, "pop_t": 0.0, "flash_t": 0.8
-		}
-	elif roll < 0.84 or get_bomb_count() >= 2:
-		cells[pick.y][pick.x] = {
-			"active": true, "occupied": true, "obstacle": LevelGenerator.ObstacleType.FROZEN_RELIC,
-			"hp": 1, "max_hp": 1, "ice_layers": 2, "curse_timer": 0, "curse_max": 7,
-			"skip_next_tick": false, "palette_id": pal_id, "rune_id": rune_id,
-			"special_rune": false, "pop_t": 0.0, "flash_t": 0.8
-		}
-	else:
-		cells[pick.y][pick.x] = {
-			"active": true, "occupied": true, "obstacle": LevelGenerator.ObstacleType.CURSED_SEAL,
-			"hp": 1, "max_hp": 1, "ice_layers": 0, "curse_timer": 7, "curse_max": 7,
-			"skip_next_tick": true, "palette_id": "amethyst", "rune_id": rune_id,
-			"special_rune": false, "pop_t": 0.0, "flash_t": 0.8
-		}
+	var pick: Vector2i = sp["pos"]
+	var pal_id: String = str(PieceLibrary.PALETTE_ORDER[int(sp["pal_idx"])])
+	var rune_id: int = int(sp["rune_id"])
+	match str(sp["kind"]):
+		"rune":
+			cells[pick.y][pick.x] = {
+				"active": true, "occupied": true, "obstacle": LevelGenerator.ObstacleType.NONE,
+				"hp": 1, "max_hp": 1, "ice_layers": 0, "curse_timer": 0, "curse_max": 7,
+				"skip_next_tick": false, "palette_id": pal_id, "rune_id": rune_id,
+				"special_rune": true, "pop_t": 0.0, "flash_t": 1.0
+			}
+		"stone":
+			cells[pick.y][pick.x] = {
+				"active": true, "occupied": true, "obstacle": LevelGenerator.ObstacleType.CRACKED_STONE,
+				"hp": int(sp["hp"]), "max_hp": 2, "ice_layers": 0, "curse_timer": 0, "curse_max": 7,
+				"skip_next_tick": false, "palette_id": "relic_stone", "rune_id": 0,
+				"special_rune": false, "pop_t": 0.0, "flash_t": 0.8
+			}
+		"ice":
+			cells[pick.y][pick.x] = {
+				"active": true, "occupied": true, "obstacle": LevelGenerator.ObstacleType.FROZEN_RELIC,
+				"hp": 1, "max_hp": 1, "ice_layers": 2, "curse_timer": 0, "curse_max": 7,
+				"skip_next_tick": false, "palette_id": pal_id, "rune_id": rune_id,
+				"special_rune": false, "pop_t": 0.0, "flash_t": 0.8
+			}
+		_:
+			cells[pick.y][pick.x] = {
+				"active": true, "occupied": true, "obstacle": LevelGenerator.ObstacleType.CURSED_SEAL,
+				"hp": 1, "max_hp": 1, "ice_layers": 0, "curse_timer": 7, "curse_max": 7,
+				"skip_next_tick": true, "palette_id": "amethyst", "rune_id": rune_id,
+				"special_rune": false, "pop_t": 0.0, "flash_t": 0.8
+			}
 
 
 ## Bomba / Lanetli Mühür sayacı: skip_next_tick == true ise ilk turda azalmaz!
+## Kural ve RNG çağrıları ortak simülatörde (BoardSim.tick_seals); burada sadece hücreler ve efektler.
 func _tick_cursed_seals() -> int:
 	_static_dirty = true
-	var seals: Array[Vector2i] = []
-	var empty_active_total: int = 0
+	var st: Dictionary = BoardSim.snapshot_from_board(self)
+	var res: Dictionary = BoardSim.tick_seals(st, func() -> RandomNumberGenerator:
+		return _rng
+	)
+	var curse: PackedInt32Array = st["curse"]
+	var skip: PackedByteArray = st["skip"]
 	for r in range(rows):
 		for c in range(cols):
 			var cell: Dictionary = cells[r][c]
-			if not bool(cell["active"]):
-				continue
-			if not bool(cell["occupied"]):
-				empty_active_total += 1
-			elif int(cell["obstacle"]) == LevelGenerator.ObstacleType.CURSED_SEAL:
-				seals.append(Vector2i(c, r))
-
-	var spread_total: int = 0
-	var min_danger_tick: int = 99
-	var dirs: Array[Vector2i] = [
-		Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
-		Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)
-	]
-
-	for sp in seals:
+			if bool(cell["occupied"]) and int(cell["obstacle"]) == LevelGenerator.ObstacleType.CURSED_SEAL:
+				var idx: int = r * cols + c
+				cell["curse_timer"] = curse[idx]
+				cell["skip_next_tick"] = skip[idx] == 1
+	var spread: Array = res["spread"]
+	for target in spread:
+		cells[target.y][target.x] = {
+			"active": true, "occupied": true, "obstacle": LevelGenerator.ObstacleType.CRACKED_STONE,
+			"hp": 1, "max_hp": 1, "ice_layers": 0, "curse_timer": 0, "curse_max": 7,
+			"skip_next_tick": false, "palette_id": "relic_stone", "rune_id": 0,
+			"special_rune": false, "pop_t": 0.0, "flash_t": 1.0
+		}
+		JuicyEffectsManager.burst_at(get_cell_global_center(target.y, target.x), Color("#C084FC"), 10)
+	# Bomba 1 kez taş yaydıktan sonra sonsuz döngüye girmek yerine 1-HP çatlak taşa dönüşür
+	for sp in res["expired"]:
 		var cell: Dictionary = cells[sp.y][sp.x]
-		if not bool(cell["occupied"]) or int(cell["obstacle"]) != LevelGenerator.ObstacleType.CURSED_SEAL:
-			continue
-		if bool(cell.get("skip_next_tick", false)):
-			cell["skip_next_tick"] = false
-			continue
-
-		var cur_t: int = int(cell["curse_timer"]) - 1
-		if cur_t <= 0:
-			if empty_active_total >= 2:
-				var neighbor_empties: Array[Vector2i] = []
-				for d in dirs:
-					var nb: Vector2i = sp + d
-					if _in_bounds(nb.y, nb.x) and bool(cells[nb.y][nb.x]["active"]) and not bool(cells[nb.y][nb.x]["occupied"]):
-						neighbor_empties.append(nb)
-				if not neighbor_empties.is_empty():
-					var target: Vector2i = neighbor_empties[_rng.randi_range(0, neighbor_empties.size() - 1)]
-					cells[target.y][target.x] = {
-						"active": true, "occupied": true, "obstacle": LevelGenerator.ObstacleType.CRACKED_STONE,
-						"hp": 1, "max_hp": 1, "ice_layers": 0, "curse_timer": 0, "curse_max": 7,
-						"skip_next_tick": false, "palette_id": "relic_stone", "rune_id": 0,
-						"special_rune": false, "pop_t": 0.0, "flash_t": 1.0
-					}
-					empty_active_total -= 1
-					spread_total += 1
-					JuicyEffectsManager.burst_at(get_cell_global_center(target.y, target.x), Color("#C084FC"), 10)
-			# Bomba 1 kez taş yaydıktan sonra sonsuz döngüye girmek yerine 1-HP çatlak taşa dönüşür
-			cell["obstacle"] = LevelGenerator.ObstacleType.CRACKED_STONE
-			cell["hp"] = 1
-			cell["max_hp"] = 1
-			cell["curse_timer"] = 0
-			cell["palette_id"] = "relic_stone"
-			cell["flash_t"] = 1.0
-		else:
-			cell["curse_timer"] = cur_t
-			if cur_t <= 3:
-				cell["pop_t"] = 0.25
-				min_danger_tick = mini(min_danger_tick, cur_t)
-
-	if min_danger_tick <= 3 and spread_total == 0:
+		cell["obstacle"] = LevelGenerator.ObstacleType.CRACKED_STONE
+		cell["hp"] = 1
+		cell["max_hp"] = 1
+		cell["curse_timer"] = 0
+		cell["palette_id"] = "relic_stone"
+		cell["flash_t"] = 1.0
+	for sp in res["danger"]:
+		cells[sp.y][sp.x]["pop_t"] = 0.25
+	var min_danger_tick: int = int(res["min_danger"])
+	if min_danger_tick <= 3 and spread.is_empty():
 		AudioManager.play_bomb_tick(min_danger_tick)
-
-	return spread_total
+	return spread.size()
 
 
 func _compute_piece_visual_center(coords: Array[Vector2i]) -> Vector2:

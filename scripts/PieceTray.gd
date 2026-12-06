@@ -35,6 +35,8 @@ var last_plan_moves: Array = []
 
 var _rng := RandomNumberGenerator.new()
 var _block_spawner: BlockSpawner = null
+## Son tepsi doğrulamasının arama sonucu (analitik ve testler için).
+var last_search: String = ""
 var _max_shape_tier: int = 2
 var _interaction_locked: bool = false
 
@@ -248,21 +250,26 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 
 	if grid_board != null:
 		var snap_final: Dictionary = _board_snapshot()
-		var ev_final: Dictionary = _sim_eval_tray(snap_final, slots)
+		var ev_final: Dictionary = _sim_eval_tray_deep(snap_final, slots)
 		if last_plan_solvable and not bool(ev_final["solvable"]):
-			# Sonradan eklenen buz/özel özellik çözülebilirliği bozduysa temizle
-			for i in range(SLOT_COUNT):
-				var sp: Dictionary = slots[i].get("specs", {})
-				if str(sp.get("type", "")) == "ice":
-					slots[i]["specs"] = {}
-			ev_final = _sim_eval_tray(snap_final, slots)
+			# Sonradan eklenen buz/bomba özelliği çözülebilirliği bozduysa önce buzu, gerekirse bombayı kaldır
+			for strip_type in ["ice", "bomb"]:
+				for i in range(SLOT_COUNT):
+					var sp: Dictionary = slots[i].get("specs", {})
+					if str(sp.get("type", "")) == strip_type:
+						slots[i]["specs"] = {}
+				ev_final = _sim_eval_tray_deep(snap_final, slots)
+				if bool(ev_final["solvable"]):
+					break
 		last_plan_solvable = bool(ev_final["solvable"])
 		last_plan_moves = ev_final["moves"]
+		last_search = str(ev_final.get("search", "greedy"))
 		if is_block_blast and grid_board.rows == 8 and grid_board.cols == 8 and not last_plan_solvable:
 			AnalyticsManager.log_event("unsolvable_tray", {
 				"mode": str(grid_board.scoring_mode),
 				"placed": int(ev_final["placed"]),
 				"occupancy": snappedf(occupancy, 0.01),
+				"search": last_search,
 			})
 
 	queue_redraw()
@@ -522,6 +529,32 @@ func _update_drag(global_pointer: Vector2) -> void:
 	queue_redraw()
 
 
+## Sürükle-bırak olmadan yerleştirme (bot, test ve erişilebilirlik için). Sürükle-bırakla aynı akış.
+func place_slot_at(slot_idx: int, anchor: Vector2i) -> Dictionary:
+	if grid_board == null or slot_idx < 0 or slot_idx >= SLOT_COUNT or slots[slot_idx].is_empty():
+		return {"placed": false}
+	var summary: Dictionary = grid_board.place_piece(slots[slot_idx], anchor)
+	if bool(summary.get("placed", false)):
+		_after_place(slot_idx, summary)
+	return summary
+
+
+func _after_place(slot_idx: int, summary: Dictionary) -> void:
+	slots[slot_idx] = {}
+	queue_redraw()
+	var tray_emptied: bool = is_tray_empty()
+	piece_placed_from_tray.emit(summary)
+	if not _interaction_locked:
+		if tray_emptied:
+			# 3'lü tur bitti: kombo kuralı (tur içinde temizleme yoksa duraklat / kopar)
+			if grid_board != null:
+				grid_board.end_round()
+			refill_tray()
+		else:
+			check_moves_still_possible()
+	turn_finished.emit(summary, tray_emptied)
+
+
 func _finish_drag(global_pointer: Vector2) -> void:
 	if _dragging_slot < 0:
 		return
@@ -543,20 +576,7 @@ func _finish_drag(global_pointer: Vector2) -> void:
 			placed_ok = bool(summary.get("placed", false))
 
 	if placed_ok:
-		slots[slot_idx] = {}
-		queue_redraw()
-		var tray_emptied: bool = is_tray_empty()
-		piece_placed_from_tray.emit(summary)
-
-		if not _interaction_locked:
-			if tray_emptied:
-				# 3'lü tur bitti: kombo kuralı (tur içinde temizleme yoksa duraklat / kopar)
-				if grid_board != null:
-					grid_board.end_round()
-				refill_tray()
-			else:
-				check_moves_still_possible()
-		turn_finished.emit(summary, tray_emptied)
+		_after_place(slot_idx, summary)
 	else:
 		AudioManager.play_invalid()
 		_return_anim_slot = slot_idx
@@ -713,7 +733,8 @@ func _sim_apply(b: Dictionary, sh_cells: Array, ax: int, ay: int, specs: Diction
 
 
 ## Parça için en iyi yer: sıfır dizi tahsisiyle (önbellekli PackedInt32Array) çalışır.
-func _sim_best_move(b: Dictionary, sh: Dictionary) -> Dictionary:
+## out_list verilirse tüm geçerli konumlar {x, y, lines, score} olarak eklenir (derin arama için).
+func _sim_best_move(b: Dictionary, sh: Dictionary, out_list: Variant = null) -> Dictionary:
 	var R: int = b["R"]
 	var C: int = b["C"]
 	var sh_cells: Array = sh["cells"]
@@ -773,6 +794,8 @@ func _sim_best_move(b: Dictionary, sh: Dictionary) -> Dictionary:
 				if _sim_pc[c] > 0 and _sim_pc[c] == _sim_col_empty[c]:
 					lines += 1
 			var score: int = lines * 1000 + contacts
+			if out_list != null:
+				(out_list as Array).append({"x": ax, "y": ay, "lines": lines, "score": score})
 			if score > best_score:
 				best_score = score
 				best = {"x": ax, "y": ay, "lines": lines}
@@ -805,6 +828,78 @@ func _sim_eval_tray(b: Dictionary, shapes: Array) -> Dictionary:
 		if solvable and lines >= 1:
 			break
 	return best
+
+
+## Hızlı arama (her parça için tek en iyi konum) çözüm bulamazsa sınırlı derin arama:
+## her parça için en iyi DEEP_TOP_K konum, toplam en fazla DEEP_BUDGET hamle simülasyonu.
+## Hızlı arama asla yanlışlıkla "çözülebilir" demez; derin arama sadece kaçırdığı çözümleri bulur.
+## Sonuç "search": "greedy" | "deep" (derin aramayla bulundu) | "exhausted" (aday konumlar
+## kesilmeden tümü denendi: gerçekten çözümsüz) | "topk" (kesilmiş adaylar denendi) | "budget".
+const DEEP_TOP_K: int = 6
+const DEEP_BUDGET: int = 260
+
+
+func _sim_eval_tray_deep(b: Dictionary, shapes: Array, budget: Array = []) -> Dictionary:
+	var ev: Dictionary = _sim_eval_tray(b, shapes)
+	if bool(ev["solvable"]):
+		ev["search"] = "greedy"
+		return ev
+	if budget.is_empty():
+		budget.append(DEEP_BUDGET)
+	var truncated: Array = [false]
+	var idxs: Array = []
+	for i in range(shapes.size()):
+		if not (shapes[i] as Dictionary).is_empty():
+			idxs.append(i)
+	var found: Variant = _deep_search(BoardSim.clone_state(b), shapes, idxs, budget, truncated)
+	if found != null:
+		var moves: Array = []
+		var lines: int = 0
+		for m in found:
+			lines += int(m["lines"])
+			moves.append({"slot": int(m["slot"]), "x": int(m["x"]), "y": int(m["y"])})
+		return {"solvable": true, "lines": lines, "placed": moves.size(), "moves": moves, "search": "deep"}
+	ev["search"] = "budget" if int(budget[0]) <= 0 else ("topk" if bool(truncated[0]) else "exhausted")
+	return ev
+
+
+func _deep_search(st: Dictionary, shapes: Array, remaining: Array, budget: Array, truncated: Array) -> Variant:
+	if remaining.is_empty():
+		return []
+	var tried_ids: Dictionary = {}
+	for k in range(remaining.size()):
+		var idx: int = remaining[k]
+		var sh: Dictionary = shapes[idx]
+		var specs: Dictionary = sh.get("specs", {}) if typeof(sh.get("specs", {})) == TYPE_DICTIONARY else {}
+		# Aynı şekil (özelliksiz) bu seviyede bir kez denenir
+		var sig: String = str(sh.get("id", "")) + str(specs)
+		if tried_ids.has(sig):
+			continue
+		tried_ids[sig] = true
+		var cands: Array = []
+		_sim_best_move(st, sh, cands)
+		if cands.is_empty():
+			continue
+		if remaining.size() == 1:
+			var c1: Dictionary = cands[0]
+			return [{"slot": idx, "x": int(c1["x"]), "y": int(c1["y"]), "lines": int(c1["lines"])}]
+		cands.sort_custom(func(a: Dictionary, b2: Dictionary) -> bool: return int(a["score"]) > int(b2["score"]))
+		var lim: int = mini(DEEP_TOP_K, cands.size())
+		if lim < cands.size():
+			truncated[0] = true
+		var rest: Array = remaining.duplicate()
+		rest.remove_at(k)
+		for ci in range(lim):
+			if int(budget[0]) <= 0:
+				return null
+			budget[0] = int(budget[0]) - 1
+			var c: Dictionary = cands[ci]
+			var st2: Dictionary = BoardSim.clone_state(st)
+			var res: Dictionary = BoardSim.apply_move(st2, sh["cells"], int(c["x"]), int(c["y"]), specs)
+			var sub: Variant = _deep_search(st2, shapes, rest, budget, truncated)
+			if sub != null:
+				return [{"slot": idx, "x": int(c["x"]), "y": int(c["y"]), "lines": int(res["lines_count"])}] + (sub as Array)
+	return null
 
 
 func _shape_weight(sh: Dictionary, occupancy: float) -> float:
@@ -944,6 +1039,20 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 	if in_combo_chain and best_used_rescue:
 		_combo_rescue_piece_given = true
 
+	# Hızlı arama hiçbir seti çözemediyse: en çok parçası sığan adayları sınırlı derin aramayla yeniden dene
+	# (hızlı arama çözülebilir bir seti kaçırabiliyordu). Ortak bütçe: takılma olmasın.
+	var plan_budget: Array = [DEEP_BUDGET]
+	if not bool(best_ev["solvable"]) and not best_partial_set.is_empty():
+		var deep_ev: Dictionary = _sim_eval_tray_deep(b, best_partial_set, plan_budget)
+		if bool(deep_ev["solvable"]):
+			best_set = best_partial_set
+			best_ev = deep_ev
+		elif not best_set.is_empty() and best_set != best_partial_set:
+			deep_ev = _sim_eval_tray_deep(b, best_set, plan_budget)
+			if bool(deep_ev["solvable"]):
+				best_ev = deep_ev
+		last_search = str(best_ev.get("search", deep_ev.get("search", "")))
+
 	if guarantee_fit and not bool(best_ev["solvable"]):
 		var small: Array = []
 		for sh in fitting:
@@ -962,7 +1071,7 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 			fallback_candidates.append([_weighted_pick(small, 1.0, {}), _weighted_pick(small, 1.0, {}), mono])
 		fallback_candidates.append([mono, mono, mono])
 		for cand in fallback_candidates:
-			var fev: Dictionary = _sim_eval_tray(b, cand)
+			var fev: Dictionary = _sim_eval_tray_deep(b, cand, plan_budget)
 			if bool(fev["solvable"]):
 				best_set = cand
 				best_ev = fev
@@ -980,6 +1089,7 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 			"mode": str(grid_board.scoring_mode),
 			"placed": int(best_ev["placed"]),
 			"occupancy": snappedf(occupancy, 0.01),
+			"search": str(best_ev.get("search", "greedy")),
 		})
 
 	last_plan_solvable = bool(best_ev["solvable"])
