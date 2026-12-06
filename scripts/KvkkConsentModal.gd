@@ -5,6 +5,11 @@ signal decided(granted: bool)
 
 
 func _ready() -> void:
+	# UMP (AB/İngiltere) zaten onay kararını aldıysa kullanıcıya ikinci kez sorma.
+	if AnalyticsManager.has_consent_decision:
+		decided.emit(AnalyticsManager.consent_granted)
+		queue_free()
+		return
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	z_index = 65
@@ -57,13 +62,13 @@ func _build_ui() -> void:
 		"6698 sayılı KVKK ve Google Play Gizlilik Politikası kapsamında:\n\n"
 		+ "• Toplanan Veriler: Skor, rekor, kombo/satır sayıları, oyun süresi, mod/tema/dil, kullanılan jokerler, Battle Pass ilerlemesi ve anonim rastgele oyuncu kimliği (UUID).\n\n"
 		+ "• Toplanmayan Veriler: Gerçek ad, T.C. kimlik, telefon, rehber veya kesin konum kesinlikle toplanmaz.\n\n"
-		+ "• Amaç: Oyun dengesi, performans iyileştirme ve mağaza sürümlerinde Google Play Faturalandırma / AdMob / Firebase hizmetleri.\n\n"
+		+ "• Amaç: Oyun dengesi, performans iyileştirme, Google UMP onay yönetimi, Google AdMob (onay yoksa yalnızca kişiselleştirilmemiş reklam) ve Google Play Faturalandırma.\n\n"
 		+ "• Haklarınız (KVKK m.11): Ayarlar > KVKK & Gizlilik ekranından onayınızı her zaman değiştirebilir veya yerel verilerinizi silebilirsiniz."
 		if is_tr else
 		"Under Google Play Privacy Policy & Data Protection laws:\n\n"
 		+ "• Collected Gameplay Data: Scores, best records, combos/lines cleared, session duration, mode/theme/language, boosters used, Battle Pass progress, and an anonymous random UUID.\n\n"
 		+ "• Never Collected: Real name, phone number, contacts, camera/mic, or precise location.\n\n"
-		+ "• Purpose: Gameplay balancing, performance optimization, and store services (Google Play Billing / AdMob / Firebase).\n\n"
+		+ "• Purpose: Gameplay balancing, performance optimization, Google UMP consent management, Google AdMob (non-personalized ads only if declined), and Google Play Billing.\n\n"
 		+ "• Your Rights: You can change consent or wipe local telemetry anytime in Settings > Privacy."
 	)
 	var body := ThemeManager.make_label(full_text, 16, "text_main", false)

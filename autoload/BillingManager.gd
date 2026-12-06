@@ -1,7 +1,9 @@
 extends Node
+const PlayBillingBackend := preload("res://scripts/platform/PlayBillingBackend.gd")
 ## Google Play Billing (Uygulama İçi Satın Alma) Adaptörü.
 ## Android üzerinde GodotGooglePlayBilling eklentisi varsa gerçek faturalandırmayı kullanır;
 ## geliştirme / debug sürümlerinde test amaçlı yerel akışı güvenle çalıştırır.
+## Release derlemede sahte/bedava satın alma KESİNLİKLE kapalıdır.
 
 signal purchase_completed(sku: String, success: bool)
 signal sku_details_loaded(prices: Dictionary)
@@ -29,28 +31,44 @@ const CONSUMABLE_SKUS: Array[String] = [
 	SKU_COINS_5000
 ]
 
+var _backend: RefCounted = null
 var _billing: Object = null
 var _connected: bool = false
 var _pending_callbacks: Dictionary = {} # sku -> Callable
 var _sku_prices: Dictionary = {} # sku -> formatted localized price
-var _processed_tokens: Dictionary = {} # purchase_token -> true (çift kredi koruması)
+var _processed_tokens: Dictionary = {} # purchase_token -> true (bellek + kalıcı depo)
+var _force_release_mode_for_test: bool = false
 
 
 func _ready() -> void:
-	if Engine.has_singleton("GodotGooglePlayBilling"):
-		_billing = Engine.get_singleton("GodotGooglePlayBilling")
-		if _billing != null:
-			_billing.connect("connected", _on_billing_connected)
-			_billing.connect("disconnected", _on_billing_disconnected)
-			_billing.connect("purchases_updated", _on_purchases_updated)
-			_billing.connect("purchase_error", _on_purchase_error)
-			if _billing.has_signal("sku_details_query_completed"):
-				_billing.connect("sku_details_query_completed", _on_sku_details_query_completed)
-			_billing.startConnection()
+	_backend = PlayBillingBackend.new()
+	_billing = _backend.get_plugin()
+	if _billing != null:
+		_connect_plugin_signals(_billing)
+		_backend.start_connection()
+
+
+func _connect_plugin_signals(plugin: Object) -> void:
+	if plugin.has_signal("connected") and not plugin.is_connected("connected", _on_billing_connected):
+		plugin.connect("connected", _on_billing_connected)
+	if plugin.has_signal("disconnected") and not plugin.is_connected("disconnected", _on_billing_disconnected):
+		plugin.connect("disconnected", _on_billing_disconnected)
+	if plugin.has_signal("purchases_updated") and not plugin.is_connected("purchases_updated", _on_purchases_updated):
+		plugin.connect("purchases_updated", _on_purchases_updated)
+	if plugin.has_signal("purchase_error") and not plugin.is_connected("purchase_error", _on_purchase_error):
+		plugin.connect("purchase_error", _on_purchase_error)
+	if plugin.has_signal("sku_details_query_completed") and not plugin.is_connected("sku_details_query_completed", _on_sku_details_query_completed):
+		plugin.connect("sku_details_query_completed", _on_sku_details_query_completed)
 
 
 func is_live_billing_available() -> bool:
+	if _backend != null and _backend.is_available():
+		return true
 	return _billing != null and _connected
+
+
+func _allow_debug_purchase() -> bool:
+	return OS.is_debug_build() and not _force_release_mode_for_test
 
 
 func get_formatted_price(sku: String, fallback: String = "AL") -> String:
@@ -59,14 +77,32 @@ func get_formatted_price(sku: String, fallback: String = "AL") -> String:
 
 
 func purchase_product(sku: String, on_done: Callable) -> void:
+	# Premium sezon kartı zaten açıksa tekrar satma / boşa tüketme
+	if sku == SKU_PREMIUM_PASS and BattlePass.premium:
+		purchase_completed.emit(sku, false)
+		if on_done.is_valid():
+			on_done.call(false)
+		return
+	# Kalıcı ürünler zaten sahiplenildiyse tekrar satma
+	if sku == SKU_NO_ADS and GameState.no_ads:
+		purchase_completed.emit(sku, false)
+		if on_done.is_valid():
+			on_done.call(false)
+		return
+	if sku == SKU_STARTER_PACK and GameState.starter_pack_bought:
+		purchase_completed.emit(sku, false)
+		if on_done.is_valid():
+			on_done.call(false)
+		return
+
 	if is_live_billing_available():
 		_pending_callbacks[sku] = on_done
-		_billing.purchase(sku)
+		_backend.purchase(sku)
 		return
 
 	# Yalnızca geliştirme (debug) derlemelerinde yerel test akışına izin ver;
 	# yayın (release) sürümünde Play Billing bağlı değilse ücretsiz açılmasın!
-	if OS.is_debug_build():
+	if _allow_debug_purchase():
 		_grant_entitlement(sku)
 		_finish_callback(sku, true)
 		if on_done.is_valid():
@@ -79,38 +115,59 @@ func purchase_product(sku: String, on_done: Callable) -> void:
 
 func restore_purchases() -> void:
 	if is_live_billing_available():
-		_billing.queryPurchases("inapp")
+		_backend.query_purchases("inapp")
 
 
 func _on_billing_connected() -> void:
 	_connected = true
-	_billing.querySkuDetails(
-		[SKU_NO_ADS, SKU_PREMIUM_PASS, SKU_COINS_500, SKU_COINS_1500, SKU_COINS_5000, SKU_STARTER_PACK],
-		"inapp"
-	)
+	if _backend != null:
+		_backend.set_connected(true)
+		_backend.query_sku_details(
+			[SKU_NO_ADS, SKU_PREMIUM_PASS, SKU_COINS_500, SKU_COINS_1500, SKU_COINS_5000, SKU_STARTER_PACK],
+			"inapp"
+		)
 	restore_purchases()
 
 
 func _on_billing_disconnected() -> void:
 	_connected = false
+	if _backend != null:
+		_backend.set_connected(false)
 
 
 func _on_purchases_updated(purchases: Array) -> void:
 	for p in purchases:
+		if typeof(p) != TYPE_DICTIONARY:
+			continue
 		var sku: String = str(p.get("sku", ""))
 		var token: String = str(p.get("purchase_token", ""))
 		var state: int = int(p.get("purchase_state", 0))
-		if state == 1: # PURCHASED
-			if token != "" and _processed_tokens.has(token):
-				continue
-			if token != "":
-				_processed_tokens[token] = true
-			if CONSUMABLE_SKUS.has(sku):
-				_billing.consumePurchase(token)
-			elif not bool(p.get("is_acknowledged", false)):
-				_billing.acknowledgePurchase(token)
-			_grant_entitlement(sku)
-			_finish_callback(sku, true)
+		if state != 1: # PURCHASED
+			continue
+		# Kalıcı jeton kontrolü: uygulama yeniden açılınca aynı alım iki kez işlenmez.
+		var already_processed: bool = (token != "" and (_processed_tokens.has(token) or (_backend != null and _backend.has_processed_token(token))))
+		if already_processed:
+			# Kalıcı ürünlerde (NO ADS, başlangıç paketi) onaylama eksik kaldıysa tamamla ama ödülü ikinci kez verme.
+			if not CONSUMABLE_SKUS.has(sku) and not bool(p.get("is_acknowledged", false)) and _backend != null:
+				_backend.acknowledge_purchase(token)
+			continue
+		# Premium zaten açıkken gelen bir alımı boşa consume etme!
+		if sku == SKU_PREMIUM_PASS and BattlePass.premium:
+			push_warning("BillingManager: Premium zaten açık, alım consume edilmedi: " + token)
+			_finish_callback(sku, false)
+			continue
+		if token != "":
+			_processed_tokens[token] = true
+			if _backend != null:
+				_backend.mark_token_processed(token)
+		if CONSUMABLE_SKUS.has(sku):
+			if _backend != null:
+				_backend.consume_purchase(token)
+		elif not bool(p.get("is_acknowledged", false)):
+			if _backend != null:
+				_backend.acknowledge_purchase(token)
+		_grant_entitlement(sku)
+		_finish_callback(sku, true)
 
 
 func _on_purchase_error(_code: int, _msg: String) -> void:

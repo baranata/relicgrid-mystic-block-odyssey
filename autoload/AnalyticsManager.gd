@@ -1,5 +1,6 @@
 extends Node
 const SafeSave := preload("res://scripts/SafeSave.gd")
+const UmpConsentBackend := preload("res://scripts/platform/UmpConsentBackend.gd")
 ## KVKK & Google Play Uyumlu Oynanış Telemetri ve Analitik Yöneticisi.
 ## Kullanıcı açık rızası (consent_granted) verildiğinde tüm anonim oyun içi verileri
 ## (skor, kombo, satır, süre, mod, güçlendirici, oturum, D1/D7) user://analytics.json
@@ -15,7 +16,9 @@ const TELEMETRY_ENDPOINT: String = ""
 var has_consent_decision: bool = false
 var consent_granted: bool = false
 var consent_timestamp: String = ""
+var consent_source: String = "" # "kvkk" | "ump"
 var player_uuid: String = ""
+var _ump_backend: RefCounted = null
 
 var first_day: String = ""
 var sessions_count: int = 0
@@ -115,20 +118,54 @@ func _notification(what: int) -> void:
 			_save()
 
 
-func set_consent(granted: bool) -> void:
+func set_consent(granted: bool, source: String = "kvkk") -> void:
 	has_consent_decision = true
 	consent_granted = granted
+	consent_source = source
 	consent_timestamp = Time.get_datetime_string_from_system()
 	_initialized = true
 	if consent_granted:
 		_record_session_start(GameState.get_today_key())
-		log_event("kvkk_consent_accepted")
+		log_event("kvkk_consent_accepted", {"source": source})
 		_flush_pending_events()
 	else:
 		_pending_events.clear()
 		clear_telemetry_data(false)
 	_save()
 	consent_changed.emit(consent_granted)
+
+
+## Kişiselleştirilmiş reklam yalnızca açık kullanıcı onayı verildikten sonra açılır.
+func can_request_personalized_ads() -> bool:
+	return has_consent_decision and consent_granted
+
+
+## Birleşik UMP + KVKK onay akışı: kullanıcı aynı şeyi iki kez onaylamaz.
+## on_done(granted: bool) tam bir kez çağrılır.
+func request_consent_flow(on_need_kvkk_ui: Callable, on_done: Callable) -> void:
+	if has_consent_decision:
+		if on_done.is_valid():
+			on_done.call(consent_granted)
+		return
+	if _ump_backend == null:
+		_ump_backend = UmpConsentBackend.new()
+	if _ump_backend.is_available():
+		_ump_backend.request_consent(func(handled_by_ump: bool, granted: bool) -> void:
+			if handled_by_ump:
+				set_consent(granted, "ump")
+				if on_done.is_valid():
+					on_done.call(granted)
+			else:
+				if on_need_kvkk_ui.is_valid():
+					on_need_kvkk_ui.call()
+				elif on_done.is_valid():
+					on_done.call(false)
+		)
+	else:
+		if on_need_kvkk_ui.is_valid():
+			on_need_kvkk_ui.call()
+		elif on_done.is_valid():
+			on_done.call(false)
 
 
 func clear_telemetry_data(reset_consent: bool = false) -> void:
