@@ -1,17 +1,19 @@
 class_name PieceTray
 extends Control
+const BoardSim := preload("res://scripts/BoardSim.gd")
 ## 3 parçalı alt tepsi: Dinamik Zorluk Eğrisi (300 -> 6000),
 ## dokunmatiğe özel lift ofseti, en yakın yuva seçimi, %40 sığmayan parça opaklığı,
 ## Döndür güçlendiricisi simetri koruması ve Kayıt/Yükleme.
 
 signal piece_placed_from_tray(summary: Dictionary)
+signal turn_finished(summary: Dictionary, tray_emptied: bool)
 signal no_moves_remaining
 signal piece_rotated
 signal symmetric_rotate_rejected
 
 const SLOT_COUNT: int = 3
-## Parça parmaktan biraz daha hızlı gider: tahtanın üstüne ulaşmak için parmağı çok kaydırmak gerekmez.
-const DRAG_SENSITIVITY: float = 1.65
+## Block Blast gibi: parça parmakla birebir (1:1) hareket eder, parmağın biraz üstünde durur.
+const DRAG_SENSITIVITY: float = 1.0
 ## Parçanın alt kenarı ile parmak arasındaki boşluk (hücre cinsinden).
 const LIFT_GAP_CELLS: float = 0.9
 
@@ -21,12 +23,20 @@ var grid_board: GridBoard = null
 var slots: Array = [{}, {}, {}]
 var special_mode: bool = false
 var current_score_hint: int = 0
+var current_moves_hint: int = 0
 var rotate_mode_active: bool = false
 ## Rekor Bölgesi: oyuncuya ekranda duyurulur; büyük parçalar açılır ve sığma yardımı kalkar.
 var record_zone: bool = false
+## Aktif kombo zinciri boyunca kurtarıcı (satır temizleyen) parça en fazla 1 kez verilir.
+var _combo_rescue_piece_given: bool = false
+## Son tepsi planlamasının çözülebilirlik sonucu ve yerleştirme sırası (ortak BoardSim ile hesaplanır).
+var last_plan_solvable: bool = true
+var last_plan_moves: Array = []
 
 var _rng := RandomNumberGenerator.new()
 var _block_spawner: BlockSpawner = null
+## Son tepsi doğrulamasının arama sonucu (analitik ve testler için).
+var last_search: String = ""
 var _max_shape_tier: int = 2
 var _interaction_locked: bool = false
 
@@ -50,6 +60,7 @@ var _sim_pc := PackedInt32Array()
 
 
 func _ready() -> void:
+	ThemeManager.register_hit_blocker(self)  # düğme dokunma halkaları buraya taşmaz
 	resized.connect(queue_redraw)
 	ThemeManager.theme_changed.connect(_on_theme_changed)
 
@@ -80,20 +91,47 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-func setup_tray(board: GridBoard, seed_val: int, max_tier: int, is_special: bool = false) -> void:
+func setup_tray(board: GridBoard, seed_val: int, max_tier: int, is_special: bool = false, skip_refill: bool = false) -> void:
 	grid_board = board
 	_rng.seed = seed_val
 	_block_spawner = BlockSpawner.new(seed_val)
 	_max_shape_tier = clampi(max_tier, 0, 2)
 	special_mode = is_special
 	current_score_hint = 0
+	current_moves_hint = 0
 	rotate_mode_active = false
 	record_zone = false
+	_combo_rescue_piece_given = false
 	_dragging_slot = -1
 	_return_anim_slot = -1
 	_interaction_locked = false
 	slots = [{}, {}, {}]
-	refill_tray()
+	if not skip_refill:
+		refill_tray()
+
+
+func export_rng_state() -> Dictionary:
+	var sp: Dictionary = _block_spawner.export_rng_state() if _block_spawner != null else {}
+	return {
+		"tray_seed": str(_rng.seed),
+		"tray_state": str(_rng.state),
+		"spawner_seed": str(sp.get("seed", "")),
+		"spawner_state": str(sp.get("state", ""))
+	}
+
+
+func import_rng_state(d: Dictionary) -> void:
+	if d.has("tray_seed") and str(d["tray_seed"]) != "":
+		_rng.seed = str(d["tray_seed"]).to_int()
+	if d.has("tray_state") and str(d["tray_state"]) != "":
+		_rng.state = str(d["tray_state"]).to_int()
+	if _block_spawner == null:
+		_block_spawner = BlockSpawner.new()
+	if d.has("spawner_seed") or d.has("spawner_state"):
+		_block_spawner.import_rng_state({
+			"seed": str(d.get("spawner_seed", "")),
+			"state": str(d.get("spawner_state", ""))
+		})
 
 
 func set_rotate_targeting(active: bool) -> void:
@@ -159,6 +197,10 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 	if grid_board != null:
 		occupancy = grid_board.get_occupancy_ratio()
 		current_bombs = grid_board.get_bomb_count()
+		# Kombo kurtarıcı sınırı sadece usta oyunda (200 hamleden sonra): zayıf oyuncu etkilenmesin.
+		var in_combo_chain: bool = (grid_board.streak_count >= 1 or grid_board.combo_paused) and current_moves_hint >= int(RAMP_START_MOVES)
+		if not in_combo_chain:
+			_combo_rescue_piece_given = false
 		# 8x8 Normal Sonsuz modda özel BlockSpawner (6-permütasyon lookahead + >65% kurtarma + >70% filtre)
 		if is_block_blast and grid_board.rows == 8 and grid_board.cols == 8:
 			if _block_spawner == null:
@@ -171,7 +213,12 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 				for cc in range(8):
 					row_a[cc] = 1 if bool(grid_board.cells[rr][cc]["occupied"]) else 0
 				b8[rr] = row_a
-			var trio: Array[BlockSpawner.BlockShape] = _block_spawner.generate_trio(b8)
+			_block_spawner.difficulty = difficulty_for_moves(current_moves_hint)
+			_block_spawner.late_pressure = late_pressure_for_moves(current_moves_hint)
+			var allow_rescue_boost: bool = (not in_combo_chain) or (not _combo_rescue_piece_given)
+			var trio: Array[BlockSpawner.BlockShape] = _block_spawner.generate_trio(b8, allow_rescue_boost)
+			if in_combo_chain and _block_spawner.last_trio_used_rescue:
+				_combo_rescue_piece_given = true
 			for bs: BlockSpawner.BlockShape in trio:
 				var sh_dict: Dictionary = PieceLibrary.get_shape_by_id(bs.id)
 				if not sh_dict.is_empty():
@@ -201,6 +248,30 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 		var make_special: bool = special_mode and specs.is_empty() and (_rng.randf() < 0.28)
 		slots[i] = PieceLibrary.create_piece_instance(chosen_shape, _rng, make_special, specs)
 		_slot_spawn_scales[i] = 0.90
+
+	if grid_board != null:
+		var snap_final: Dictionary = _board_snapshot()
+		var ev_final: Dictionary = _sim_eval_tray_deep(snap_final, slots)
+		if last_plan_solvable and not bool(ev_final["solvable"]):
+			# Sonradan eklenen buz/bomba özelliği çözülebilirliği bozduysa önce buzu, gerekirse bombayı kaldır
+			for strip_type in ["ice", "bomb"]:
+				for i in range(SLOT_COUNT):
+					var sp: Dictionary = slots[i].get("specs", {})
+					if str(sp.get("type", "")) == strip_type:
+						slots[i]["specs"] = {}
+				ev_final = _sim_eval_tray_deep(snap_final, slots)
+				if bool(ev_final["solvable"]):
+					break
+		last_plan_solvable = bool(ev_final["solvable"])
+		last_plan_moves = ev_final["moves"]
+		last_search = str(ev_final.get("search", "greedy"))
+		if is_block_blast and grid_board.rows == 8 and grid_board.cols == 8 and not last_plan_solvable:
+			AnalyticsManager.log_event("unsolvable_tray", {
+				"mode": str(grid_board.scoring_mode),
+				"placed": int(ev_final["placed"]),
+				"occupancy": snappedf(occupancy, 0.01),
+				"search": last_search,
+			})
 
 	queue_redraw()
 	check_moves_still_possible()
@@ -330,7 +401,8 @@ func _get_active_lift_offset() -> Vector2:
 	var piece_h: float = cell_sz
 	if _dragging_slot >= 0 and not slots[_dragging_slot].is_empty():
 		piece_h = float(slots[_dragging_slot]["height"]) * (cell_sz + gap) - gap
-	return Vector2(0.0, -(piece_h * 0.5 + cell_sz * LIFT_GAP_CELLS)) * _drag_lift_t
+	var lift_gap: float = float(AnalyticsManager.ab_value("lift_gap", LIFT_GAP_CELLS))  # A/B testi
+	return Vector2(0.0, -(piece_h * 0.5 + cell_sz * lift_gap)) * _drag_lift_t
 
 
 ## Sürüklenen parçanın ekrandaki merkezi: parmak hareketi DRAG_SENSITIVITY ile büyütülür.
@@ -458,6 +530,32 @@ func _update_drag(global_pointer: Vector2) -> void:
 	queue_redraw()
 
 
+## Sürükle-bırak olmadan yerleştirme (bot, test ve erişilebilirlik için). Sürükle-bırakla aynı akış.
+func place_slot_at(slot_idx: int, anchor: Vector2i) -> Dictionary:
+	if grid_board == null or slot_idx < 0 or slot_idx >= SLOT_COUNT or slots[slot_idx].is_empty():
+		return {"placed": false}
+	var summary: Dictionary = grid_board.place_piece(slots[slot_idx], anchor)
+	if bool(summary.get("placed", false)):
+		_after_place(slot_idx, summary)
+	return summary
+
+
+func _after_place(slot_idx: int, summary: Dictionary) -> void:
+	slots[slot_idx] = {}
+	queue_redraw()
+	var tray_emptied: bool = is_tray_empty()
+	piece_placed_from_tray.emit(summary)
+	if not _interaction_locked:
+		if tray_emptied:
+			# 3'lü tur bitti: kombo kuralı (tur içinde temizleme yoksa duraklat / kopar)
+			if grid_board != null:
+				grid_board.end_round()
+			refill_tray()
+		else:
+			check_moves_still_possible()
+	turn_finished.emit(summary, tray_emptied)
+
+
 func _finish_drag(global_pointer: Vector2) -> void:
 	if _dragging_slot < 0:
 		return
@@ -479,18 +577,7 @@ func _finish_drag(global_pointer: Vector2) -> void:
 			placed_ok = bool(summary.get("placed", false))
 
 	if placed_ok:
-		slots[slot_idx] = {}
-		queue_redraw()
-		piece_placed_from_tray.emit(summary)
-
-		if not _interaction_locked:
-			if is_tray_empty():
-				# 3'lü tur bitti: kombo kuralı (tur içinde temizleme yoksa duraklat / kopar)
-				if grid_board != null:
-					grid_board.end_round()
-				refill_tray()
-			else:
-				check_moves_still_possible()
+		_after_place(slot_idx, summary)
 	else:
 		AudioManager.play_invalid()
 		_return_anim_slot = slot_idx
@@ -633,109 +720,22 @@ const AWKWARD_ENDLESS_SHAPES: Array = ["plus_5", "u_up", "u_down", "big_t", "ste
 
 
 func _board_snapshot() -> Dictionary:
-	var R: int = grid_board.rows
-	var C: int = grid_board.cols
-	var occ := PackedByteArray()
-	var act := PackedByteArray()
-	var res := PackedByteArray() # 0=bos, 1=tek vurusluk blok, 2=2-HP tas/buzlu blok
-	occ.resize(R * C)
-	act.resize(R * C)
-	res.resize(R * C)
-	for r in range(R):
-		for c in range(C):
-			var idx: int = r * C + c
-			var cell: Dictionary = grid_board.cells[r][c]
-			act[idx] = 1 if bool(cell["active"]) else 0
-			var is_occ: bool = bool(cell["occupied"])
-			occ[idx] = 1 if is_occ else 0
-			if is_occ:
-				var obs: int = int(cell.get("obstacle", 0))
-				var hits: int = 1
-				if obs == LevelGenerator.ObstacleType.CRACKED_STONE:
-					hits = maxi(1, int(cell.get("hp", 1)))
-				elif obs == LevelGenerator.ObstacleType.FROZEN_RELIC:
-					hits = 1 + maxi(0, int(cell.get("ice_layers", 0)))
-				res[idx] = mini(3, hits)
-	return {"R": R, "C": C, "occ": occ, "act": act, "res": res}
+	return BoardSim.snapshot_from_board(grid_board)
 
 
 func _sim_fits(b: Dictionary, sh_cells: Array, ax: int, ay: int) -> bool:
-	var C: int = b["C"]
-	var occ: PackedByteArray = b["occ"]
-	var act: PackedByteArray = b["act"]
-	for off in sh_cells:
-		var v: Vector2i = off
-		var i: int = (ay + v.y) * C + (ax + v.x)
-		if act[i] == 0 or occ[i] == 1:
-			return false
-	return true
+	return BoardSim.can_fit(b, sh_cells, ax, ay)
 
 
-## Parçayı koyar, dolan satır/sütunları engel HP'sine göre temizler; temizlenen çizgi sayısını döndürür.
-func _sim_apply(b: Dictionary, sh_cells: Array, ax: int, ay: int) -> int:
-	var R: int = b["R"]
-	var C: int = b["C"]
-	var occ: PackedByteArray = b["occ"]
-	var act: PackedByteArray = b["act"]
-	var res: PackedByteArray = b["res"]
-	var rows_hit: Dictionary = {}
-	var cols_hit: Dictionary = {}
-	for off in sh_cells:
-		var v: Vector2i = off
-		var p_idx: int = (ay + v.y) * C + (ax + v.x)
-		occ[p_idx] = 1
-		res[p_idx] = 1
-		rows_hit[ay + v.y] = true
-		cols_hit[ax + v.x] = true
-	var full_r: Array = []
-	var full_c: Array = []
-	for r in rows_hit.keys():
-		var any_act: bool = false
-		var full: bool = true
-		for c in range(C):
-			var idx: int = r * C + c
-			if act[idx] == 1:
-				any_act = true
-				if occ[idx] == 0:
-					full = false
-					break
-		if any_act and full:
-			full_r.append(r)
-	for c in cols_hit.keys():
-		var any_act2: bool = false
-		var full2: bool = true
-		for r in range(R):
-			var idx2: int = r * C + c
-			if act[idx2] == 1:
-				any_act2 = true
-				if occ[idx2] == 0:
-					full2 = false
-					break
-		if any_act2 and full2:
-			full_c.append(c)
-	for r in full_r:
-		for c in range(C):
-			var idx3: int = r * C + c
-			if res[idx3] > 1:
-				res[idx3] -= 1
-			else:
-				res[idx3] = 0
-				occ[idx3] = 0
-	for c in full_c:
-		for r in range(R):
-			var idx4: int = r * C + c
-			if res[idx4] > 1:
-				res[idx4] -= 1
-			else:
-				res[idx4] = 0
-				occ[idx4] = 0
-	b["occ"] = occ
-	b["res"] = res
-	return full_r.size() + full_c.size()
+## Parçayı koyar, ortak BoardSim kurallarıyla temizler; temizlenen çizgi sayısını döndürür.
+func _sim_apply(b: Dictionary, sh_cells: Array, ax: int, ay: int, specs: Dictionary = {}) -> int:
+	var res: Dictionary = BoardSim.apply_move(b, sh_cells, ax, ay, specs)
+	return int(res["lines_count"])
 
 
 ## Parça için en iyi yer: sıfır dizi tahsisiyle (önbellekli PackedInt32Array) çalışır.
-func _sim_best_move(b: Dictionary, sh: Dictionary) -> Dictionary:
+## out_list verilirse tüm geçerli konumlar {x, y, lines, score} olarak eklenir (derin arama için).
+func _sim_best_move(b: Dictionary, sh: Dictionary, out_list: Variant = null) -> Dictionary:
 	var R: int = b["R"]
 	var C: int = b["C"]
 	var sh_cells: Array = sh["cells"]
@@ -795,37 +795,112 @@ func _sim_best_move(b: Dictionary, sh: Dictionary) -> Dictionary:
 				if _sim_pc[c] > 0 and _sim_pc[c] == _sim_col_empty[c]:
 					lines += 1
 			var score: int = lines * 1000 + contacts
+			if out_list != null:
+				(out_list as Array).append({"x": ax, "y": ay, "lines": lines, "score": score})
 			if score > best_score:
 				best_score = score
 				best = {"x": ax, "y": ay, "lines": lines}
 	return best
 
 
-## Bir 3'lü set: 3 döngüsel sırayla yerleşebilirliği ve temizleme potansiyelini hızlıca ölçer.
+## Bir 3'lü set: 6 permütasyonla ortak BoardSim üzerinden yerleşebilirliği ve temizleme potansiyelini ölçer.
 func _sim_eval_tray(b: Dictionary, shapes: Array) -> Dictionary:
-	var orders: Array = [[0, 1, 2], [1, 2, 0], [2, 0, 1]]
-	var best: Dictionary = {"solvable": false, "lines": 0, "placed": 0}
+	var orders: Array = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+	var best: Dictionary = {"solvable": false, "lines": 0, "placed": 0, "moves": []}
 	for order in orders:
-		var sim: Dictionary = {
-			"R": b["R"], "C": b["C"],
-			"occ": (b["occ"] as PackedByteArray).duplicate(),
-			"act": b["act"],
-			"res": (b["res"] as PackedByteArray).duplicate()
-		}
+		var sim: Dictionary = BoardSim.clone_state(b)
 		var placed: int = 0
 		var lines: int = 0
+		var moves: Array = []
 		for idx in order:
-			var mv: Dictionary = _sim_best_move(sim, shapes[idx])
+			var sh: Dictionary = shapes[idx]
+			if sh.is_empty():
+				continue
+			var mv: Dictionary = _sim_best_move(sim, sh)
 			if mv.is_empty():
 				break
-			lines += _sim_apply(sim, shapes[idx]["cells"], int(mv["x"]), int(mv["y"]))
+			var specs: Dictionary = sh.get("specs", {}) if typeof(sh.get("specs", {})) == TYPE_DICTIONARY else {}
+			lines += _sim_apply(sim, sh["cells"], int(mv["x"]), int(mv["y"]), specs)
+			moves.append({"slot": idx, "x": int(mv["x"]), "y": int(mv["y"])})
 			placed += 1
 		var solvable: bool = placed == 3
 		if (solvable and not bool(best["solvable"])) or (solvable == bool(best["solvable"]) and (placed > int(best["placed"]) or (placed == int(best["placed"]) and lines > int(best["lines"])))):
-			best = {"solvable": solvable, "lines": lines, "placed": placed}
+			best = {"solvable": solvable, "lines": lines, "placed": placed, "moves": moves}
 		if solvable and lines >= 1:
 			break
 	return best
+
+
+## Hızlı arama (her parça için tek en iyi konum) çözüm bulamazsa sınırlı derin arama:
+## her parça için en iyi DEEP_TOP_K konum, toplam en fazla DEEP_BUDGET hamle simülasyonu.
+## Hızlı arama asla yanlışlıkla "çözülebilir" demez; derin arama sadece kaçırdığı çözümleri bulur.
+## Sonuç "search": "greedy" | "deep" (derin aramayla bulundu) | "exhausted" (aday konumlar
+## kesilmeden tümü denendi: gerçekten çözümsüz) | "topk" (kesilmiş adaylar denendi) | "budget".
+const DEEP_TOP_K: int = 6
+const DEEP_BUDGET: int = 260
+
+
+func _sim_eval_tray_deep(b: Dictionary, shapes: Array, budget: Array = []) -> Dictionary:
+	var ev: Dictionary = _sim_eval_tray(b, shapes)
+	if bool(ev["solvable"]):
+		ev["search"] = "greedy"
+		return ev
+	if budget.is_empty():
+		budget.append(DEEP_BUDGET)
+	var truncated: Array = [false]
+	var idxs: Array = []
+	for i in range(shapes.size()):
+		if not (shapes[i] as Dictionary).is_empty():
+			idxs.append(i)
+	var found: Variant = _deep_search(BoardSim.clone_state(b), shapes, idxs, budget, truncated)
+	if found != null:
+		var moves: Array = []
+		var lines: int = 0
+		for m in found:
+			lines += int(m["lines"])
+			moves.append({"slot": int(m["slot"]), "x": int(m["x"]), "y": int(m["y"])})
+		return {"solvable": true, "lines": lines, "placed": moves.size(), "moves": moves, "search": "deep"}
+	ev["search"] = "budget" if int(budget[0]) <= 0 else ("topk" if bool(truncated[0]) else "exhausted")
+	return ev
+
+
+func _deep_search(st: Dictionary, shapes: Array, remaining: Array, budget: Array, truncated: Array) -> Variant:
+	if remaining.is_empty():
+		return []
+	var tried_ids: Dictionary = {}
+	for k in range(remaining.size()):
+		var idx: int = remaining[k]
+		var sh: Dictionary = shapes[idx]
+		var specs: Dictionary = sh.get("specs", {}) if typeof(sh.get("specs", {})) == TYPE_DICTIONARY else {}
+		# Aynı şekil (özelliksiz) bu seviyede bir kez denenir
+		var sig: String = str(sh.get("id", "")) + str(specs)
+		if tried_ids.has(sig):
+			continue
+		tried_ids[sig] = true
+		var cands: Array = []
+		_sim_best_move(st, sh, cands)
+		if cands.is_empty():
+			continue
+		if remaining.size() == 1:
+			var c1: Dictionary = cands[0]
+			return [{"slot": idx, "x": int(c1["x"]), "y": int(c1["y"]), "lines": int(c1["lines"])}]
+		cands.sort_custom(func(a: Dictionary, b2: Dictionary) -> bool: return int(a["score"]) > int(b2["score"]))
+		var lim: int = mini(DEEP_TOP_K, cands.size())
+		if lim < cands.size():
+			truncated[0] = true
+		var rest: Array = remaining.duplicate()
+		rest.remove_at(k)
+		for ci in range(lim):
+			if int(budget[0]) <= 0:
+				return null
+			budget[0] = int(budget[0]) - 1
+			var c: Dictionary = cands[ci]
+			var st2: Dictionary = BoardSim.clone_state(st)
+			var res: Dictionary = BoardSim.apply_move(st2, sh["cells"], int(c["x"]), int(c["y"]), specs)
+			var sub: Variant = _deep_search(st2, shapes, rest, budget, truncated)
+			if sub != null:
+				return [{"slot": idx, "x": int(c["x"]), "y": int(c["y"]), "lines": int(res["lines_count"])}] + (sub as Array)
+	return null
 
 
 func _shape_weight(sh: Dictionary, occupancy: float) -> float:
@@ -883,7 +958,9 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 	var b: Dictionary = _board_snapshot()
 	var occupancy: float = grid_board.get_occupancy_ratio()
 	var is_block_blast: bool = (grid_board.scoring_mode == LevelGenerator.MODE_NORMAL_ENDLESS)
-	var combo_on: bool = grid_board.streak_count >= 1 or grid_board.combo_paused or is_block_blast
+	var in_combo_chain: bool = (grid_board.streak_count >= 1 or grid_board.combo_paused) and current_moves_hint >= int(RAMP_START_MOVES)
+	var allow_combo_clearer: bool = (not in_combo_chain) or (not _combo_rescue_piece_given)
+	var combo_on: bool = ((grid_board.streak_count >= 1 or grid_board.combo_paused) and allow_combo_clearer) or is_block_blast
 	var casual_guard: bool = is_block_blast or (current_score_hint < 2500) or (occupancy > 0.45)
 
 	# Şu an tek başına yerleşebilen ve temizleme yapabilen şekilleri tek geçişte bul
@@ -902,15 +979,21 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 		fitting = pool.duplicate()
 
 	var best_set: Array = []
+	var best_ev: Dictionary = {"solvable": false, "lines": 0, "placed": -1, "moves": []}
+	var best_partial_set: Array = []
+	var best_partial_ev: Dictionary = {"solvable": false, "lines": 0, "placed": -1, "moves": []}
+	var best_used_rescue: bool = false
 	var best_val: float = -1e9
 	var tries: int = PLAN_CANDIDATES + (4 if occupancy > 0.50 else 0)
 	for t in range(tries):
 		var chosen: Array = []
 		var used: Dictionary = {}
-		if not clearers.is_empty() and (is_block_blast or t % 2 == 0 or combo_on):
+		var injected_clearer: bool = false
+		if not clearers.is_empty() and allow_combo_clearer and (is_block_blast or t % 2 == 0 or combo_on):
 			var c0: Dictionary = _weighted_pick(clearers, occupancy, used)
 			chosen.append(c0)
 			used[str(c0["id"])] = true
+			injected_clearer = true
 		# Block Blast Sonsuz / erken oyun / dolu tahta: doğrudan sığan havuzdan seç!
 		var src: Array = fitting if (casual_guard or t >= tries / 2) else pool
 		while chosen.size() < 3:
@@ -919,8 +1002,12 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 			used[str(p["id"])] = true
 		var ev: Dictionary = _sim_eval_tray(b, chosen)
 		var lines: int = int(ev["lines"])
+		var placed_n: int = int(ev["placed"])
+		if placed_n > int(best_partial_ev["placed"]) or (placed_n == int(best_partial_ev["placed"]) and lines > int(best_partial_ev["lines"])):
+			best_partial_set = chosen
+			best_partial_ev = ev
 		var val: float = 0.0
-		val += 10000.0 if bool(ev["solvable"]) else float(ev["placed"]) * 1500.0
+		val += 10000.0 if bool(ev["solvable"]) else float(placed_n) * 1500.0
 		val += float(mini(lines, 5)) * (650.0 if is_block_blast else 450.0)
 		if lines >= 1:
 			val += 900.0 if is_block_blast else 700.0
@@ -945,15 +1032,82 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 		if val > best_val:
 			best_val = val
 			best_set = chosen
+			best_ev = ev
+			best_used_rescue = injected_clearer
 		if bool(ev["solvable"]) and lines >= (2 if is_block_blast and occupancy > 0.32 else (2 if combo_on else 1)) and t >= 3:
 			break
 
-	if guarantee_fit and best_val < 10000.0:
+	if in_combo_chain and best_used_rescue:
+		_combo_rescue_piece_given = true
+
+	# Hızlı arama hiçbir seti çözemediyse: en çok parçası sığan adayları sınırlı derin aramayla yeniden dene
+	# (hızlı arama çözülebilir bir seti kaçırabiliyordu). Ortak bütçe: takılma olmasın.
+	var plan_budget: Array = [DEEP_BUDGET]
+	if not bool(best_ev["solvable"]) and not best_partial_set.is_empty():
+		var deep_ev: Dictionary = _sim_eval_tray_deep(b, best_partial_set, plan_budget)
+		if bool(deep_ev["solvable"]):
+			best_set = best_partial_set
+			best_ev = deep_ev
+		elif not best_set.is_empty() and best_set != best_partial_set:
+			deep_ev = _sim_eval_tray_deep(b, best_set, plan_budget)
+			if bool(deep_ev["solvable"]):
+				best_ev = deep_ev
+		last_search = str(best_ev.get("search", deep_ev.get("search", "")))
+
+	if guarantee_fit and not bool(best_ev["solvable"]):
 		var small: Array = []
-		for sh in pool:
+		for sh in fitting:
 			if (sh["cells"] as Array).size() <= 3:
 				small.append(sh)
 		if small.is_empty():
-			small = [PieceLibrary.get_shape_by_id("mono_1")]
-		best_set = [_weighted_pick(small, 1.0, {}), _weighted_pick(small, 1.0, {}), PieceLibrary.get_shape_by_id("mono_1")]
+			for sh in pool:
+				if (sh["cells"] as Array).size() <= 3:
+					small.append(sh)
+		var mono: Dictionary = PieceLibrary.get_shape_by_id("mono_1")
+		if small.is_empty():
+			small = [mono]
+		# Küçük parçalarla çözülebilir set ara; yoksa en çok parçası sığanı tut
+		var fallback_candidates: Array = []
+		for _f in range(5):
+			fallback_candidates.append([_weighted_pick(small, 1.0, {}), _weighted_pick(small, 1.0, {}), mono])
+		fallback_candidates.append([mono, mono, mono])
+		for cand in fallback_candidates:
+			var fev: Dictionary = _sim_eval_tray_deep(b, cand, plan_budget)
+			if bool(fev["solvable"]):
+				best_set = cand
+				best_ev = fev
+				break
+			var fp: int = int(fev["placed"])
+			if fp > int(best_partial_ev["placed"]) or (fp == int(best_partial_ev["placed"]) and int(fev["lines"]) > int(best_partial_ev["lines"])):
+				best_partial_set = cand
+				best_partial_ev = fev
+
+	if not bool(best_ev["solvable"]):
+		if not best_partial_set.is_empty():
+			best_set = best_partial_set
+			best_ev = best_partial_ev
+		AnalyticsManager.log_event("unsolvable_tray", {
+			"mode": str(grid_board.scoring_mode),
+			"placed": int(best_ev["placed"]),
+			"occupancy": snappedf(occupancy, 0.01),
+			"search": str(best_ev.get("search", "greedy")),
+		})
+
+	last_plan_solvable = bool(best_ev["solvable"])
+	last_plan_moves = best_ev["moves"]
 	return best_set
+
+
+## Normal Sonsuz zorluk artışı (A/B: difficulty_ramp). İlk 200 hamlede 0 (yeni oyuncu etkilenmez), 1000 hamlede tam.
+const RAMP_START_MOVES: float = 200.0
+const RAMP_SPAN_MOVES: float = 800.0
+## Usta oyun baskısı: 1000 hamleye kadar 0, 3000 hamlede tam. Uzun oyunlar sonsuza gitmesin, ama ani duvar da olmasın.
+const LATE_START_MOVES: float = 400.0
+const LATE_SPAN_MOVES: float = 1600.0
+static func late_pressure_for_moves(moves: int) -> float:
+	return clampf((float(moves) - LATE_START_MOVES) / LATE_SPAN_MOVES, 0.0, 1.0)
+
+
+static func difficulty_for_moves(moves: int) -> float:
+	var strength: float = float(AnalyticsManager.ab_value("difficulty_ramp", 0.5))
+	return clampf((float(moves) - RAMP_START_MOVES) / RAMP_SPAN_MOVES, 0.0, 1.0) * strength
