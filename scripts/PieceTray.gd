@@ -42,6 +42,7 @@ var _interaction_locked: bool = false
 
 var _dragging_slot: int = -1
 var _is_touch_drag: bool = false
+var _drag_touch_index: int = -1
 var _drag_pointer_global: Vector2 = Vector2.ZERO
 var _grab_pointer_start: Vector2 = Vector2.ZERO
 var _drag_scale: float = 1.0
@@ -103,6 +104,7 @@ func setup_tray(board: GridBoard, seed_val: int, max_tier: int, is_special: bool
 	record_zone = false
 	_combo_rescue_piece_given = false
 	_dragging_slot = -1
+	_drag_touch_index = -1
 	_return_anim_slot = -1
 	_interaction_locked = false
 	slots = [{}, {}, {}]
@@ -138,6 +140,7 @@ func set_rotate_targeting(active: bool) -> void:
 	rotate_mode_active = active
 	if active and _dragging_slot >= 0:
 		_dragging_slot = -1
+		_drag_touch_index = -1
 		if grid_board != null:
 			grid_board.clear_ghost_preview()
 	queue_redraw()
@@ -147,6 +150,7 @@ func set_interaction_locked(locked: bool) -> void:
 	_interaction_locked = locked
 	if locked and _dragging_slot >= 0:
 		_dragging_slot = -1
+		_drag_touch_index = -1
 		if grid_board != null:
 			grid_board.clear_ghost_preview()
 		queue_redraw()
@@ -444,7 +448,7 @@ func _gui_input(event: InputEvent) -> void:
 			if rotate_mode_active:
 				_try_rotate_at(st.position)
 			else:
-				_try_begin_drag(st.position, get_global_transform() * st.position, true)
+				_try_begin_drag(st.position, get_global_transform() * st.position, true, st.index)
 			accept_event()
 
 
@@ -474,6 +478,33 @@ func _try_rotate_at(local_pos: Vector2) -> void:
 	piece_rotated.emit()
 
 
+func _try_rotate_dragging_piece() -> bool:
+	if _dragging_slot < 0 or _dragging_slot >= SLOT_COUNT:
+		return false
+	var piece: Dictionary = slots[_dragging_slot]
+	if piece.is_empty():
+		return false
+	if GameState.get_booster_count("rotate") <= 0:
+		AudioManager.play_invalid()
+		return false
+	var cells_arr: Array[Vector2i] = []
+	for p in piece["cells"]:
+		cells_arr.append(p as Vector2i)
+	if PieceLibrary.is_rotationally_symmetric(cells_arr):
+		AudioManager.play_invalid()
+		symmetric_rotate_rejected.emit()
+		return false
+	var rot: Array[Vector2i] = PieceLibrary.rotate_cells_90(cells_arr)
+	var b: Vector2i = PieceLibrary.compute_bounds(rot)
+	piece["cells"] = rot
+	piece["width"] = b.x
+	piece["height"] = b.y
+	AudioManager.play_booster()
+	_update_drag(_drag_pointer_global)
+	piece_rotated.emit()
+	return true
+
+
 func _input(event: InputEvent) -> void:
 	if _dragging_slot < 0:
 		return
@@ -483,32 +514,52 @@ func _input(event: InputEvent) -> void:
 	var to_canvas: Transform2D = get_viewport().get_canvas_transform().affine_inverse()
 
 	if event is InputEventMouseMotion:
+		if _is_touch_drag and _drag_touch_index >= 0:
+			return
 		var mm: InputEventMouseMotion = event
 		_update_drag(to_canvas * mm.position)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		var sd: InputEventScreenDrag = event
+		if _is_touch_drag and _drag_touch_index >= 0 and sd.index != _drag_touch_index:
+			# İkinci parmağın sürüklemesi aktif parçayı zıplatmasın
+			get_viewport().set_input_as_handled()
+			return
 		_is_touch_drag = true
+		if _drag_touch_index < 0:
+			_drag_touch_index = sd.index
 		_update_drag(to_canvas * sd.position)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
+		if _is_touch_drag and _drag_touch_index >= 0:
+			return
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			_finish_drag(to_canvas * mb.position)
 			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenTouch:
 		var st: InputEventScreenTouch = event
-		if not st.pressed:
+		if st.pressed:
+			# Multi-touch: sürüklerken ikinci parmakla dokununca parçayı döndür (Döndür güçlendiricisi varsa)
+			if _is_touch_drag and _drag_touch_index >= 0 and st.index != _drag_touch_index:
+				_try_rotate_dragging_piece()
+				get_viewport().set_input_as_handled()
+		else:
+			# Yalnızca sürüklemeyi başlatan parmak kalkınca bırak; ikinci parmak kalkışı sürüklemeyi kesmesin
+			if _drag_touch_index >= 0 and st.index != _drag_touch_index:
+				get_viewport().set_input_as_handled()
+				return
 			_finish_drag(to_canvas * st.position)
 			get_viewport().set_input_as_handled()
 
 
-func _try_begin_drag(local_pos: Vector2, global_pos: Vector2, is_touch: bool) -> void:
+func _try_begin_drag(local_pos: Vector2, global_pos: Vector2, is_touch: bool, touch_index: int = -1) -> void:
 	var idx: int = _find_closest_hit_slot(local_pos)
 	if idx < 0:
 		return
 	_dragging_slot = idx
 	_is_touch_drag = is_touch
+	_drag_touch_index = touch_index if is_touch else -1
 	_return_anim_slot = -1
 	_drag_pointer_global = global_pos
 	_grab_pointer_start = global_pos
@@ -564,6 +615,7 @@ func _finish_drag(global_pointer: Vector2) -> void:
 	var piece: Dictionary = slots[slot_idx]
 	var visual: Vector2 = _get_drag_visual_global()
 	_dragging_slot = -1
+	_drag_touch_index = -1
 
 	var placed_ok: bool = false
 	var summary: Dictionary = {}
