@@ -44,6 +44,14 @@ Yayından önce şunların hepsi doğru olmalı:
 - İşlem kimliği listesinin sınırı 200'den 1000'e çıkacak.
 - Eskimiş yorumlar düzeltilecek (`late_pressure` açıklaması).
 
+### Grup 12b: Bloklar — oyuncunun seveceği hale getirme ⚖️ (proje sahibinin isteği, öncelikli)
+Proje sahibinin geri bildirimi: tahtadaki engeller (buzlu kalıntı, çatlak taş, lanetli mühür, bomba vb.) ve bazı parça şekilleri oyun deneyimini sıkıyor.
+- **Sinir bozucu parçalar çıkarılacak:** merdiven (`steps_5`) ve çapraz parçalar (`diag_2_a/b`, `diag_3_a/b`). Kalan "garip" şekiller (`plus_5`, `u_up/u_down`, `big_t`) tek tek ölçülüp karar sayfasına konacak.
+- **Engeller kaldırılacak ya da büyük ölçüde azaltılacak.** Kapsam kararı: Macera, Günlük bulmaca, Özel Sonsuz. Macera hedefleri engellere bağlı ("Engel 0/3"), bu yüzden engelsiz bölümlerin hedefleri (puan, satır, hamle) yeniden kurulacak ve yıldız sınırları bot ile yeniden ölçülecek.
+- **Oyuncu sevsin:** Parça dağılımı daha "temiz" hissettirecek: düz çubuklar, kareler, L ve T ağırlıklı. Kurtarıcı parça 2+ satır temizlemeye yönelecek. Her set yine çözülebilir kalacak, gizli haksızlık olmayacak.
+- **Kanıt:** Önce/sonra bot ölçümü yapılacak: hamle sayısı, satır temizleme, kombo, çoklu temizleme sıklığı, Macera kazanma ve 3 yıldız oranları. Zayıf oyuncu daha rahat etmeli; ustalık hâlâ yıldız ve rekorla ödüllenmeli.
+- Testler, karar sayfası ve ekran görüntüleriyle PR.
+
 ### Grup 13: Performans · Performans 6,9 → 7,8
 - Tahta her hamlede bir kez çizilecek: animasyon bitişindeki ikinci tam çizim kalkacak, yalnızca değişen hücreler yenilenecek.
 - Tepsi yenileme hızlanacak. BlockSpawner ile PieceTray aynı kontrolü iki kez yapıyor; tek kontrole inecek. Hedef: Grup 10 öncesi süre (~12–15 ms, PC).

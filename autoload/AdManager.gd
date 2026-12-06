@@ -27,7 +27,8 @@ const SafeSave := preload("res://scripts/SafeSave.gd")
 signal rewarded_ad_finished(placement: String, completed: bool)
 signal interstitial_finished(placement: String)
 
-const SAVE_PATH: String = "user://ads.json"
+const TestMode := preload("res://scripts/TestMode.gd")
+var SAVE_PATH: String = TestMode.p("user://ads.json")
 const TEST_AD_SECONDS: float = 1.5
 const DAILY_SHOP_REWARDED_LIMIT: int = 4  # x60 altın
 
@@ -114,12 +115,16 @@ var _pending_notices: Array = []
 ## Ana menüde gösterilmeyi bekleyen günlük hediye pencereleri (oturum sınırı dolunca ertelenir).
 ## Bildirimler kalıcıdır: uygulama kapansa da bir sonraki açılışta gösterilir.
 var gift_backlog: Array = []
+## Reklam izlendi, Hediye Çarkı'nın sonucu belirlendi ama ödül henüz verilmedi: {"tx": String, "index": int}.
+## Uygulama çark çevrilmeden kapanırsa ödül bir sonraki açılışta verilir.
+var pending_wheel: Dictionary = {}
 const MAX_GIFT_BACKLOG: int = 3
 
 
 func _ready() -> void:
 	_rng.randomize()
 	_load()
+	_grant_pending_wheel()
 	if _jitter <= 0.0:
 		_roll_jitter()
 	if Engine.has_singleton("PoingGodotAdMob"):
@@ -412,7 +417,8 @@ func _save_now() -> void:
 		"milestones_claimed": _milestones_claimed,
 		"perk_day": _perk_day,
 		"pending_notices": _pending_notices,
-		"gift_backlog": gift_backlog
+		"gift_backlog": gift_backlog,
+		"pending_wheel": pending_wheel
 	})
 	last_save_ok = save_ok
 	if not save_ok:
@@ -446,6 +452,10 @@ func _load() -> void:
 		for n in raw_notes:
 			if typeof(n) == TYPE_STRING:
 				_pending_notices.append(n)
+	pending_wheel = {}
+	var raw_pw: Variant = d.get("pending_wheel", {})
+	if typeof(raw_pw) == TYPE_DICTIONARY and SafeSave.as_str(raw_pw, "tx", "") != "":
+		pending_wheel = {"tx": SafeSave.as_str(raw_pw, "tx", ""), "index": SafeSave.as_int(raw_pw, "index", 0)}
 	gift_backlog = []
 	var raw_gifts: Variant = d.get("gift_backlog", [])
 	if typeof(raw_gifts) == TYPE_ARRAY:
@@ -572,6 +582,32 @@ func pop_notices() -> Array:
 	if not out.is_empty():
 		_save()
 	return out
+
+
+## Hediye Çarkı açılırken sonucu kaydeder (ödül kaybolmasın). İşlem kimliğini döndürür.
+func begin_wheel_reward(index: int) -> String:
+	var tx: String = "wheel:%d:%d" % [int(Time.get_unix_time_from_system()), _rng.randi()]
+	pending_wheel = {"tx": tx, "index": index}
+	_save_now()
+	return tx
+
+
+## Çark ödülü verildi: bekleyen kaydı temizler.
+func finish_wheel_reward() -> void:
+	pending_wheel = {}
+	_save()
+
+
+## Önceki oturumda çevrilmeden kalan çark ödülünü verir ve oyuncuya bildirir.
+func _grant_pending_wheel() -> void:
+	if pending_wheel.is_empty():
+		return
+	var tx: String = str(pending_wheel.get("tx", ""))
+	var seg: Dictionary = GiftWheelScript.segment(int(pending_wheel.get("index", 0)))
+	if GameState.apply_reward_once(tx, GiftWheelScript.reward_of(seg), true):
+		_pending_notices.append("Hediye Çarkı ödülün verildi: " + GiftWheelScript.describe(seg))
+	pending_wheel = {}
+	_save_now()
 
 
 ## Günlük hediye penceresini kalıcı sıraya ekler (en eski fazlalık düşer).

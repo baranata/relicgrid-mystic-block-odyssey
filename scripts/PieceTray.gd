@@ -331,34 +331,36 @@ func export_tray_slots() -> Array:
 	return out
 
 
+const _SS := preload("res://scripts/SafeSave.gd")
+
 func import_tray_slots(saved_slots: Array) -> void:
 	slots = [{}, {}, {}]
 	for item_var in saved_slots:
 		if typeof(item_var) != TYPE_DICTIONARY:
 			continue
 		var item: Dictionary = item_var
-		var idx: int = int(item.get("slot_index", -1))
+		var idx: int = _SS.as_int(item, "slot_index", -1)
 		if idx < 0 or idx >= SLOT_COUNT:
 			continue
 		var cells_arr: Array[Vector2i] = []
 		var raw_cells: Variant = item.get("cells", [])
 		if typeof(raw_cells) == TYPE_ARRAY:
 			for pair in raw_cells:
-				if typeof(pair) == TYPE_ARRAY and pair.size() >= 2:
-					cells_arr.append(Vector2i(int(pair[0]), int(pair[1])))
+				if typeof(pair) == TYPE_ARRAY and pair.size() >= 2 and typeof(pair[0]) in [TYPE_INT, TYPE_FLOAT] and typeof(pair[1]) in [TYPE_INT, TYPE_FLOAT]:
+					cells_arr.append(Vector2i(clampi(int(pair[0]), 0, 4), clampi(int(pair[1]), 0, 4)))
 		if cells_arr.is_empty():
 			cells_arr.append(Vector2i(0, 0))
 		var norm: Array[Vector2i] = PieceLibrary.normalize_cells(cells_arr)
 		var b: Vector2i = PieceLibrary.compute_bounds(norm)
 		slots[idx] = {
-			"id": str(item.get("shape_id", "mono_1")),
+			"id": _SS.as_str(item, "shape_id", "mono_1"),
 			"tier": 0,
 			"cells": norm,
 			"width": b.x,
 			"height": b.y,
-			"palette_id": str(item.get("color", "jade")),
-			"rune_id": int(item.get("rune_id", 0)),
-			"special_rune": bool(item.get("special_rune", false)),
+			"palette_id": _SS.as_str(item, "color", "jade"),
+			"rune_id": _SS.as_int(item, "rune_id", 0),
+			"special_rune": _SS.as_bool(item, "special_rune", false),
 			"specs": item.get("specs", {}) if typeof(item.get("specs", {})) == TYPE_DICTIONARY else {}
 		}
 		_slot_spawn_scales[idx] = 1.0

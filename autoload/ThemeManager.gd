@@ -186,7 +186,8 @@ const THEME_ORDER: Array = ["pastel_light", "obsidian_gold", "glacier_rune", "cr
 const FREE_THEME_IDS: Array = ["pastel_light", "pastel_dark", "pastel_midnight", "emerald_temple", ""]
 
 
-const SETTINGS_PATH: String = "user://settings.cfg"
+const TestMode := preload("res://scripts/TestMode.gd")
+var SETTINGS_PATH: String = TestMode.p("user://settings.cfg")
 const ICON_DIR: String = "res://assets/icons/"
 const ART_DIR: String = "res://assets/art/"
 const ART_ICONS: Dictionary = {

@@ -9,6 +9,8 @@ extends Node
 const REPORT_SEC: float = 20.0
 const JANK_MS: float = 33.4
 const MAX_SAMPLES: int = 4000
+const TestMode := preload("res://scripts/TestMode.gd")
+var LOG_PATH: String = TestMode.p("user://perf_log.csv")
 
 var enabled: bool = false
 var _samples: PackedFloat32Array = PackedFloat32Array()
@@ -22,7 +24,7 @@ func _ready() -> void:
 	set_process(enabled)
 	if not enabled:
 		return
-	var f := FileAccess.open("user://perf_log.csv", FileAccess.READ_WRITE if FileAccess.file_exists("user://perf_log.csv") else FileAccess.WRITE)
+	var f := FileAccess.open(LOG_PATH, FileAccess.READ_WRITE if FileAccess.file_exists(LOG_PATH) else FileAccess.WRITE)
 	if f != null:
 		f.seek_end()
 		if f.get_position() == 0:
@@ -76,7 +78,7 @@ func report() -> Dictionary:
 	}
 	_samples.clear()
 	print("[PERF] %s kare=%d p50=%.1f p95=%.1f p99=%.1f maks=%.1f takılma=%d bellek=%.0fMB video=%.0fMB nesne=%d kayıt=%.1fms" % [r["scene"], r["frames"], r["p50"], r["p95"], r["p99"], r["max"], r["jank"], r["static_mb"], r["video_mb"], r["objects"], r["save_ms"]])
-	var f := FileAccess.open("user://perf_log.csv", FileAccess.READ_WRITE)
+	var f := FileAccess.open(LOG_PATH, FileAccess.READ_WRITE)
 	if f != null:
 		f.seek_end()
 		f.store_line("%d,%s,%d,%.2f,%.2f,%.2f,%.2f,%d,%.1f,%.1f,%d,%.2f,%.0f" % [int(Time.get_unix_time_from_system()), r["scene"], r["frames"], r["p50"], r["p95"], r["p99"], r["max"], r["jank"], r["static_mb"], r["video_mb"], r["objects"], r["save_ms"], r["hit"]])

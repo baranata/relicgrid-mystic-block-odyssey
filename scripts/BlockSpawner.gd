@@ -16,7 +16,7 @@ const FILTER_OVERSIZED_THRESHOLD: float = 0.70
 ## 0..1: 200 hamleden sonra hamle sayısı arttıkça PieceTray ayarlar. Büyük parçaların ağırlığı artar,
 ## "hemen satır temizleyen" kurtarıcı parçanın verilme olasılığı azalır. Güvenlik ağları (%65 kurtarma, %70 filtre) aynen kalır.
 var difficulty: float = 0.0
-## 0..1: usta oyun baskısı (1000 hamleden sonra yavaşça artar, 3000 hamlede tam). A/B'den bağımsız.
+## 0..1: usta oyun baskısı (400 hamleden sonra yavaşça artar, 2000 hamlede tam; PieceTray.LATE_START_MOVES/LATE_SPAN_MOVES). A/B'den bağımsız.
 ## Zayıf oyuncu bu hamle sayısına ulaşmaz. Güvenlik ağları kalkmaz, sadece daha geç devreye girer;
 ## her set yine çözülebilir kalır (is_trio_solvable).
 var late_pressure: float = 0.0

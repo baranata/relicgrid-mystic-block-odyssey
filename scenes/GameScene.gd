@@ -728,10 +728,43 @@ func save_current_progress() -> void:
 	BoardSaveManager.save_run(payload)
 
 
+## Yarım oyun kaydında tek bir değer bile yanlış tipteyse (ör. bozulmuş dosyada sayı yerine dizi)
+## int()/bool() çağrısı hata verip devam etmeyi yarıda keser. Sayı/doğru-yanlış olması gereken
+## alanlardan yanlış tipte olanlar atılır; o alan varsayılan değeriyle yüklenir.
+const RUN_SCALAR_KEYS: Array[String] = [
+	"board_turn_counter", "broken_obstacles", "combo_paused", "combo_rescue_piece_given", "combo_rescue_used",
+	"combo_streak", "current_moves_hint", "fever_charge", "fever_moves_left", "free_boosters_given", "mode",
+	"moves_since_clear", "moves_used", "next_booster_score", "paid_coins_this_run", "paid_lp_this_run",
+	"quest_game_counted", "record_zone", "revive_used", "rewarded_score", "round_had_clear", "round_moves",
+	"run_initial_best", "score", "snapshot_version", "stage", "triple_line_booster_given", "tut_step",
+]
+const RUN_CONTAINER_KEYS: Dictionary = {
+	"occupied_cells": TYPE_ARRAY, "tray_slots": TYPE_ARRAY, "board_rng": TYPE_DICTIONARY, "tray_rng": TYPE_DICTIONARY,
+}
+
+
+static func sanitize_run_data(raw: Dictionary) -> Dictionary:
+	var data: Dictionary = raw.duplicate()
+	for k in RUN_SCALAR_KEYS:
+		if data.has(k):
+			var v: Variant = data[k]
+			var t: int = typeof(v)
+			if t == TYPE_FLOAT and (is_nan(float(v)) or is_inf(float(v))):
+				data.erase(k)
+			elif not (t in [TYPE_INT, TYPE_FLOAT, TYPE_BOOL]):
+				data.erase(k)
+	for k in RUN_CONTAINER_KEYS.keys():
+		if data.has(k) and typeof(data[k]) != int(RUN_CONTAINER_KEYS[k]):
+			data.erase(k)
+	if data.has("day_key") and typeof(data["day_key"]) != TYPE_STRING:
+		data.erase("day_key")
+	return data
+
+
 func _try_resume_saved_run() -> bool:
 	if not BoardSaveManager.has_saved_run(int(GameState.active_mode), GameState.selected_stage):
 		return false
-	var data: Dictionary = BoardSaveManager.load_run(int(GameState.active_mode), GameState.selected_stage)
+	var data: Dictionary = sanitize_run_data(BoardSaveManager.load_run(int(GameState.active_mode), GameState.selected_stage))
 	if data.is_empty():
 		return false
 	var saved_mode: int = int(data.get("mode", -1))

@@ -619,6 +619,8 @@ func export_occupied_cells() -> Array:
 	return out
 
 
+const _SS := preload("res://scripts/SafeSave.gd")
+
 func import_occupied_cells(saved_cells: Array) -> void:
 	_static_dirty = true
 	for r in range(rows):
@@ -630,12 +632,12 @@ func import_occupied_cells(saved_cells: Array) -> void:
 		if typeof(item_var) != TYPE_DICTIONARY:
 			continue
 		var item: Dictionary = item_var
-		var c: int = int(item.get("x", -1))
-		var r: int = int(item.get("y", -1))
+		var c: int = _SS.as_int(item, "x", -1)
+		var r: int = _SS.as_int(item, "y", -1)
 		if not _in_bounds(r, c) or not bool(cells[r][c]["active"]):
 			continue
-		var obs: int = int(item.get("block_type", 0))
-		var bval: int = maxi(1, int(item.get("block_value", 1)))
+		var obs: int = clampi(_SS.as_int(item, "block_type", 0), 0, LevelGenerator.ObstacleType.CURSED_SEAL)
+		var bval: int = clampi(_SS.as_int(item, "block_value", 1), 1, 99)
 		cells[r][c] = {
 			"active": true,
 			"occupied": true,
@@ -645,11 +647,11 @@ func import_occupied_cells(saved_cells: Array) -> void:
 			"ice_layers": bval if obs == LevelGenerator.ObstacleType.FROZEN_RELIC else 0,
 			"curse_timer": bval if obs == LevelGenerator.ObstacleType.CURSED_SEAL else 0,
 			"curse_max": maxi(5, bval),
-			"skip_next_tick": bool(item.get("skip_next_tick", false)),
-			"palette_id": str(item.get("color", "jade")),
-			"rune_id": int(item.get("rune_id", 0)),
-			"special_rune": bool(item.get("special_rune", false)),
-			"lightning": bool(item.get("lightning", false)),
+			"skip_next_tick": _SS.as_bool(item, "skip_next_tick", false),
+			"palette_id": _SS.as_str(item, "color", "jade"),
+			"rune_id": _SS.as_int(item, "rune_id", 0),
+			"special_rune": _SS.as_bool(item, "special_rune", false),
+			"lightning": _SS.as_bool(item, "lightning", false),
 			"pop_t": 1.0,
 			"flash_t": 0.0
 		}
