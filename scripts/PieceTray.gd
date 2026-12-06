@@ -186,17 +186,11 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 		tier_filtered = all_shapes
 
 	var dda_t: float = clampf((float(current_score_hint) - 300.0) / 5700.0, 0.0, 1.0)
-	var ice_chance: float = lerpf(0.12, 0.26, dda_t)
-	var bomb_chance: float = lerpf(0.05, 0.13, dda_t)
-	var bomb_counter: int = int(round(lerpf(9.0, 7.0, dda_t)))
-	var max_bombs: int = 1 if dda_t < 0.55 else 2
 
 	var occupancy: float = 0.0
-	var current_bombs: int = 0
 	var planned: Array = []
 	if grid_board != null:
 		occupancy = grid_board.get_occupancy_ratio()
-		current_bombs = grid_board.get_bomb_count()
 		# Kombo kurtarıcı sınırı sadece usta oyunda (200 hamleden sonra): zayıf oyuncu etkilenmesin.
 		var in_combo_chain: bool = (grid_board.streak_count >= 1 or grid_board.combo_paused) and current_moves_hint >= int(RAMP_START_MOVES)
 		if not in_combo_chain:
@@ -233,35 +227,22 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 		else:
 			chosen_shape = _pick_weighted_shape(tier_filtered, occupancy, dda_t)
 
-		var specs: Dictionary = {}
-		if special_mode:
-			var roll_spec: float = _rng.randf()
-			if current_bombs < max_bombs and roll_spec < bomb_chance:
-				specs = {"type": "bomb", "value": bomb_counter}
-				current_bombs += 1
-			elif roll_spec < bomb_chance + ice_chance:
-				specs = {"type": "ice", "value": 2}
+		# Grup 12b: tepsiden buzlu/bombalı parça gelmez (engeller kaldırıldı).
 		# Sürpriz YILDIRIM Süper Bloğu: Her ~3 tepside bir 1 parçaya düşer (+ çapraz patlatma!)
-		if specs.is_empty() and i == 1 and _rng.randf() < 0.15:
+		var specs: Dictionary = {}
+		if i == 1 and _rng.randf() < 0.15:
 			specs = {"type": "lightning"}
 
 		var make_special: bool = special_mode and specs.is_empty() and (_rng.randf() < 0.28)
 		slots[i] = PieceLibrary.create_piece_instance(chosen_shape, _rng, make_special, specs)
+		# Mücevher hedefli bölümlerde bazı parçalar mücevher taşır (rastgele bir hücresinde).
+		if grid_board != null and grid_board.gem_rate > 0.0 and _rng.randf() < grid_board.gem_rate:
+			slots[i]["gem"] = _rng.randi_range(0, (slots[i]["cells"] as Array).size() - 1)
 		_slot_spawn_scales[i] = 0.90
 
 	if grid_board != null:
 		var snap_final: Dictionary = _board_snapshot()
 		var ev_final: Dictionary = _sim_eval_tray_deep(snap_final, slots)
-		if last_plan_solvable and not bool(ev_final["solvable"]):
-			# Sonradan eklenen buz/bomba özelliği çözülebilirliği bozduysa önce buzu, gerekirse bombayı kaldır
-			for strip_type in ["ice", "bomb"]:
-				for i in range(SLOT_COUNT):
-					var sp: Dictionary = slots[i].get("specs", {})
-					if str(sp.get("type", "")) == strip_type:
-						slots[i]["specs"] = {}
-				ev_final = _sim_eval_tray_deep(snap_final, slots)
-				if bool(ev_final["solvable"]):
-					break
 		last_plan_solvable = bool(ev_final["solvable"])
 		last_plan_moves = ev_final["moves"]
 		last_search = str(ev_final.get("search", "greedy"))
@@ -326,7 +307,8 @@ func export_tray_slots() -> Array:
 			"color": str(s.get("palette_id", "jade")),
 			"rune_id": int(s.get("rune_id", 0)),
 			"special_rune": bool(s.get("special_rune", false)),
-			"specs": s.get("specs", {})
+			"specs": s.get("specs", {}),
+			"gem": int(s.get("gem", -1))
 		})
 	return out
 
@@ -361,7 +343,8 @@ func import_tray_slots(saved_slots: Array) -> void:
 			"palette_id": _SS.as_str(item, "color", "jade"),
 			"rune_id": _SS.as_int(item, "rune_id", 0),
 			"special_rune": _SS.as_bool(item, "special_rune", false),
-			"specs": item.get("specs", {}) if typeof(item.get("specs", {})) == TYPE_DICTIONARY else {}
+			"specs": item.get("specs", {}) if typeof(item.get("specs", {})) == TYPE_DICTIONARY else {},
+			"gem": clampi(_SS.as_int(item, "gem", -1), -1, norm.size() - 1)
 		}
 		_slot_spawn_scales[idx] = 1.0
 	queue_redraw()
@@ -684,6 +667,8 @@ func _draw_piece_centered(
 			draw_rect(r, Color(0, 0, 0, alpha), true)
 		else:
 			PieceLibrary.draw_relic_tile(self, r, pal_id, rune_id, alpha, 0.15, is_spec and idx == 0)
+			if idx == int(piece.get("gem", -1)):
+				PieceLibrary.draw_gem(self, r.get_center(), tile_sz * 0.32, alpha, pulse)
 			if idx == 0 and spec_type != "":
 				var c: Vector2 = r.get_center()
 				if spec_type == "lightning":
@@ -718,7 +703,7 @@ func _draw_piece_centered(
 const PLAN_CANDIDATES: int = 10
 const BIG_SHAPES: Array = ["sq_3x3", "penta_h", "penta_v", "big_l_bl", "big_l_br", "big_l_tl", "big_l_tr", "rect_2x3", "rect_3x2", "plus_5", "big_t", "u_up", "u_down"]
 ## Orijinal Block Blast klasik havuzunda olmayan hantal tuzak şekiller (Normal Sonsuzda hariç tutulur)
-const AWKWARD_ENDLESS_SHAPES: Array = ["plus_5", "u_up", "u_down", "big_t", "steps_5", "diag_3_a", "diag_3_b"]
+const AWKWARD_ENDLESS_SHAPES: Array = ["plus_5", "u_up", "u_down", "big_t"]
 
 
 func _board_snapshot() -> Dictionary:
@@ -967,6 +952,8 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 
 	# Şu an tek başına yerleşebilen ve temizleme yapabilen şekilleri tek geçişte bul
 	var clearers: Array = []
+	## Grup 12b: tek başına 2+ çizgi temizleyebilen parçalar (çoklu temizleme anı daha sık gelsin)
+	var multi_clearers: Array = []
 	var fitting: Array = []
 	var fitting_ids: Dictionary = {}
 	for sh in pool:
@@ -977,6 +964,8 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 		fitting_ids[str(sh["id"])] = true
 		if int(mv["lines"]) >= 1:
 			clearers.append(sh)
+		if int(mv["lines"]) >= 2:
+			multi_clearers.append(sh)
 	if fitting.is_empty():
 		fitting = pool.duplicate()
 
@@ -992,7 +981,7 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 		var used: Dictionary = {}
 		var injected_clearer: bool = false
 		if not clearers.is_empty() and allow_combo_clearer and (is_block_blast or t % 2 == 0 or combo_on):
-			var c0: Dictionary = _weighted_pick(clearers, occupancy, used)
+			var c0: Dictionary = _weighted_pick(multi_clearers if (not multi_clearers.is_empty() and t % 3 != 2) else clearers, occupancy, used)
 			chosen.append(c0)
 			used[str(c0["id"])] = true
 			injected_clearer = true

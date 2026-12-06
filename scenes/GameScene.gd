@@ -16,6 +16,13 @@ var broken_obstacles: int = 0
 var moves_used: int = 0  # Macera/Günlük yıldızları hamle sayısına göre (level_config.star_moves)
 var target_score: int = 0
 var target_obstacles: int = 0
+## Grup 12b hedefleri: satır/sütun temizleme ve mücevher toplama (0 = bu bölümde yok)
+var target_lines: int = 0
+var target_gems: int = 0
+var lines_done: int = 0
+var gems_collected: int = 0
+## Özel Sonsuz'da kaldığın yerden devam ederken aynı tahta şekli (-1: yeni oyun, rastgele)
+var _resume_arch: int = -1
 var session_ended: bool = false
 var is_paused: bool = false
 
@@ -639,15 +646,20 @@ func _start_configured_level(clear_save: bool = true) -> void:
 			level_config = LevelGenerator.generate_normal_endless_level()
 			_run_initial_best = GameState.best_normal_endless
 		GameState.PlayMode.MODE_SPECIAL_ENDLESS:
-			level_config = LevelGenerator.generate_special_endless_level()
+			level_config = LevelGenerator.generate_special_endless_level(_resume_arch)
+			_resume_arch = -1
 			_run_initial_best = GameState.best_special_endless
 
 	current_score = 0
 	displayed_score = 0.0
 	broken_obstacles = 0
 	moves_used = 0
+	lines_done = 0
+	gems_collected = 0
 	target_score = int(level_config.get("target_score", 0))
 	target_obstacles = int(level_config.get("target_obstacles", 0))
+	target_lines = int(level_config.get("target_lines", 0))
+	target_gems = int(level_config.get("target_gems", 0))
 
 	_title_lbl.text = str(level_config.get("title", "RELICGRID"))
 	_score_val_lbl.text = "0"
@@ -700,6 +712,9 @@ func save_current_progress() -> void:
 		"best_score": maxi(_run_initial_best, current_score),
 		"broken_obstacles": broken_obstacles,
 		"moves_used": moves_used,
+		"lines_done": lines_done,
+		"gems_collected": gems_collected,
+		"arch": int(level_config.get("arch", 0)),
 		"combo_streak": grid_board.streak_count,
 		"moves_since_clear": grid_board.moves_since_clear,
 		"combo_paused": grid_board.combo_paused,
@@ -732,7 +747,7 @@ func save_current_progress() -> void:
 ## int()/bool() çağrısı hata verip devam etmeyi yarıda keser. Sayı/doğru-yanlış olması gereken
 ## alanlardan yanlış tipte olanlar atılır; o alan varsayılan değeriyle yüklenir.
 const RUN_SCALAR_KEYS: Array[String] = [
-	"board_turn_counter", "broken_obstacles", "combo_paused", "combo_rescue_piece_given", "combo_rescue_used",
+	"arch", "board_turn_counter", "broken_obstacles", "gems_collected", "lines_done", "combo_paused", "combo_rescue_piece_given", "combo_rescue_used",
 	"combo_streak", "current_moves_hint", "fever_charge", "fever_moves_left", "free_boosters_given", "mode",
 	"moves_since_clear", "moves_used", "next_booster_score", "paid_coins_this_run", "paid_lp_this_run",
 	"quest_game_counted", "record_zone", "revive_used", "rewarded_score", "round_had_clear", "round_moves",
@@ -778,6 +793,9 @@ func _try_resume_saved_run() -> bool:
 		return false
 
 	var snap_ver: int = int(data.get("snapshot_version", 1))
+	# Özel Sonsuz tahtası rastgele şekilli: devam ederken kayıttaki şekil kullanılır (eski kayıtlar 8x8).
+	if GameState.active_mode == GameState.PlayMode.MODE_SPECIAL_ENDLESS:
+		_resume_arch = int(data.get("arch", LevelGenerator.ArchType.CLASSIC_8X8))
 	_start_configured_level(false)
 	current_score = maxi(0, int(data.get("score", 0)))
 	displayed_score = float(current_score)
@@ -786,6 +804,8 @@ func _try_resume_saved_run() -> bool:
 		_score_holder.queue_redraw()
 	broken_obstacles = maxi(0, int(data.get("broken_obstacles", 0)))
 	moves_used = maxi(0, int(data.get("moves_used", 0)))
+	lines_done = maxi(0, int(data.get("lines_done", 0)))
+	gems_collected = maxi(0, int(data.get("gems_collected", 0)))
 	_next_booster_score = maxi(FREE_BOOSTER_FIRST, int(data.get("next_booster_score", FREE_BOOSTER_FIRST)))
 	_free_boosters_given = clampi(int(data.get("free_boosters_given", 0)), 0, FREE_BOOSTERS_PER_GAME)
 	_triple_line_booster_given = bool(data.get("triple_line_booster_given", false))
@@ -1147,6 +1167,7 @@ func _on_board_booster_executed(booster_id: String, summary: Dictionary) -> void
 	AnalyticsManager.log_event("booster_used", {"booster": booster_id})
 	_add_score(int(summary.get("score_gained", 0)))
 	broken_obstacles += int(summary.get("obstacles_broken", 0))
+	_collect_gems(summary)
 	_sync_economy_ui()
 	_refresh_hud()
 	if (GameState.active_mode == GameState.PlayMode.MODE_NORMAL_ENDLESS or GameState.active_mode == GameState.PlayMode.MODE_SPECIAL_ENDLESS) and not GameState.endless_tutorial_done:
@@ -1307,6 +1328,8 @@ func _on_piece_placed(summary: Dictionary) -> void:
 	piece_tray.current_moves_hint = moves_used
 	_add_score(int(summary.get("score_gained", 0)))
 	broken_obstacles += int(summary.get("obstacles_broken", 0))
+	lines_done += int(summary.get("lines_cleared", 0))
+	_collect_gems(summary)
 	var step_for_coins: int = _tut_step
 	if _tut_step >= 0:
 		# Ertelenir: bu hamlenin puanı/bonusu ve tepsi dolumu bittikten sonra çalışsın
@@ -1321,7 +1344,7 @@ func _on_piece_placed(summary: Dictionary) -> void:
 	var lines_c: int = int(summary.get("lines_cleared", 0))
 	var streak_c: int = int(summary.get("streak_count", 0))
 	var all_clear_gold_raw: int = 0
-	var is_all_clear: bool = lines_c > 0 and int(summary.get("occupied_count", 1)) == 0
+	var is_all_clear: bool = bool(summary.get("all_clear", lines_c > 0 and int(summary.get("occupied_count", 1)) == 0))
 	if is_all_clear and allow_coins:
 		all_clear_gold_raw = 40 + 10 * mini(streak_c, 10)
 
@@ -1470,7 +1493,7 @@ func _check_victory_or_moves() -> void:
 		GameState.PlayMode.MODE_SPECIAL_ENDLESS
 	]
 	if not is_endless and _tut_step < 0:
-		if current_score >= target_score and broken_obstacles >= target_obstacles:
+		if goals_met():
 			_trigger_stage_clear()
 			return
 	piece_tray.check_moves_still_possible()
@@ -1483,11 +1506,63 @@ func _on_no_moves_remaining() -> void:
 		GameState.PlayMode.MODE_NORMAL_ENDLESS,
 		GameState.PlayMode.MODE_SPECIAL_ENDLESS
 	]
-	if not is_endless and current_score >= target_score and broken_obstacles >= target_obstacles:
+	if not is_endless and goals_met():
 		_trigger_stage_clear()
 		return
 
 	_trigger_game_over()
+
+
+## Macera/Günlük: tüm hedefler (puan, satır, mücevher; eski kayıtlarda engel) tamam mı?
+func goals_met() -> bool:
+	return current_score >= target_score and lines_done >= target_lines \
+		and gems_collected >= target_gems and broken_obstacles >= target_obstacles
+
+
+## Toplanan mücevherler sayılır ve hedef yazısına uçar.
+func _collect_gems(summary: Dictionary) -> void:
+	var g: int = int(summary.get("gems_collected", 0))
+	if g <= 0:
+		return
+	gems_collected += g
+	AudioManager.play_pickup()
+	if _goal_info_lbl != null and _goal_info_lbl.visible:
+		var to_p: Vector2 = _goal_info_lbl.global_position + _goal_info_lbl.size * 0.5
+		for gp in summary.get("gem_globals", []):
+			JuicyEffectsManager.fly_orbs_to(gp, to_p, Color("#FBBF24"), 3, Callable())
+
+
+## HUD hedef satırı parçaları: "Hedef 1200 · Satır 4/12 · Mücevher 2/8"
+func _goal_parts() -> Array:
+	var parts: Array = []
+	if target_score > 0:
+		parts.append(ThemeManager.localize("Hedef %d") % target_score)
+	if target_lines > 0:
+		parts.append(ThemeManager.localize("Satır %d/%d") % [mini(lines_done, target_lines), target_lines])
+	if target_gems > 0:
+		parts.append(ThemeManager.localize("Mücevher %d/%d") % [mini(gems_collected, target_gems), target_gems])
+	if target_obstacles > 0:
+		parts.append(ThemeManager.localize("Engel %d/%d") % [mini(broken_obstacles, target_obstacles), target_obstacles])
+	return parts
+
+
+## Hedeflerin ortalama tamamlanma oranı (0..1)
+func _goal_ratio() -> float:
+	var ratios: Array[float] = []
+	if target_score > 0:
+		ratios.append(clampf(float(current_score) / float(target_score), 0.0, 1.0))
+	if target_lines > 0:
+		ratios.append(clampf(float(lines_done) / float(target_lines), 0.0, 1.0))
+	if target_gems > 0:
+		ratios.append(clampf(float(gems_collected) / float(target_gems), 0.0, 1.0))
+	if target_obstacles > 0:
+		ratios.append(clampf(float(broken_obstacles) / float(target_obstacles), 0.0, 1.0))
+	if ratios.is_empty():
+		return 0.0
+	var t: float = 0.0
+	for r in ratios:
+		t += r
+	return t / float(ratios.size())
 
 
 func _refresh_hud(_last_combo: float = 1.0, _last_streak_mult: float = 1.0) -> void:
@@ -1507,9 +1582,7 @@ func _refresh_hud(_last_combo: float = 1.0, _last_streak_mult: float = 1.0) -> v
 		_:
 			_best_val_lbl.text = str(maxi(_run_initial_best, current_score))
 			_title_lbl.text = ThemeManager.localize(str(level_config.get("title", "MACERA")))
-			var parts: Array = [ThemeManager.localize("Hedef %d") % target_score]
-			if target_obstacles > 0:
-				parts.append(ThemeManager.localize("Engel %d/%d") % [mini(broken_obstacles, target_obstacles), target_obstacles])
+			var parts: Array = _goal_parts()
 			var hint: String = _star_moves_hint()
 			if hint != "":
 				parts.append(hint)
@@ -1534,9 +1607,7 @@ func _draw_goal_progress_bar() -> void:
 		var denom_s: float = maxf(800.0, float(maxi(GameState.best_special_endless, 1500)))
 		ratio = clampf(float(current_score) / denom_s, 0.0, 1.0)
 	else:
-		var score_part: float = clampf(float(current_score) / float(maxi(1, target_score)), 0.0, 1.0)
-		var obs_part: float = 1.0 if target_obstacles <= 0 else clampf(float(broken_obstacles) / float(target_obstacles), 0.0, 1.0)
-		ratio = score_part * 0.65 + obs_part * 0.35
+		ratio = _goal_ratio()
 
 	if ratio > 0.0:
 		var fill_r := Rect2(Vector2(2, 2), Vector2(maxf(4.0, (sz.x - 4.0) * ratio), sz.y - 4.0))
@@ -1716,7 +1787,9 @@ func _trigger_game_over() -> void:
 	var is_goal_mode: bool = GameState.active_mode in [GameState.PlayMode.CAMPAIGN, GameState.PlayMode.DAILY_MOSAIC]
 	var score_left: int = maxi(0, target_score - current_score)
 	var obs_left: int = maxi(0, target_obstacles - broken_obstacles)
-	var close_to_goal: bool = is_goal_mode and target_score > 0 and float(current_score) >= float(target_score) * 0.70
+	var lines_left: int = maxi(0, target_lines - lines_done)
+	var gems_left: int = maxi(0, target_gems - gems_collected)
+	var close_to_goal: bool = is_goal_mode and _goal_ratio() >= 0.70
 	var lose_title: String = "YENİ REKOR!" if new_record else (("ÇOK YAKLAŞTIN!" if close_to_goal else "BÖLÜM BİTMEDİ") if is_goal_mode else "HAMLE YOK")
 	var title_col: Variant = "gold_light" if (new_record or close_to_goal) else Color("#FCA5A5")
 
@@ -1724,8 +1797,8 @@ func _trigger_game_over() -> void:
 	_modal_box.add_child(ThemeManager.make_label("%d" % current_score, 84, "text_main", true))
 
 	# Macera / Günlük kaybında hedefe ne kadar kaldığını göster
-	if is_goal_mode and (score_left > 0 or obs_left > 0):
-		_modal_box.add_child(_make_goal_gap_box(score_left, obs_left))
+	if is_goal_mode and (score_left > 0 or obs_left > 0 or lines_left > 0 or gems_left > 0):
+		_modal_box.add_child(_make_goal_gap_box(score_left, obs_left, lines_left, gems_left))
 
 	# Rekora ne kadar kaldığını göster (revive için en güçlü motivasyon)
 	var best_now: int = _run_initial_best
@@ -2040,17 +2113,20 @@ func _make_reward_row(coin_gain: int, lp_gain: int, xp_gain: int) -> HBoxContain
 
 
 ## Macera/Günlük kaybı: "Hedefe X puan kaldı" + ilerleme çubuğu
-func _make_goal_gap_box(score_left: int, obs_left: int) -> PanelContainer:
+func _make_goal_gap_box(score_left: int, obs_left: int, lines_left: int = 0, gems_left: int = 0) -> PanelContainer:
 	var box := _make_inset_box()
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
-	var gap_txt: String = ""
-	if score_left > 0 and obs_left > 0:
-		gap_txt = ThemeManager.localize("Hedefe %d puan · %d engel kaldı") % [score_left, obs_left]
-	elif score_left > 0:
-		gap_txt = ThemeManager.localize("Hedefe %d puan kaldı") % score_left
-	else:
-		gap_txt = ThemeManager.localize("%d engel kaldı") % obs_left
+	var gaps: Array = []
+	if score_left > 0:
+		gaps.append(ThemeManager.localize("%d puan") % score_left)
+	if lines_left > 0:
+		gaps.append(ThemeManager.localize("%d satır") % lines_left)
+	if gems_left > 0:
+		gaps.append(ThemeManager.localize("%d mücevher") % gems_left)
+	if obs_left > 0:
+		gaps.append(ThemeManager.localize("%d engel") % obs_left)
+	var gap_txt: String = ThemeManager.localize("Hedefe kalan: %s") % " · ".join(gaps)
 	var hb := HBoxContainer.new()
 	var l1 := ThemeManager.make_label(gap_txt, 24, "gold_light")
 	l1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2059,10 +2135,10 @@ func _make_goal_gap_box(score_left: int, obs_left: int) -> PanelContainer:
 	if target_score > 0:
 		hb.add_child(ThemeManager.make_label(ThemeManager.localize("Hedef %d") % target_score, 18, "text_dim"))
 	vb.add_child(hb)
-	if target_score > 0:
+	if target_score > 0 or target_lines > 0 or target_gems > 0:
 		var bar := ProgressBar.new()
-		bar.max_value = target_score
-		bar.value = mini(current_score, target_score)
+		bar.max_value = 100
+		bar.value = int(round(_goal_ratio() * 100.0))
 		bar.show_percentage = false
 		bar.custom_minimum_size = Vector2(0, 16)
 		var bg_sb := StyleBoxFlat.new()
@@ -2172,6 +2248,8 @@ func skip_tutorial() -> void:
 	current_score = 0
 	displayed_score = 0.0
 	moves_used = 0
+	lines_done = 0
+	gems_collected = 0
 	piece_tray.current_moves_hint = 0
 	piece_tray.current_score_hint = 0
 	grid_board.restore_combo_state(0, 0)
@@ -2208,6 +2286,8 @@ func _advance_tutorial(lines: int) -> void:
 	current_score = 0
 	displayed_score = 0.0
 	moves_used = 0
+	lines_done = 0
+	gems_collected = 0
 	piece_tray.current_moves_hint = 0
 	piece_tray.current_score_hint = 0
 	grid_board.restore_combo_state(0, 0)
@@ -2220,7 +2300,7 @@ func _advance_tutorial(lines: int) -> void:
 	_triple_line_booster_given = false
 	_refresh_hud()
 	_tutorial_title_lbl.text = ThemeManager.localize("ŞİMDİ SEN OYNA")
-	_tutorial_tip_lbl.text = ThemeManager.localize("Parçalar tahtaya sığmazsa oyun biter, tahtayı boş tutmaya çalış.") + " " + ThemeManager.localize("Hedef") + ": %d" % target_score
+	_tutorial_tip_lbl.text = ThemeManager.localize("Parçalar tahtaya sığmazsa oyun biter, tahtayı boş tutmaya çalış.") + " " + ThemeManager.localize("Hedef") + ": " + ", ".join(_goal_parts())
 	save_current_progress()
 
 
