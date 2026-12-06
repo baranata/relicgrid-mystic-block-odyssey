@@ -311,6 +311,9 @@ func _rebuild_menu() -> void:
 	bp_hb.add_theme_constant_override("separation", 8)
 	bp_hb.add_child(ThemeManager.make_icon("trophy", 22, "gold_light"))
 	bp_hb.add_child(ThemeManager.make_label("%s: %d" % [ThemeManager.localize("EN İYİ"), best_val], 20, "gold_light", true))
+	if GameState.player_title != "":
+		var title_tag := ThemeManager.make_label("· ✦ %s" % ThemeManager.localize(GameState.player_title), 16, "accent_secondary", true)
+		bp_hb.add_child(title_tag)
 	best_pill.add_child(bp_hb)
 	best_center.add_child(best_pill)
 	hero_vb.add_child(best_center)
@@ -424,12 +427,13 @@ func _rebuild_menu() -> void:
 	)
 	nav_bar.add_child(nav_pass)
 
-	var nav_league := _make_nav_tab("trophy", "purple", 0, func() -> void:
+	var league_badge: Dictionary = GameState.get_league_badge_info()
+	var nav_league := _make_nav_tab("trophy", "purple", int(league_badge.get("count", 0)), func() -> void:
 		get_tree().change_scene_to_file("res://scenes/WeeklyCohort.tscn")
-	)
+	, str(league_badge.get("text", "")))
 	nav_bar.add_child(nav_league)
 
-	var nav_clan := _make_nav_tab("star", "emerald", 0, func() -> void:
+	var nav_clan := _make_nav_tab("star", "emerald", GameState.get_claimable_clan_chest_count(), func() -> void:
 		get_tree().change_scene_to_file("res://scenes/ClanScene.tscn")
 	)
 	nav_bar.add_child(nav_clan)
@@ -460,7 +464,7 @@ func _rebuild_menu() -> void:
 	_build_exit_confirm_modal()
 
 
-func _make_nav_tab(icon_name: String, variant: String, badge_count: int, on_press: Callable) -> Control:
+func _make_nav_tab(icon_name: String, variant: String, badge_count: int, on_press: Callable, badge_text: String = "") -> Control:
 	var names: Dictionary = {"quest": "GÖREV", "medal": "SEZON", "trophy": "LİG", "star": "KLAN", "flame": "BAŞARIM"}
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -474,8 +478,8 @@ func _make_nav_tab(icon_name: String, variant: String, badge_count: int, on_pres
 		AudioManager.play_sfx("ui_click")
 		on_press.call()
 	)
-	if badge_count > 0:
-		b.add_child(_make_badge(badge_count))
+	if badge_count > 0 or badge_text != "":
+		b.add_child(_make_badge(badge_count, badge_text))
 	return col
 
 
@@ -493,8 +497,8 @@ func _make_mode_button(txt: String, icon_name: String, variant: String, on_press
 	return b
 
 
-## Butonun sağ üst köşesindeki kırmızı sayı rozeti.
-func _make_badge(n: int) -> Control:
+## Butonun sağ üst köşesindeki kırmızı sayı/işaret rozeti.
+func _make_badge(n: int, label_override: String = "") -> Control:
 	var badge := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("#DC2626")
@@ -505,7 +509,8 @@ func _make_badge(n: int) -> Control:
 	sb.content_margin_right = 7
 	badge.add_theme_stylebox_override("panel", sb)
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.add_child(ThemeManager.make_label(str(n), 15, Color.WHITE, true))
+	var txt: String = label_override if label_override != "" else str(n)
+	badge.add_child(ThemeManager.make_label(txt, 15, Color.WHITE, true))
 	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	badge.offset_left = -20
 	badge.offset_top = -10
@@ -801,21 +806,37 @@ func _week_summary_item(ws: Dictionary) -> Dictionary:
 	var tiers: Array = GameState.LEAGUE_TIERS
 	var from_i: int = clampi(int(ws.get("from", 0)), 0, tiers.size() - 1)
 	var to_i: int = clampi(int(ws.get("to", 0)), 0, tiers.size() - 1)
+	var is_trial: bool = bool(ws.get("trial_week", false))
 	var lines: Array = []
 	var title: String = "HAFTA BİTTİ"
-	if int(ws.get("points", 0)) > 0:
-		lines.append(ThemeManager.localize("%s Ligi'nde %d. oldun") % [ThemeManager.localize(str(tiers[from_i]["name"])), int(ws.get("rank", 0))])
+	if is_trial:
+		title = "TERFİ!" if to_i > from_i else "HOŞ GELDİN!"
+		lines.append(ThemeManager.localize("İlk haftan! Asıl lig pazartesi başlıyor."))
+		if to_i > from_i:
+			lines.append(ThemeManager.localize("Yeni ligin: %s") % ThemeManager.localize(str(tiers[to_i]["name"])))
 	else:
-		lines.append(ThemeManager.localize("Geçen hafta hiç oynamadın."))
-	if to_i > from_i:
-		title = "TERFİ!"
-		lines.append(ThemeManager.localize("Yeni ligin: %s") % ThemeManager.localize(str(tiers[to_i]["name"])))
-	elif to_i < from_i:
-		lines.append(ThemeManager.localize("Bu hafta %s Ligi'ndesin. İlk 5'e gir, geri dön!") % ThemeManager.localize(str(tiers[to_i]["name"])))
-	else:
-		lines.append(ThemeManager.localize("Ligde kaldın. İlk 5 bir üst lige çıkar."))
+		if int(ws.get("points", 0)) > 0:
+			lines.append(ThemeManager.localize("%s Ligi'nde %d. oldun") % [ThemeManager.localize(str(tiers[from_i]["name"])), int(ws.get("rank", 0))])
+		else:
+			lines.append(ThemeManager.localize("Geçen hafta hiç oynamadın."))
+		if to_i > from_i:
+			title = "TERFİ!"
+			lines.append(ThemeManager.localize("Yeni ligin: %s") % ThemeManager.localize(str(tiers[to_i]["name"])))
+		elif to_i < from_i:
+			lines.append(ThemeManager.localize("Bu hafta %s Ligi'ndesin. İlk 5'e gir, geri dön!") % ThemeManager.localize(str(tiers[to_i]["name"])))
+		elif bool(ws.get("shield_saved", false)):
+			lines.append(ThemeManager.localize("Düşme koruman sayesinde ligde kaldın!"))
+		else:
+			lines.append(ThemeManager.localize("Ligde kaldın. İlk 5 bir üst lige çıkar."))
+	if bool(ws.get("shield_granted", false)):
+		lines.append(ThemeManager.localize("Bu hafta düşmeye karşı korunuyorsun"))
 	if int(ws.get("coins", 0)) > 0:
 		lines.append(ThemeManager.localize("Lig ödülü: +%d altın") % int(ws.get("coins", 0)))
+	if int(ws.get("bp_xp", 0)) > 0:
+		lines.append(ThemeManager.localize("Terfi bonusu: +%d Sezon XP") % int(ws.get("bp_xp", 0)))
+	var title_unlocked: String = str(ws.get("title_unlocked", ""))
+	if title_unlocked != "":
+		lines.append(ThemeManager.localize("Kalıcı unvan açıldı: %s") % ThemeManager.localize(title_unlocked))
 	if int(ws.get("clan_coins", 0)) > 0:
 		lines.append(ThemeManager.localize("Açılmamış klan sandıkların: +%d altın") % int(ws.get("clan_coins", 0)))
 	var clan_boosters: Variant = ws.get("clan_boosters", [])
