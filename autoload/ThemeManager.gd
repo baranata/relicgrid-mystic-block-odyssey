@@ -771,6 +771,80 @@ func _enforce_touch_min(b: BaseButton) -> void:
 	var m: Vector2 = b.custom_minimum_size
 	if m.x < TOUCH_MIN or m.y < TOUCH_MIN:
 		b.custom_minimum_size = Vector2(maxf(m.x, TOUCH_MIN), maxf(m.y, TOUCH_MIN))
+	# Görünüşü değiştirmeden dokunma alanını ~48 dp'ye büyüten görünmez halka
+	if not b.has_meta("hit_reg"):
+		b.set_meta("hit_reg", true)
+		_hit_buttons.append(b)
+	if b.get_node_or_null("HitPad") == null:
+		var pad: Control = HitPadScript.new()
+		pad.name = "HitPad"
+		b.add_child(pad, false, Node.INTERNAL_MODE_BACK)
+
+
+# --- 48 dp dokunma alanı ---
+
+const HitPadScript := preload("res://scripts/HitPad.gd")
+## Android'in önerdiği en küçük dokunma alanı.
+const HIT_TARGET_DP: float = 48.0
+## Masaüstünde/bilinmeyen cihazda referans: 412 dp genişlikli telefon, 720 birim → 48 dp ≈ 84 birim.
+const HIT_REF_UNITS: float = 84.0
+var _hit_buttons: Array = []
+var _hit_blockers: Array = []
+
+
+## 48 dp'nin görüntü birimi karşılığı. Telefonda ekran yoğunluğundan hesaplanır.
+func hit_min_units() -> float:
+	if not OS.has_feature("mobile"):
+		return HIT_REF_UNITS
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var win: Vector2i = DisplayServer.window_get_size()
+	var dpi: int = DisplayServer.screen_get_dpi()
+	if win.x <= 0 or dpi <= 0:
+		return HIT_REF_UNITS
+	var units: float = HIT_TARGET_DP * (float(dpi) / 160.0) * (vp.x / float(win.x))
+	return clampf(units, TOUCH_MIN, 120.0)
+
+
+## Tahta, tepsi gibi sürükleme alanları: dokunma halkaları bunların üstüne taşmaz.
+func register_hit_blocker(c: Control) -> void:
+	if c != null and not _hit_blockers.has(c):
+		_hit_blockers.append(c)
+
+
+## Bir ekran noktasına hangi düğmenin dokunma halkası sahip? (yoksa null)
+## Gerçek düğme alanı ve engel alanları her zaman önceliklidir; halkalar çakışırsa en yakın düğme kazanır.
+func hit_owner_at(gp: Vector2) -> BaseButton:
+	var best: BaseButton = null
+	var best_d: float = INF
+	_hit_blockers = _hit_blockers.filter(func(c: Variant) -> bool: return is_instance_valid(c))
+	for c in _hit_blockers:
+		if (c as Control).is_visible_in_tree() and (c as Control).get_global_rect().has_point(gp):
+			return null
+	var need: float = hit_min_units()
+	var kept: Array = []
+	for o in _hit_buttons:
+		if not is_instance_valid(o):
+			continue
+		kept.append(o)
+		var b: BaseButton = o
+		if not b.is_visible_in_tree():
+			continue
+		var r: Rect2 = b.get_global_rect()
+		if r.has_point(gp):
+			best = b if not b.disabled else null
+			best_d = -1.0
+			continue
+		if best_d < 0.0:
+			continue
+		var pad: Vector2 = Vector2(maxf(0.0, (need - r.size.x) * 0.5), maxf(0.0, (need - r.size.y) * 0.5))
+		if not r.grow_individual(pad.x, pad.y, pad.x, pad.y).has_point(gp):
+			continue
+		var d: float = Vector2(maxf(0.0, maxf(r.position.x - gp.x, gp.x - r.end.x)), maxf(0.0, maxf(r.position.y - gp.y, gp.y - r.end.y))).length()
+		if d < best_d:
+			best_d = d
+			best = b
+	_hit_buttons = kept
+	return best
 
 
 ## Lig/klan rakiplerinin gerçek oyuncu olmadığını dürüstçe söyleyen sade not satırı.

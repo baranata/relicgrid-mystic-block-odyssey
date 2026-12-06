@@ -67,6 +67,7 @@ var _active_floating_labels: Array[Label] = []
 
 
 func _ready() -> void:
+	ThemeManager.register_hit_blocker(self)  # düğme dokunma halkaları buraya taşmaz
 	_rng.randomize()
 	_pool_tile_tex = _build_tile_fx_texture(24)
 	resized.connect(_recalculate_metrics)

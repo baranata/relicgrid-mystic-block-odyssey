@@ -60,6 +60,7 @@ var _sim_pc := PackedInt32Array()
 
 
 func _ready() -> void:
+	ThemeManager.register_hit_blocker(self)  # düğme dokunma halkaları buraya taşmaz
 	resized.connect(queue_redraw)
 	ThemeManager.theme_changed.connect(_on_theme_changed)
 

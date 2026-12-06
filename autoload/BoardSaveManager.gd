@@ -84,6 +84,7 @@ func _save_now() -> bool:
 	_save_queued = false
 	if _pending_saves.is_empty():
 		return true
+	var t0: int = Time.get_ticks_usec()
 	var batch: Dictionary = _pending_saves.duplicate()
 	_pending_saves.clear()
 	var all_ok: bool = true
@@ -93,9 +94,14 @@ func _save_now() -> bool:
 			# Yazılamayan kayıt kuyruğa geri döner (bu arada daha yenisi geldiyse o kalır).
 			if not _pending_saves.has(path):
 				_pending_saves[path] = batch[path]
+	last_save_usec = Time.get_ticks_usec() - t0
 	if not all_ok:
 		_arm_save_retry()
 	return all_ok
+
+
+## Son toplu kaydın süresi (mikrosaniye). Cihaz ölçümü (PerfProbe) için.
+var last_save_usec: int = 0
 
 
 const SAVE_RETRY_SEC: float = 2.0
