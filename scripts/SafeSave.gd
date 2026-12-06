@@ -5,11 +5,13 @@ extends RefCounted
 ## Okurken sırayla asıl dosya, .tmp, .bak denenir; ilk sağlam olan kullanılır.
 ## Hiçbiri okunamazsa bozuk dosya "<dosya>.corrupt" olarak saklanır (silinmez, kurtarılabilir).
 ## Kullanım: const SafeSave := preload("res://scripts/SafeSave.gd")
+## Grup 13: JSON girintisiz yazılır (dosya ~%15 küçük). Eski girintili kayıtlar aynen okunur.
+## Durum tutmaz (static var yok): BoardSaveManager arka plan iş parçacığından da güvenle çağırır.
 
 
 static func write_json(path: String, data: Dictionary) -> bool:
 	var tmp: String = path + ".tmp"
-	var raw: PackedByteArray = JSON.stringify(data, "\t").to_utf8_buffer()
+	var raw: PackedByteArray = JSON.stringify(data).to_utf8_buffer()
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
