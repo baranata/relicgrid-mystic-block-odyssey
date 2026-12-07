@@ -11,7 +11,8 @@ var SAVE_PATH: String = TestMode.p("user://battle_pass.json")
 const SEASON_LENGTH_DAYS: int = 28
 const SEASON_EPOCH_DAY: int = 20780 # 2026-11-23 -> Sezon 1 başlangıcı
 const TIER_COUNT: int = 50
-# Kademe başına 650 XP: 28 günlük sezon dengeli bir tempoda tamamlanır.
+# Kademe başına 650 XP: aktif oyuncu kartı ~13. günde bitirir. Proje sahibi (7 Aralık) kartın çabuk
+# bitmesini istedi, yavaşlatılmadı. Model: tools/sezon_karti_modeli.py
 const XP_PER_TIER: int = 650
 const MILESTONE_EVERY: int = 5
 ## Sezonun 10. gününden sonra ilk kez başlayan oyuncuya ilk 7 gün 1,5x oyun XP telafisi.
@@ -73,7 +74,9 @@ var debug_day_offset: int = 0
 func _current_epoch_day() -> int:
 	if _test_epoch_day_override >= 0:
 		return _test_epoch_day_override
-	return int((int(Time.get_unix_time_from_system()) + debug_day_offset * 86400) / 86400)
+	# Yerel gün (GameState ve günlük görevler gibi): sezon UTC'ye göre değil, oyuncunun gece yarısında döner.
+	var local_unix: int = int(Time.get_unix_time_from_system()) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	return int((local_unix + debug_day_offset * 86400) / 86400)
 
 
 func get_season_day() -> int:
@@ -223,13 +226,15 @@ func award_game_xp(total_score: int, won: bool, stars: int = 0, first_daily: boo
 	if gained <= 0:
 		return 0
 	var before_tier: int = get_tier()
+	var before_xp: int = xp
 	xp = mini(xp + gained, TIER_COUNT * XP_PER_TIER)
 	_save()
 	pass_updated.emit()
 	if get_tier() > before_tier:
 		AudioManager.play_new_best()
 		_log_tier_reached(before_tier)
-	return gained
+	# Kart bittiyse (50. kademe) ekranda boşa giden XP gösterilmesin: yalnızca işleyen XP döner.
+	return xp - before_xp
 
 
 ## Tek seferlik XP: aynı tx_id ikinci kez gelirse hiçbir şey vermez. Hemen diske yazar.
@@ -305,8 +310,19 @@ func _reward_to_grant_dict(reward: Dictionary) -> Dictionary:
 		"booster":
 			return {"booster": str(reward.get("id", "")), "booster_amount": int(reward.get("amount", 1))}
 		"theme":
-			return {"theme": str(reward.get("id", ""))}
+			var tid: String = str(reward.get("id", ""))
+			# Tema zaten alınmışsa ödül boşa gitmesin: temanın altın değeri iade edilir (Grup 15.7).
+			if GameState.is_theme_unlocked(tid):
+				return {"coins": theme_refund_coins(tid), "coins_apply_bonus": false}
+			return {"theme": tid}
 	return {}
+
+
+## Zaten sahip olunan tema ödülü yerine verilecek altın (temanın mağaza fiyatı; bedava temada 1000).
+static func theme_refund_coins(theme_id: String) -> int:
+	var t: Dictionary = ThemeManager.THEMES.get(theme_id, {})
+	var cost: int = int(t.get("cost", 0))
+	return cost if cost > 0 else 1000
 
 
 ## Sezon hunisi: her yeni kademe için bir olay (aynı anda birkaç kademe atlanabilir).
@@ -384,7 +400,7 @@ func _grant(reward: Dictionary) -> void:
 			GameState.add_coins(int(reward.get("amount", 0)), true)
 		"booster":
 			var bid: String = str(reward.get("id", ""))
-			GameState.boosters[bid] = GameState.get_booster_count(bid) + int(reward.get("amount", 1))
+			GameState.add_free_booster(bid, int(reward.get("amount", 1)))
 			GameState.save_game()
 			GameState.state_updated.emit()
 		"theme":

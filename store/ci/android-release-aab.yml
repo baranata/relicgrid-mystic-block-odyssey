@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.1'
+          sdkmanager --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
       - name: Download Godot and export templates
         shell: bash
         run: |
@@ -56,6 +56,9 @@ jobs:
           if [ ! -d "android/build" ] && [ -f "$template_dir/android_source.zip" ]; then
             mkdir -p android/build
             unzip -q "$template_dir/android_source.zip" -d android/build
+            # Godot, Gradle derlemesi için şablon sürümünü ve .gdignore dosyasını ister.
+            echo "$GODOT_VERSION.stable" > android/.build_version
+            touch android/build/.gdignore
           fi
       - name: Configure release signing from GitHub Secrets
         shell: bash

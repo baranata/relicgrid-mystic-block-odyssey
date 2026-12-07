@@ -370,13 +370,21 @@ static func generate_campaign_level(stage_num: int) -> Dictionary:
 
 	# Yıldızlar hamle sayısına göre (beceri): ilk bölümlerde cömert, ilerledikçe sıkılaşır.
 	var star_moves: Array = stage_star_moves(stage, goals, lerpf(PAR_SLACK_EARLY, PAR_SLACK_LATE, progress))
+	var move_limit: int = stage_move_limit(stage, star_moves)
+	if is_boss_stage(stage):
+		move_limit = int(ceil(float(move_limit) * BOSS_LIMIT_BONUS))
+	if move_limit > 0:
+		# Sınırlı bölümde 2 yıldız, 3 yıldız hedefiyle sınırın ortasında (1 yıldız = sınıra yakın bitirmek).
+		star_moves[1] = mini(int(star_moves[1]), int(star_moves[0]) + int(ceil(float(move_limit - int(star_moves[0])) * 0.5)))
+	var boss: bool = is_boss_stage(stage)
+	var initial_cells: Array = boss_initial_cells(stage, arch_data) if boss else []
 
 	return {
 		"mode": MODE_CAMPAIGN,
 		"scoring_mode": "standard",
 		"spawn_dynamic": false,
 		"stage": stage,
-		"title": "MACERA %d" % stage,
+		"title": ("PATRON · MACERA %d" if boss else "MACERA %d") % stage,
 		"tutorial_title": "",
 		"tutorial_tip": "",
 		"arch": arch,
@@ -385,7 +393,9 @@ static func generate_campaign_level(stage_num: int) -> Dictionary:
 		"rows": int(arch_data["rows"]),
 		"cols": int(arch_data["cols"]),
 		"active_mask": arch_data["mask"],
-		"initial_cells": [],
+		"initial_cells": initial_cells,
+		"boss": boss,
+		"move_limit": move_limit,
 		"goal_kind": goal_kind_for_stage(stage),
 		"target_score": target_score,
 		"target_lines": int(goals["lines"]),
@@ -397,6 +407,89 @@ static func generate_campaign_level(stage_num: int) -> Dictionary:
 		"piece_seed": int(stage) * 747796405 + 98765,
 		"max_shape_tier": max_shape_tier
 	}
+
+
+## Macera kaybedilebilir olsun (5. tur puanlaması: 364 bot oyununun hiçbiri kaybetmiyordu).
+## 30. bölümden sonra hamle sınırı var: açgözlü botun o bölümü bitirdiği hamle ortancasının (STAGE_PAR_BASE)
+## 1,4 katı (30. bölüm) ile 1,15 katı (son bölüm) arası. Bot ölçümü (30 oyun): iyi oynayan bot erken
+## bölümlerde ~%5, son bölümlerde ~%20 kaybeder. Sınır dolunca hedefler
+## tamamlanmadıysa bölüm biter; ödüllü reklamla bir kez +5 hamle alınabilir.
+const MOVE_LIMIT_FROM_STAGE: int = 30
+const MOVE_LIMIT_FACTOR_EARLY: float = 1.4
+const MOVE_LIMIT_FACTOR_LATE: float = 1.15
+const REVIVE_EXTRA_MOVES: int = 5
+## Her 10. bölüm (40'tan itibaren) "patron bölümü": tahta kısmen dolu başlar.
+## 6. tur: ilk hamle sınırı (30) ile ilk patron aynı bölümdeydi, bot %100'den %73'e düşüyordu: ayrıldı.
+const BOSS_FROM_STAGE: int = 40
+const BOSS_EVERY: int = 10
+const BOSS_FILL_RATIO: float = 0.22
+## Hamle ortancası boş tahtada ölçüldü; patron tahtası dolu başladığı için sınır biraz geniş.
+const BOSS_LIMIT_BONUS: float = 1.1
+
+
+static func stage_move_limit(stage: int, star_moves: Array) -> int:
+	if stage < MOVE_LIMIT_FROM_STAGE or star_moves.size() < 2:
+		return 0
+	var t: float = clampf(float(stage - MOVE_LIMIT_FROM_STAGE) / float(MAX_STAGE - MOVE_LIMIT_FROM_STAGE), 0.0, 1.0)
+	var base: float = float(STAGE_PAR_BASE[stage]) if stage < STAGE_PAR_BASE.size() and STAGE_PAR_BASE[stage] > 0 else float(star_moves[0])
+	return maxi(int(star_moves[0]) + 4, int(ceil(base * lerpf(MOVE_LIMIT_FACTOR_EARLY, MOVE_LIMIT_FACTOR_LATE, t))))
+
+
+static func is_boss_stage(stage: int) -> bool:
+	return stage >= BOSS_FROM_STAGE and stage % BOSS_EVERY == 0
+
+
+## Patron bölümünün başlangıç taşları: tahtanın alt yarısında dağınık, hiçbir satır ya da sütun
+## dolu değil ve her satır/sütunda en az 2 boş hücre kalır (ilk hamlede bedava temizleme olmasın).
+## Her bölüm için sabit (aynı bölüm her açılışta aynı başlar).
+static func boss_initial_cells(stage: int, arch_data: Dictionary) -> Array:
+	var rows: int = int(arch_data["rows"])
+	var cols: int = int(arch_data["cols"])
+	var mask: Array = arch_data["mask"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(stage) * 2654435761 + 4242
+	var candidates: Array[Vector2i] = []
+	var active: int = 0
+	for r in range(rows):
+		for c in range(cols):
+			if bool((mask[r] as Array)[c]):
+				active += 1
+				if r >= rows / 2 - 1:
+					candidates.append(Vector2i(c, r))
+	# Küçük tahtalarda (Sekizgen 52 hücre) dolgu azalır: 64+ hücrede tam oran, 52'de yarısı.
+	var size_scale: float = clampf(float(active - 40) / 24.0, 0.5, 1.0)
+	var want: int = int(round(float(active) * BOSS_FILL_RATIO * size_scale))
+	var row_free: Dictionary = {}
+	var col_free: Dictionary = {}
+	for r in range(rows):
+		var n: int = 0
+		for c in range(cols):
+			if bool((mask[r] as Array)[c]):
+				n += 1
+		row_free[r] = n
+	for c in range(cols):
+		var n2: int = 0
+		for r in range(rows):
+			if bool((mask[r] as Array)[c]):
+				n2 += 1
+		col_free[c] = n2
+	var pals: Array[String] = ["ruby", "amber", "jade", "sapphire", "amethyst"]
+	var out: Array = []
+	# Karıştır (sabit tohumla)
+	for i in range(candidates.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var t: Vector2i = candidates[i]
+		candidates[i] = candidates[j]
+		candidates[j] = t
+	for p in candidates:
+		if out.size() >= want:
+			break
+		if int(row_free[p.y]) <= 2 or int(col_free[p.x]) <= 2:
+			continue
+		row_free[p.y] = int(row_free[p.y]) - 1
+		col_free[p.x] = int(col_free[p.x]) - 1
+		out.append(_make_cell(p.x, p.y, ObstacleType.NONE, pals[rng.randi_range(0, pals.size() - 1)], rng.randi_range(0, 5)))
+	return out
 
 
 ## Yıldız için hamle hedefleri [3 yıldız, 2 yıldız]. Taban: açgözlü botun o bölümü bitirdiği hamle sayısının ortancası (20 oyun).

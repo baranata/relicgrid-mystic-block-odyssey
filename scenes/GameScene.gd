@@ -6,6 +6,7 @@ extends Control
 const ShopScenePacked := preload("res://scenes/ShopScene.tscn")
 const SafeAreaScript := preload("res://scripts/SafeArea.gd")
 const DAY_LETTERS: Array = ["P", "S", "Ç", "P", "C", "C", "P"]
+const DAY_LETTERS_EN: Array = ["M", "T", "W", "T", "F", "S", "S"] # Türkçe dışındaki dillerde haftanın günleri
 const HYPE_WORDS: Array = ["HARİKA!", "MÜKEMMEL!", "EFSANE!", "DURDURULAMAZ!"]
 const SNAPSHOT_VERSION: int = 2
 
@@ -14,6 +15,7 @@ var current_score: int = 0
 var displayed_score: float = 0.0
 var broken_obstacles: int = 0
 var moves_used: int = 0  # Macera/Günlük yıldızları hamle sayısına göre (level_config.star_moves)
+var _extra_moves: int = 0  # Hamle sınırlı bölümde ödüllü reklamla alınan ek hamle
 var target_score: int = 0
 var target_obstacles: int = 0
 ## Grup 12b hedefleri: satır/sütun temizleme ve mücevher toplama (0 = bu bölümde yok)
@@ -75,6 +77,7 @@ var _score_val_lbl: Label
 var _goal_pill: HBoxContainer
 var _best_val_lbl: Label
 var _goal_info_lbl: Label
+var _moves_lbl: Label  # Hamle sınırlı Macera: "Kalan hamle N" (5 ve altı kırmızı)
 var _progress_bar_canvas: Control
 
 # Canlı Combo Grace HUD + Ayrı Popup Alanları (Ezilme Bug Fix)
@@ -296,7 +299,14 @@ func _build_layout() -> void:
 	# Hedef satırı (Macera/Günlük): eskiden üst çubukta 17 punto açık yeşil yazıydı, telefonda okunmuyordu.
 	_goal_info_lbl = ThemeManager.make_label("", 26, "text_main", true)
 	_goal_info_lbl.visible = false
+	# Uzun hedef satırı (satır + mücevher + yıldız) ekranı genişletmesin: sarılır.
+	_goal_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_goal_info_lbl.custom_minimum_size = Vector2(0, 0)
 	hud_zone.add_child(_goal_info_lbl)
+	# Kalan hamle ayrı, iri satırda (hedef satırına sıkıştırılmaz).
+	_moves_lbl = ThemeManager.make_title("", 30, "gold_light", true)
+	_moves_lbl.visible = false
+	hud_zone.add_child(_moves_lbl)
 
 	# Hedef ilerleme çubuğu (Grup 14: 6 -> 8 px, telefonda daha okunur)
 	_progress_bar_canvas = Control.new()
@@ -665,6 +675,7 @@ func _start_configured_level(clear_save: bool = true) -> void:
 	displayed_score = 0.0
 	broken_obstacles = 0
 	moves_used = 0
+	_extra_moves = 0
 	lines_done = 0
 	gems_collected = 0
 	target_score = int(level_config.get("target_score", 0))
@@ -723,6 +734,7 @@ func save_current_progress() -> void:
 		"best_score": maxi(_run_initial_best, current_score),
 		"broken_obstacles": broken_obstacles,
 		"moves_used": moves_used,
+		"extra_moves": _extra_moves,
 		"lines_done": lines_done,
 		"gems_collected": gems_collected,
 		"arch": int(level_config.get("arch", 0)),
@@ -758,7 +770,7 @@ func save_current_progress() -> void:
 ## int()/bool() çağrısı hata verip devam etmeyi yarıda keser. Sayı/doğru-yanlış olması gereken
 ## alanlardan yanlış tipte olanlar atılır; o alan varsayılan değeriyle yüklenir.
 const RUN_SCALAR_KEYS: Array[String] = [
-	"arch", "board_turn_counter", "broken_obstacles", "gems_collected", "lines_done", "combo_paused", "combo_rescue_piece_given", "combo_rescue_used",
+	"arch", "board_turn_counter", "broken_obstacles", "extra_moves", "gems_collected", "lines_done", "combo_paused", "combo_rescue_piece_given", "combo_rescue_used",
 	"combo_streak", "current_moves_hint", "fever_charge", "fever_moves_left", "free_boosters_given", "mode",
 	"moves_since_clear", "moves_used", "next_booster_score", "paid_coins_this_run", "paid_lp_this_run",
 	"quest_game_counted", "record_zone", "revive_used", "rewarded_score", "round_had_clear", "round_moves",
@@ -815,6 +827,10 @@ func _try_resume_saved_run() -> bool:
 		_score_holder.queue_redraw()
 	broken_obstacles = maxi(0, int(data.get("broken_obstacles", 0)))
 	moves_used = maxi(0, int(data.get("moves_used", 0)))
+	_extra_moves = clampi(int(data.get("extra_moves", 0)), 0, LevelGenerator.REVIVE_EXTRA_MOVES)
+	# Hamle sınırından önceki sürümde kaydedilmiş yarım oyun: hemen bitmesin, en az 5 hamle kalsın.
+	if not data.has("extra_moves") and int(level_config.get("move_limit", 0)) > 0:
+		_extra_moves = maxi(0, moves_used + LevelGenerator.REVIVE_EXTRA_MOVES - int(level_config["move_limit"]))
 	lines_done = maxi(0, int(data.get("lines_done", 0)))
 	gems_collected = maxi(0, int(data.get("gems_collected", 0)))
 	_next_booster_score = maxi(FREE_BOOSTER_FIRST, int(data.get("next_booster_score", FREE_BOOSTER_FIRST)))
@@ -1343,9 +1359,9 @@ func build_daily_share_text(stars: int) -> String:
 	for i in range(7):
 		week += str(colors[i]) if GameState.mosaic_week_days[i] else "⬛"
 	var lines: Array = [
-		"RelicGrid Günlük #%d" % day_no,
-		"%s  %d puan" % [star_txt, current_score],
-		"🔥 %d günlük seri" % GameState.daily_streak,
+		ThemeManager.localize("RelicGrid Günlük #%d") % day_no,
+		ThemeManager.localize("%s  %d puan") % [star_txt, current_score],
+		ThemeManager.localize("🔥 %d günlük seri") % GameState.daily_streak,
 		week,
 	]
 	return "\n".join(lines)
@@ -1559,7 +1575,21 @@ func _check_victory_or_moves() -> void:
 		if goals_met():
 			_trigger_stage_clear()
 			return
+		if moves_ran_out():
+			_trigger_game_over()
+			return
 	piece_tray.check_moves_still_possible()
+
+
+## Hamle sınırı (Macera 30+): 0 = sınır yok.
+func move_limit() -> int:
+	var lim: int = int(level_config.get("move_limit", 0))
+	return 0 if lim <= 0 else lim + _extra_moves
+
+
+func moves_ran_out() -> bool:
+	var lim: int = move_limit()
+	return lim > 0 and moves_used >= lim
 
 
 func _on_no_moves_remaining() -> void:
@@ -1653,6 +1683,13 @@ func _refresh_hud(_last_combo: float = 1.0, _last_streak_mult: float = 1.0) -> v
 			_goal_info_lbl.visible = true
 			_progress_bar_canvas.visible = true
 
+	if _moves_lbl != null:
+		var lim: int = move_limit()
+		_moves_lbl.visible = _goal_info_lbl.visible and lim > 0
+		if _moves_lbl.visible:
+			var left_n: int = maxi(0, lim - moves_used)
+			_moves_lbl.text = ThemeManager.localize("Kalan hamle %d") % left_n
+			_moves_lbl.add_theme_color_override("font_color", Color("#EF4444") if left_n <= 5 else Color("#FBBF24"))
 	_progress_bar_canvas.queue_redraw()
 
 
@@ -1683,6 +1720,13 @@ func _draw_goal_progress_bar() -> void:
 func _star_moves_hint() -> String:
 	var sm: Array = level_config.get("star_moves", [])
 	if sm.size() < 2 or _tut_step >= 0:
+		return ""
+	if move_limit() > 0:
+		# Kalan hamle zaten ayrı satırda: yıldız ipucu kısa (iki ayrı hamle sayacı kafa karıştırmasın).
+		if moves_used <= int(sm[0]):
+			return "★★★ ≤ %d" % int(sm[0])
+		if moves_used <= int(sm[1]):
+			return "★★ ≤ %d" % int(sm[1])
 		return ""
 	if moves_used <= int(sm[0]):
 		return ThemeManager.localize("★★★ için %d/%d hamle") % [moves_used, int(sm[0])]
@@ -1853,8 +1897,9 @@ func _trigger_game_over() -> void:
 	var lines_left: int = maxi(0, target_lines - lines_done)
 	var gems_left: int = maxi(0, target_gems - gems_collected)
 	var close_to_goal: bool = is_goal_mode and _goal_ratio() >= 0.70
-	var lose_title: String = "YENİ REKOR!" if new_record else (("ÇOK YAKLAŞTIN!" if close_to_goal else "BÖLÜM BİTMEDİ") if is_goal_mode else "HAMLE YOK")
-	var title_col: Variant = "gold_light" if (new_record or close_to_goal) else Color("#FCA5A5")
+	var out_of_moves: bool = is_goal_mode and moves_ran_out()
+	var lose_title: String = "YENİ REKOR!" if new_record else (("HAMLELER BİTTİ" if out_of_moves else ("ÇOK YAKLAŞTIN!" if close_to_goal else "BÖLÜM BİTMEDİ")) if is_goal_mode else "HAMLE YOK")
+	var title_col: Variant = "gold_light" if (new_record or close_to_goal) else (Color("#C2410C") if ThemeManager.is_light_theme() else Color("#FCA5A5"))
 
 	_modal_box.add_child(ThemeManager.make_title(lose_title, 42, title_col))
 	_modal_box.add_child(ThemeManager.make_label("%d" % current_score, 84, "text_main", true))
@@ -1879,7 +1924,7 @@ func _trigger_game_over() -> void:
 	# NO ADS/VIP ile ücretsiz alınamaz.
 	if not _revive_used:
 		_offer_shown = true
-		var revive_btn := ThemeManager.make_button("REKLAM İZLE & DEVAM ET", 28, "amber_solid", 18, "video")
+		var revive_btn := ThemeManager.make_button(ThemeManager.localize("REKLAM İZLE & +%d HAMLE") % LevelGenerator.REVIVE_EXTRA_MOVES if out_of_moves else "REKLAM İZLE & DEVAM ET", 28, "amber_solid", 18, "video")
 		revive_btn.custom_minimum_size = Vector2(0, 100)
 		revive_btn.pressed.connect(func() -> void:
 			revive_btn.disabled = true
@@ -1927,6 +1972,9 @@ func revive_game() -> void:
 	AnalyticsManager.log_event("revive_used")
 	session_ended = false
 	_hide_modal()
+	# Hamle sınırı dolduysa ek hamle verilir (tahta da açılır).
+	if moves_ran_out():
+		_extra_moves += LevelGenerator.REVIVE_EXTRA_MOVES
 	grid_board.clear_center_area(1)
 	piece_tray.set_interaction_locked(false)
 	piece_tray.refill_tray(true)
@@ -2155,7 +2203,7 @@ func _draw_modal_mosaic_board() -> void:
 			_modal_mosaic_strip.draw_string(
 				font,
 				Vector2(x, 62.0),
-				str(DAY_LETTERS[i]),
+				str((DAY_LETTERS if ThemeManager.lang == "tr" else DAY_LETTERS_EN)[i]),
 				HORIZONTAL_ALIGNMENT_CENTER,
 				tile_w,
 				13,

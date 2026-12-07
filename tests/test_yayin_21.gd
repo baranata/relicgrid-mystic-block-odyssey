@@ -25,7 +25,7 @@ func _run() -> void:
 	var ep: String = FileAccess.get_file_as_string("res://export_presets.cfg")
 	_assert(ep.find("gradle_build/export_format=1") >= 0, "Release preset AAB formatında (export_format=1)")
 	_assert(ep.find("gradle_build/use_gradle_build=true") >= 0, "Gradle build aktif")
-	_assert(ep.find("gradle_build/target_sdk=\"35\"") >= 0, "Hedef Android API 35")
+	_assert(ep.find("gradle_build/target_sdk=\"36\"") >= 0, "Hedef Android API 36 (Play: 31 Ağustos 2026 sonrası yeni uygulamalar)")
 	_assert(ep.find("architectures/arm64-v8a=true") >= 0 and ep.find("architectures/armeabi-v7a=true") >= 0, "arm64-v8a ve armeabi-v7a aktif")
 	_assert(ep.find("architectures/x86=false") >= 0 and ep.find("architectures/x86_64=false") >= 0, "x86 / x86_64 kapalı")
 	_assert(ep.find("script_export_mode=2") >= 0, "Scriptler derlenmiş/tokenize (script_export_mode=2)")

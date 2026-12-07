@@ -3,8 +3,10 @@ extends Control
 ## ve 2'li Sonsuz Mod (Normal / Özel) seçim penceresi.
 
 const DAY_LETTERS: Array = ["P", "S", "Ç", "P", "C", "C", "P"]
+const DAY_LETTERS_EN: Array = ["M", "T", "W", "T", "F", "S", "S"] # Türkçe dışındaki dillerde haftanın günleri
 
 const QuestsPanelScript := preload("res://scripts/QuestsPanel.gd")
+const ScenePreloaderScript := preload("res://scripts/ScenePreloader.gd")
 const SettingsPanelScript := preload("res://scripts/SettingsPanel.gd")
 const DailyLoginPanelScript := preload("res://scripts/DailyLoginPanel.gd")
 const AchievementsPanelScript := preload("res://scripts/AchievementsPanel.gd")
@@ -238,6 +240,7 @@ func _rebuild_menu() -> void:
 	shop_btn.custom_minimum_size = Vector2(132, 60)
 	shop_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
+		ScenePreloaderScript.wait_done()
 		get_tree().change_scene_to_file("res://scenes/ShopScene.tscn")
 	)
 	top_bar.add_child(shop_btn)
@@ -456,6 +459,7 @@ func _rebuild_menu() -> void:
 		ad_bar.custom_minimum_size = Vector2(0, 52)
 		ad_bar.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
+			ScenePreloaderScript.wait_done()
 			get_tree().change_scene_to_file("res://scenes/ShopScene.tscn")
 		)
 		main_vbox.add_child(ad_bar)
@@ -579,7 +583,7 @@ func _build_endless_selector_modal() -> void:
 	cards_hb.add_child(_make_endless_mode_card(
 		"infinity",
 		"NORMAL",
-		"8x8",
+		"Klasik 8x8 tahta",
 		GameState.best_normal_endless,
 		"emerald",
 		func() -> void:
@@ -591,7 +595,7 @@ func _build_endless_selector_modal() -> void:
 	cards_hb.add_child(_make_endless_mode_card(
 		"star",
 		"ÖZEL",
-		"RÜN ×1.25",
+		"Değişen tahta · +%20 lig puanı",
 		GameState.best_special_endless,
 		"amber_solid",
 		func() -> void:
@@ -766,7 +770,7 @@ func _draw_weekly_mosaic_strip() -> void:
 			_mosaic_strip.draw_string(
 				font,
 				Vector2(x, tile_w + 26.0),
-				str(DAY_LETTERS[i]),
+				str((DAY_LETTERS if ThemeManager.lang == "tr" else DAY_LETTERS_EN)[i]),
 				HORIZONTAL_ALIGNMENT_CENTER,
 				tile_w,
 				18,
@@ -792,6 +796,9 @@ static func build_extras_queue() -> Array:
 	var queue: Array = []
 	if not GameState.week_summary.is_empty():
 		queue.append("week")
+	# VIP'nin günlük çarkı (satın alınmış hak: kaçmasın diye açılışta sunulur)
+	if GameState.is_vip_wheel_available():
+		queue.append("vip_wheel")
 	if not AdManager._pending_notices.is_empty():
 		queue.append("notices")
 	for _i in range(AdManager.gift_backlog.size()):
@@ -874,6 +881,13 @@ func _run_extras_queue(queue: Array) -> void:
 				item = {"title": "KALICI ÖDÜL AÇILDI!", "lines": lines, "icon": "star"}
 		"gift":
 			item = AdManager.pop_gift_notice()
+		"vip_wheel":
+			note_modal_shown("vip_wheel")
+			if AdManager.show_vip_wheel(func() -> void:
+				_rebuild_menu.call_deferred()
+				_run_extras_queue(queue)
+			):
+				return
 		"starter":
 			GameState.mark_starter_pack_shown()
 			note_modal_shown("starter")

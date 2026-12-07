@@ -117,6 +117,10 @@ Bu dosyada yayından önce yapılacak işler, bilinen hatalar ve eklenecek
 - [ ] **Başlangıç paketi Play Console'da açılacak.** Kimlik: `relicgrid_starter_pack`
   (tek seferlik, tüketilmez). Oyundaki fiyat yazısı `BillingManager.STARTER_PACK_PRICE_LABEL`.
   Billing bağlanınca fiyat mağazadan okunmalı.
+- [ ] **VIP ürünü Play Console'da açılacak ve fiyatı onaylanacak.** Kimlik: `relicgrid_vip`
+  (tek seferlik, tüketilmez). İçerik: oyun arası reklam yok + Reklam Yolu ödüllerinin hepsi + her gün
+  1 VIP Çarkı (`docs/KARAR_15_16.md` 15.5). Fiyat önerisi: NO ADS'in yaklaşık 2–2,5 katı. Mağazadaki
+  düğme fiyatı Play'den okur; ürün açılmadan önce "VIP OL" yazar.
 - [ ] **Analitik verisinin gideceği yer.** A/B sonuçlarını görmek için Firebase Analytics
   eklentisi kurulmalı ya da `AnalyticsManager.TELEMETRY_ENDPOINT` doldurulmalı. Şu an veriler
   sadece telefonda kalıyor.

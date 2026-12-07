@@ -59,10 +59,10 @@ const EXACT: Dictionary = {
 		"Harika! Şimdi kareyi koyup iki satırı aynı anda doldur. Buna KOMBO denir, daha çok puan verir.": "Great! Now place the square to fill two rows at once. That's a COMBO and scores more.",
 		"Sütunlar da temizlenir. Dikey parçayı parlayan yere koy.": "Columns clear too. Put the vertical piece in the glowing spot.",
 		"ŞİMDİ SEN OYNA": "YOUR TURN", "KOMBO DURAKLADI!": "COMBO PAUSED!", "KOMBO x%d DURAKLADI · İLK TAŞLA TEMİZLE!": "COMBO x%d PAUSED · CLEAR WITH YOUR FIRST PIECE!",
-		"KOMBO x%d · GÜVENDE": "COMBO x%d · SAFE", "KOMBO x%d · %d TAŞTA TEMİZLE": "COMBO x%d · CLEAR WITHIN %d", "KOMBO KURTARILDI! x%d": "COMBO SAVED! x%d", "GİT": "GO", "Kesin ödül: en az 25 altın ya da 1 güçlendirici.": "Guaranteed: at least 25 gold or 1 booster.", "Katkın %d/%d": "Your share %d/%d", "SERİ DONDURMA": "STREAK FREEZE", "Günlük oyunu kaçırdığın günde serini korur (%d/%d)": "Saves your streak if you miss a day (%d/%d)", "DOLU": "FULL", "Yakut Saray": "Ruby Palace", "YAKUT SARAY": "RUBY PALACE", "Göksel Ametist": "Celestial Amethyst", "GÖKSEL AMETİST": "CELESTIAL AMETHYST", "Hamur": "Clay", "HAMUR": "CLAY", "Hamur Gece": "Clay Night", "HAFTALIK ÖDÜLLER": "WEEKLY REWARDS", "Klan sandığı güçlendiricileri: %s": "Clan chest boosters: %s", "DURAKLATILDI": "PAUSED", "Hedef %d": "Goal %d", "Engel %d/%d": "Blocks %d/%d", "Haftalık ilk 5 terfi eder": "Weekly top 5 move up", "HAFTA BİTTİ": "WEEK OVER", "TERFİ!": "PROMOTED!", "%s Ligi'nde %d. oldun": "%s League: you finished #%d", "Geçen hafta hiç oynamadın.": "You didn't play last week.", "Yeni ligin: %s": "Your new league: %s", "Bu hafta %s Ligi'ndesin. İlk 5'e gir, geri dön!": "This week you're in %s League. Finish top 5 to climb back!", "Ligde kaldın. İlk 5 bir üst lige çıkar.": "You stayed in your league. Top 5 move up.", "Lig ödülü: +%d altın": "League reward: +%d gold", "Açılmamış klan sandıkların: +%d altın": "Your unopened clan chests: +%d gold", "Oyun arası reklamlar kalkar. Ödüllü reklamlar isteğe bağlı kalır.": "Removes ads between games. Rewarded ads stay optional.", "Oyunda kazanılan altına +%d%%": "+%d%% to gold earned in play", "HAZİNE ODASI": "TREASURE VAULT", "HEDİYELİ REKLAM": "GIFT AD", "Kısa bir reklam izle, ardından Hediye Çarkı'nı çevir!": "Watch a short ad, then spin the Gift Wheel!", "Hayır, teşekkürler": "No, thanks", "Reklam Yolu tamamlandı. Teşekkürler!": "Ad Road complete. Thank you!", "Reklam Yolu: %d/%d · Sıradaki: %s": "Ad Road: %d/%d · Next: %s", "+200 Altın": "+200 Gold", "+750 Altın": "+750 Gold", "Kalıcı +%5 altın kazancı": "Permanent +5% gold", "Kalıcı +%5 altın kazancı (toplam %10)": "Permanent +5% gold (10% total)", "Kalıcı +%10 altın kazancı (toplam %20)": "Permanent +10% gold (20% total)", "Her gün 1 bedava Yenile": "1 free Refresh every day", "Her gün 1 bedava Çekiç": "1 free Hammer every day", "Her gün 1 bedava Bomba": "1 free Bomb every day", "KALICI ÖDÜL AÇILDI!": "PERMANENT REWARD UNLOCKED!", "HARİKA": "GREAT", "GÜNLÜK HEDİYEN": "YOUR DAILY GIFT", "Reklam Yolu ödülü, her gün yenilenir.": "Ad Road reward, renews every day.", "BAŞLANGIÇ PAKETİ": "STARTER PACK", "%d Altın + her güçlendiriciden %d tane": "%d Gold + %d of every booster", "Sadece bir kez · %d gün kaldı": "One time only · %d days left", "SATIN AL": "BUY", "Belki sonra": "Maybe later", "%d Altın + 4x%d güçlendirici · %d gün kaldı": "%d Gold + 4x%d boosters · %d days left", "REKLAM YOLU": "AD ROAD", "%d reklam": "%d ads", "Tüm kalıcı ödüller açıldı. Teşekkürler!": "All permanent rewards unlocked. Thank you!", "Sıradaki (%d): %s": "Next (%d): %s", "Açık: ": "Unlocked: ", "Ödüllü ve hediyeli reklamlar sayılır.": "Rewarded and gift ads count.", "KARANLIK MOD": "DARK MODE",
+		"KOMBO x%d · GÜVENDE": "COMBO x%d · SAFE", "KOMBO x%d · %d TAŞTA TEMİZLE": "COMBO x%d · CLEAR WITHIN %d", "KOMBO KURTARILDI! x%d": "COMBO SAVED! x%d", "GİT": "GO", "Kesin ödül: en az 25 altın ya da 1 güçlendirici.": "Guaranteed: at least 25 gold or 1 booster.", "Katkın %d/%d": "Your share %d/%d", "SERİ DONDURMA": "STREAK FREEZE", "Günlük oyunu kaçırdığın günde serini korur (%d/%d)": "Saves your streak if you miss a day (%d/%d)", "DOLU": "FULL", "Yakut Saray": "Ruby Palace", "YAKUT SARAY": "RUBY PALACE", "Göksel Ametist": "Celestial Amethyst", "GÖKSEL AMETİST": "CELESTIAL AMETHYST", "Hamur": "Clay", "HAMUR": "CLAY", "Hamur Gece": "Clay Night", "HAFTALIK ÖDÜLLER": "WEEKLY REWARDS", "Klan sandığı güçlendiricileri: %s": "Clan chest boosters: %s", "DURAKLATILDI": "PAUSED", "Hedef %d": "Goal %d", "Engel %d/%d": "Blocks %d/%d", "Haftalık ilk 5 terfi eder": "Weekly top 5 move up", "HAFTA BİTTİ": "WEEK OVER", "TERFİ!": "PROMOTED!", "%s Ligi'nde %d. oldun": "%s League: you finished #%d", "Geçen hafta hiç oynamadın.": "You didn't play last week.", "Yeni ligin: %s": "Your new league: %s", "Bu hafta %s Ligi'ndesin. İlk 5'e gir, geri dön!": "This week you're in %s League. Finish top 5 to climb back!", "Ligde kaldın. İlk 5 bir üst lige çıkar.": "You stayed in your league. Top 5 move up.", "Lig ödülü: +%d altın": "League reward: +%d gold", "Açılmamış klan sandıkların: +%d altın": "Your unopened clan chests: +%d gold", "Oyun arası reklamlar kalkar. Ödüllü reklamlar isteğe bağlı kalır.": "Removes ads between games. Rewarded ads stay optional.", "Oyunda kazanılan altına +%d%%": "+%d%% to gold earned in play", "HAZİNE ODASI": "TREASURE VAULT", "HEDİYELİ REKLAM": "GIFT AD", "REKLAM SONRASI HEDİYE": "GIFT AFTER THE AD", "İzlediğin bütün reklamlar sayılır.": "Every ad you watch counts.", "Kısa bir reklam izle, ardından Hediye Çarkı'nı çevir!": "Watch a short ad, then spin the Gift Wheel!", "Hayır, teşekkürler": "No, thanks", "Reklam Yolu tamamlandı. Teşekkürler!": "Ad Road complete. Thank you!", "Reklam Yolu: %d/%d · Sıradaki: %s": "Ad Road: %d/%d · Next: %s", "+200 Altın": "+200 Gold", "+750 Altın": "+750 Gold", "Kalıcı +%5 altın kazancı": "Permanent +5% gold", "Kalıcı +%5 altın kazancı (toplam %10)": "Permanent +5% gold (10% total)", "Kalıcı +%10 altın kazancı (toplam %20)": "Permanent +10% gold (20% total)", "Her gün 1 bedava Yenile": "1 free Refresh every day", "Her gün 1 bedava Çekiç": "1 free Hammer every day", "Her gün 1 bedava Bomba": "1 free Bomb every day", "KALICI ÖDÜL AÇILDI!": "PERMANENT REWARD UNLOCKED!", "HARİKA": "GREAT", "GÜNLÜK HEDİYEN": "YOUR DAILY GIFT", "Reklam Yolu ödülü, her gün yenilenir.": "Ad Road reward, renews every day.", "BAŞLANGIÇ PAKETİ": "STARTER PACK", "%d Altın + her güçlendiriciden %d tane": "%d Gold + %d of every booster", "Sadece bir kez · %d gün kaldı": "One time only · %d days left", "SATIN AL": "BUY", "Belki sonra": "Maybe later", "%d Altın + 4x%d güçlendirici · %d gün kaldı": "%d Gold + 4x%d boosters · %d days left", "REKLAM YOLU": "AD ROAD", "%d reklam": "%d ads", "Tüm kalıcı ödüller açıldı. Teşekkürler!": "All permanent rewards unlocked. Thank you!", "Sıradaki (%d): %s": "Next (%d): %s", "Açık: ": "Unlocked: ", "Ödüllü ve hediyeli reklamlar sayılır.": "Rewarded and gift ads count.", "KARANLIK MOD": "DARK MODE",
 		"Parçalar tahtaya sığmazsa oyun biter, tahtayı boş tutmaya çalış.": "If no piece fits, the game ends. Keep the board clear.",
 		"Hedef": "Goal", "ÖZEL ∞": "SPECIAL ∞",
-		"REKLAM  ·  NO ADS": "AD  ·  NO ADS", "GÜNLÜK ÖDÜL": "DAILY REWARD", "KAPAT": "CLOSE",
+		"REKLAM  ·  NO ADS": "REMOVE ADS", "GÜNLÜK ÖDÜL": "DAILY REWARD", "KAPAT": "CLOSE",
 		"★★★ için %d/%d hamle": "★★★ in %d/%d moves",
 		"★★ için %d/%d hamle": "★★ in %d/%d moves",
 		"BÖLÜM BİTMEDİ": "STAGE INCOMPLETE",
@@ -111,7 +111,78 @@ const EXACT: Dictionary = {
 		"Bu hafta düşmeye karşı korunuyorsun": "You are protected from demotion this week",
 		"Düşme koruman sayesinde ligde kaldın!": "Your demotion shield kept you in the league!",
 		"Terfi bonusu: +%d Sezon XP": "Promotion bonus: +%d Season XP",
-		"Kalıcı unvan açıldı: %s": "Permanent title unlocked: %s"
+		"Kalıcı unvan açıldı: %s": "Permanent title unlocked: %s",
+		# Grup 14 sonrası tarama: eksik İngilizce karşılıklar
+		"+1 GÜÇLENDİRİCİ!": "+1 BOOSTER!",
+		"Antik Taş": "Ancient Stone",
+		"Artı": "Plus",
+		"Buzul Rünleri": "Glacier Runes",
+		"BÜYÜK ÖDÜL": "BIG PRIZE",
+		"BİTTİ": "DONE",
+		"DETAYLARI GÖSTER": "SHOW DETAILS",
+		"DETAYLARI GİZLE": "HIDE DETAILS",
+		"Dikilitaş": "Obelisk",
+		"DİL": "LANGUAGE",
+		"EVET, ÇIK": "YES, QUIT",
+		"GÜNLÜK %02d/%02d": "DAILY %02d/%02d",
+		"Günlük": "Daily",
+		"Güçlendirici": "Booster",
+		"GİZLİLİK POLİTİKASI": "PRIVACY POLICY",
+		"KAYDEDİLDİ": "SAVED",
+		"KONTROL EDİLDİ": "CHECKED",
+		"KVKK & GİZLİLİK ONAYI": "DATA & PRIVACY CONSENT",
+		"KVKK VERİ ONAYI": "DATA CONSENT",
+		"OYUNDAN ÇIK?": "QUIT GAME?",
+		"Obsidyen Kardeşliği": "Obsidian Brotherhood",
+		"Rekoru kırmak üzeresin!": "You're about to break your record!",
+		"RelicGrid Günlük #%d": "RelicGrid Daily #%d",
+		"RelicGrid kayıt": "RelicGrid save",
+		"SADECE ZORUNLU VERİLER": "ESSENTIAL DATA ONLY",
+		"SERİ": "STREAK",
+		"Safir Gölge": "Sapphire Shadow",
+		"Sıkışırsan alttaki Çekiç, Döndür, Yenile veya Bomba'yı kullan!": "Stuck? Use the Hammer, Rotate, Refresh or Bomb below!",
+		"Tapınak Konseyi": "Temple Council",
+		"Tapınak Muhafızı": "Temple Guardian",
+		"Yeşim": "Jade",
+		"yıldız": "stars",
+		"Özel": "Special",
+		"Üst üste veya aynı anda 2 satır temizleyerek KOMBO çarpanını büyüt!": "Clear lines in a row or 2 at once to grow your COMBO multiplier!",
+		"İlerlemen otomatik olarak kaydedildi.": "Your progress was saved automatically.",
+		"▲  YÜKSELME BÖLGESİ  ·  İLK %d ÜST LİGE ÇIKAR": "▲  PROMOTION ZONE  ·  TOP %d MOVE UP",
+		"🔥 %d günlük seri": "🔥 %d day streak",
+		"Oyun deneyimini ve dengesini iyileştirmek için yalnızca anonim oyun verileri (skor, kombo, tema, süre) işlenir. Ad, telefon, rehber veya konum KESİNLİKLE toplanmaz.": "Only anonymous gameplay data (score, combo, theme, play time) is processed to improve the game and its balance. Your name, phone, contacts or location are NEVER collected.",
+		# VIP ve ekonomi (Grup 15)
+		"VIP OL": "GET VIP",
+		"VIP ÇARKI": "VIP WHEEL",
+		"VIP ÇARKINI ÇEVİR": "SPIN VIP WHEEL",
+		"YARIN YENİ ÇEVİRME": "NEW SPIN TOMORROW",
+		"Günlük VIP çevirmen hazır!": "Your daily VIP spin is ready!",
+		"Oyun arası reklam yok": "No ads between games",
+		"Reklam Yolu'nun bütün ödülleri hemen açılır": "All Ad Road rewards unlock instantly",
+		"Her gün 1 VIP Çarkı: hediye çarkından çok daha büyük ödüller": "1 VIP Wheel every day: much bigger prizes than the gift wheel",
+		"VIP Çarkı ödülün verildi: ": "Your VIP Wheel prize was added: ",
+		"Hediye Çarkı ödülün verildi: ": "Your Gift Wheel prize was added: ",
+		"REKLAMSIZ AÇ": "REMOVE ADS",
+		"Sezonun bitmesine %d gün kaldı. Premium yalnızca bu sezon için. Almak için tekrar dokun.": "%d days left in the season. Premium is for this season only. Tap again to buy.",
+		"%d gün %d sa": "%dd %dh",
+		"%d sa": "%dh",
+		"%d gün": "%d days",
+		"Klasik 8x8 tahta": "Classic 8x8 board",
+		"Değişen tahta · +%20 lig puanı": "Changing boards · +20% league points",
+		"En çok %d: +%d Altın": "Max %d: +%d coins",
+		"%s  %d puan": "%s  %d points",
+		"%d. GÜN": "Day %d",
+		"AKTİF ✓": "ACTIVE ✓",
+		"ORANLAR": "ODDS", "VIP Çarkı oranları": "VIP Wheel odds", "VIP ÇARKI ORANLARI": "VIP WHEEL ODDS", "TAMAM": "OK",
+		"Kalan hamle %d": "Moves left %d", "HAMLELER BİTTİ": "OUT OF MOVES",
+		"REKLAM İZLE & +%d HAMLE": "WATCH AD & +%d MOVES",
+		"Kehribar": "Amber", "Buzul": "Glacier", "Koridor": "Corridor", "Ametist": "Amethyst", "Yakut": "Ruby",
+		"Safir": "Sapphire", "Obsidyen": "Obsidian", "Ebedi": "Eternal", " (Senin)": " (You)",
+		"%d oyun bitir": "Finish %d games", "Tek oyunda %d puan yap": "Score %d in one game", "%d satır temizle": "Clear %d lines",
+		"%d kez aynı anda 2+ satır temizle": "Clear 2+ lines at once %d times", "%d güçlendirici kullan": "Use %d boosters",
+		"%d Macera bölümü geç veya Sonsuz'da %d puan yap": "Beat %d Adventure stages or score %d in Endless",
+		"Günlük oyunu tamamla veya %d satır temizle": "Complete the Daily Puzzle or clear %d lines",
+		"ÇARK ORANLARI": "WHEEL ODDS", "PATRON": "BOSS"
 	},
 	"es": {
 		"PAZAR": "TIENDA", "Pazar": "Tienda", "GERİ": "ATRÁS", "AKTİF": "ACTIVO", "VIP AÇ": "SER VIP",
@@ -318,6 +389,19 @@ const PHRASES: Dictionary = {
 		["COMBO", "KOMBO"]
 	],
 	"en": [
+		# Adlar önce: kelime kelime çeviri ("Altın" -> "Gold") tam adı bozmasın.
+		["Altın Sfenksler", "Golden Sphinxes"], ["Altın Sfenks", "Golden Sphinx"], ["Ametist Kule", "Amethyst Tower"],
+		["Zümrüt Muhafızlar", "Emerald Guardians"], ["Yakut Mimarlar", "Ruby Masons"],
+		["(Sen)", "(You)"], ["KLANLARA KATIL", "JOIN A CLAN"], ["MİSTİK", "MYSTIC"], ["MISTIK", "MYSTIC"],
+		["Tapınak Golemi", "Temple Golem"], ["Orman Muhafızı", "Forest Warden"],
+		["Kadim Dikilitaş", "Ancient Obelisk"], ["Ay Tapınağı", "Moon Temple"],
+		["Rün Muhafızı", "Rune Warden"], ["Zümrüt Muhafız", "Emerald Guard"],
+		["Obsidyen Nöbetçi", "Obsidian Sentry"], ["Güneş Mührü", "Sun Seal"],
+		["Yakut Sütun", "Ruby Pillar"], ["Kaya Bekçisi", "Stone Keeper"],
+		["Taş Nöbetçi", "Stone Sentry"], ["Mistik Çekiç", "Mystic Hammer"],
+		["Sessiz Heykel", "Silent Statue"], ["Mozaik Ruhu", "Mosaic Spirit"],
+		["Lapis Heykel", "Lapis Statue"], ["Kehribar Anıt", "Amber Monument"],
+		["Mistik Mimar", "Mystic Architect"], ["Mistik Usta", "Mystic Master"], ["Mistik", "Mystic"],
 		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "Rivals are played by the computer. Your rank uses your real score."],
 		["Klan arkadaşların ve rakip klanlar bilgisayar tarafından oynatılır.", "Your clanmates and rival clans are played by the computer."],
 		["Klanlar ve üyeleri bilgisayar tarafından oynatılır.", "Clans and their members are played by the computer."],
@@ -329,11 +413,11 @@ const PHRASES: Dictionary = {
 		["YENİDEN BAŞLA", "RESTART"], ["GÜNLÜK SERİ", "DAY STREAK"],
 		["2X ALTIN", "2X GOLD"], ["ALTIN ALINDI", "GOLD CLAIMED"],
 		["görev tamamlandı", "quests done"], ["Yenilenme:", "Resets in:"],
-		["oyun bitir", "finish games"], ["Günlük oyunu tamamla veya", "Complete Daily Puzzle or"], ["kez aynı anda 2+ satır temizle", "times clear 2+ lines"], ["satır temizle", "clear lines"],
+		["oyun bitir", "finish games"], ["Günlük oyunu tamamla veya", "Complete Daily Puzzle or"], ["kez aynı anda 2+ satır temizle", "× clear 2+ lines at once"], ["satır temizle", "clear lines"],
 		["güçlendirici kullan", "use boosters"], ["Macera bölümü geç veya Sonsuz'da", "Adventure stages or Endless:"], ["kampanya bölümü geç", "clear stages"],
-		["Tek oyunda", "In one game:"], ["puan yap", "score"],
+		["Tek oyunda", "Score"], ["puan yap", "in one game"],
 		["puan kaldı", "pts left"], ["Rekora", "To record:"], ["Rekor", "Best"],
-		["KADEME", "TIER"], ["SEZON", "SEASON"], ["MACERA", "STAGE"],
+		["KADEME", "TIER"], ["SEZON", "SEASON"], ["PATRON", "BOSS"], ["MACERA", "STAGE"],
 		["OYNANIŞ", "GAMEPLAY"], ["TİTREŞİM", "VIBRATION"],
 		["ÇEKİÇ", "HAMMER"], ["DÖNDÜR", "ROTATE"], ["YENİLE", "REFRESH"], ["BOMBA", "BOMB"],
 		["Çekiç", "Hammer"], ["Döndür", "Rotate"], ["Yenile", "Refresh"], ["Bomba", "Bomb"],
@@ -369,15 +453,7 @@ const PHRASES: Dictionary = {
 		["İZLE (", "WATCH ("], ["RÜN ", "RUNE "],
 		["HARİKA!", "GREAT!"], ["MÜKEMMEL!", "PERFECT!"], ["EFSANE!", "LEGENDARY!"],
 		["DURDURULAMAZ!", "UNSTOPPABLE!"], ["İNANILMAZ!", "INCREDIBLE!"], ["MUHTEŞEM!", "AMAZING!"], ["GÜZEL!", "NICE!"],
-		["Tapınak Golemi", "Temple Golem"], ["Orman Muhafızı", "Forest Warden"],
-		["Kadim Dikilitaş", "Ancient Obelisk"], ["Ay Tapınağı", "Moon Temple"],
-		["Rün Muhafızı", "Rune Warden"], ["Zümrüt Muhafız", "Emerald Guard"],
-		["Obsidyen Nöbetçi", "Obsidian Sentry"], ["Güneş Mührü", "Sun Seal"],
-		["Yakut Sütun", "Ruby Pillar"], ["Kaya Bekçisi", "Stone Keeper"],
-		["Taş Nöbetçi", "Stone Sentry"], ["Mistik Çekiç", "Mystic Hammer"],
-		["Sessiz Heykel", "Silent Statue"], ["Mozaik Ruhu", "Mosaic Spirit"],
-		["Lapis Heykel", "Lapis Statue"], ["Kehribar Anıt", "Amber Monument"],
-		["Mistik Mimar", "Mystic Architect"], ["Mistik Usta", "Mystic Master"]
+		["KOMBO", "COMBO"]
 	],
 	"es": [
 		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "Los rivales los controla el ordenador. Tu puesto usa tu puntuación real."],
@@ -389,7 +465,7 @@ const PHRASES: Dictionary = {
 		["SES EFEKTLERİ", "EFECTOS SONIDO"], ["MÜZİK", "MÚSICA"], ["RENK KÖRÜ MODU", "MODO DALTÓNICO"],
 		["SES AYARLARI", "AUDIO"], ["BÖLÜM HARİTASI", "MAPA"], ["YENİDEN BAŞLA", "REINICIAR"],
 		["görev tamamlandı", "misiones listas"], ["Yenilenme:", "Reinicia:"],
-		["KADEME", "NIVEL"], ["SEZON", "TEMP."], ["MACERA", "NIVEL"],
+		["KADEME", "NIVEL"], ["SEZON", "TEMP."], ["PATRON", "BOSS"], ["MACERA", "NIVEL"],
 		["OYNANIŞ", "JUEGO"], ["TİTREŞİM", "VIBRACIÓN"],
 		["ÇEKİÇ", "MARTILLO"], ["DÖNDÜR", "ROTAR"], ["YENİLE", "RENOVAR"], ["BOMBA", "BOMBA"],
 		["Çekiç", "Martillo"], ["Döndür", "Rotar"], ["Yenile", "Renovar"], ["Bomba", "Bomba"],
@@ -419,7 +495,7 @@ const PHRASES: Dictionary = {
 		["SES EFEKTLERİ", "EFEITOS SONOROS"], ["MÜZİK", "MÚSICA"], ["RENK KÖRÜ MODU", "MODO DALTÔNICO"],
 		["SES AYARLARI", "ÁUDIO"], ["BÖLÜM HARİTASI", "MAPA"], ["YENİDEN BAŞLA", "REINICIAR"],
 		["görev tamamlandı", "missões feitas"], ["Yenilenme:", "Renova:"],
-		["KADEME", "NÍVEL"], ["SEZON", "TEMP."], ["MACERA", "FASE"],
+		["KADEME", "NÍVEL"], ["SEZON", "TEMP."], ["PATRON", "BOSS"], ["MACERA", "FASE"],
 		["OYNANIŞ", "JOGO"], ["TİTREŞİM", "VIBRAÇÃO"],
 		["ÇEKİÇ", "MARTELO"], ["DÖNDÜR", "GIRAR"], ["YENİLE", "ATUALIZAR"], ["BOMBA", "BOMBA"],
 		["Çekiç", "Martelo"], ["Döndür", "Girar"], ["Yenile", "Atualizar"], ["Bomba", "Bomba"],
@@ -449,7 +525,7 @@ const PHRASES: Dictionary = {
 		["SES EFEKTLERİ", "SOUNDEFFEKTE"], ["MÜZİK", "MUSIK"], ["RENK KÖRÜ MODU", "FARBENBLIND"],
 		["SES AYARLARI", "AUDIO"], ["BÖLÜM HARİTASI", "KARTE"], ["YENİDEN BAŞLA", "NEUSTART"],
 		["görev tamamlandı", "fertig"], ["Yenilenme:", "Reset:"],
-		["KADEME", "STUFE"], ["SEZON", "SAISON"], ["MACERA", "LEVEL"],
+		["KADEME", "STUFE"], ["SEZON", "SAISON"], ["PATRON", "BOSS"], ["MACERA", "LEVEL"],
 		["OYNANIŞ", "SPIEL"], ["TİTREŞİM", "VIBRATION"],
 		["ÇEKİÇ", "HAMMER"], ["DÖNDÜR", "DREHEN"], ["YENİLE", "TAUSCHEN"], ["BOMBA", "BOMBE"],
 		["Çekiç", "Hammer"], ["Döndür", "Drehen"], ["Yenile", "Tauschen"], ["Bomba", "Bombe"],
@@ -479,7 +555,7 @@ const PHRASES: Dictionary = {
 		["SES EFEKTLERİ", "EFFETS SONORES"], ["MÜZİK", "MUSIQUE"], ["RENK KÖRÜ MODU", "DALTONIEN"],
 		["SES AYARLARI", "AUDIO"], ["BÖLÜM HARİTASI", "CARTE"], ["YENİDEN BAŞLA", "RECOMMENCER"],
 		["görev tamamlandı", "terminées"], ["Yenilenme:", "Reset :"],
-		["KADEME", "PALIER"], ["SEZON", "SAISON"], ["MACERA", "NIVEAU"],
+		["KADEME", "PALIER"], ["SEZON", "SAISON"], ["PATRON", "BOSS"], ["MACERA", "NIVEAU"],
 		["OYNANIŞ", "JEU"], ["TİTREŞİM", "VIBRATION"],
 		["ÇEKİÇ", "MARTEAU"], ["DÖNDÜR", "PIVOTER"], ["YENİLE", "RAFRAÎCHIR"], ["BOMBA", "BOMBE"],
 		["Çekiç", "Marteau"], ["Döndür", "Pivoter"], ["Yenile", "Rafraîchir"], ["Bomba", "Bombe"],
@@ -509,7 +585,7 @@ const PHRASES: Dictionary = {
 		["SES EFEKTLERİ", "ЗВУКОВЫЕ ЭФФЕКТЫ"], ["MÜZİK", "МУЗЫКА"], ["RENK KÖRÜ MODU", "ДАЛЬТОНИЗМ"],
 		["SES AYARLARI", "ЗВУК"], ["BÖLÜM HARİTASI", "КАРТА"], ["YENİDEN BAŞLA", "ЗАНОВО"],
 		["görev tamamlandı", "выполнено"], ["Yenilenme:", "Сброс:"],
-		["KADEME", "УРОВЕНЬ"], ["SEZON", "СЕЗОН"], ["MACERA", "УРОВЕНЬ"],
+		["KADEME", "УРОВЕНЬ"], ["SEZON", "СЕЗОН"], ["PATRON", "BOSS"], ["MACERA", "УРОВЕНЬ"],
 		["OYNANIŞ", "ИГРА"], ["TİTREŞİM", "ВИБРАЦИЯ"],
 		["ÇEKİÇ", "МОЛОТ"], ["DÖNDÜR", "ПОВОРОТ"], ["YENİLE", "ОБНОВИТЬ"], ["BOMBA", "БОМБА"],
 		["Çekiç", "Молот"], ["Döndür", "Поворот"], ["Yenile", "Обновить"], ["Bomba", "Бомба"],
@@ -539,7 +615,7 @@ const PHRASES: Dictionary = {
 		["SES EFEKTLERİ", "効果音"], ["MÜZİK", "音楽"], ["RENK KÖRÜ MODU", "色覚サポート"],
 		["SES AYARLARI", "サウンド"], ["BÖLÜM HARİTASI", "マップ"], ["YENİDEN BAŞLA", "やり直す"],
 		["görev tamamlandı", "完了"], ["Yenilenme:", "更新:"],
-		["KADEME", "ティア"], ["SEZON", "シーズン"], ["MACERA", "ステージ"],
+		["KADEME", "ティア"], ["SEZON", "シーズン"], ["PATRON", "BOSS"], ["MACERA", "ステージ"],
 		["OYNANIŞ", "ゲームプレイ"], ["TİTREŞİM", "振動"],
 		["ÇEKİÇ", "ハンマー"], ["DÖNDÜR", "回転"], ["YENİLE", "更新"], ["BOMBA", "ボム"],
 		["Çekiç", "ハンマー"], ["Döndür", "回転"], ["Yenile", "更新"], ["Bomba", "ボム"],
@@ -569,7 +645,7 @@ const PHRASES: Dictionary = {
 		["SES EFEKTLERİ", "효과음"], ["MÜZİK", "음악"], ["RENK KÖRÜ MODU", "색약 모드"],
 		["SES AYARLARI", "오디오"], ["BÖLÜM HARİTASI", "맵"], ["YENİDEN BAŞLA", "다시 시작"],
 		["görev tamamlandı", "완료"], ["Yenilenme:", "초기화:"],
-		["KADEME", "티어"], ["SEZON", "시즌"], ["MACERA", "스테이지"],
+		["KADEME", "티어"], ["SEZON", "시즌"], ["PATRON", "BOSS"], ["MACERA", "스테이지"],
 		["OYNANIŞ", "게임플레이"], ["TİTREŞİM", "진동"],
 		["ÇEKİÇ", "망치"], ["DÖNDÜR", "회전"], ["YENİLE", "새로고침"], ["BOMBA", "폭탄"],
 		["Çekiç", "망치"], ["Döndür", "회전"], ["Yenile", "새로고침"], ["Bomba", "폭탄"],
@@ -599,7 +675,7 @@ const PHRASES: Dictionary = {
 		["SES EFEKTLERİ", "音效"], ["MÜZİK", "音乐"], ["RENK KÖRÜ MODU", "色盲模式"],
 		["SES AYARLARI", "音效设置"], ["BÖLÜM HARİTASI", "地图"], ["YENİDEN BAŞLA", "重新开始"],
 		["görev tamamlandı", "已完成"], ["Yenilenme:", "刷新:"],
-		["KADEME", "等级"], ["SEZON", "赛季"], ["MACERA", "关卡"],
+		["KADEME", "等级"], ["SEZON", "赛季"], ["PATRON", "BOSS"], ["MACERA", "关卡"],
 		["OYNANIŞ", "玩法"], ["TİTREŞİM", "震动"],
 		["ÇEKİÇ", "锤子"], ["DÖNDÜR", "旋转"], ["YENİLE", "刷新"], ["BOMBA", "炸弹"],
 		["Çekiç", "锤子"], ["Döndür", "旋转"], ["Yenile", "刷新"], ["Bomba", "炸弹"],
@@ -629,10 +705,24 @@ static func translate_text(txt: String, lang: String) -> String:
 	var exact_tbl: Dictionary = EXACT.get(lang, {} if lang == "tr" else EXACT["en"])
 	if exact_tbl.has(txt):
 		return str(exact_tbl[txt])
+	# O dilde karşılığı olmayan tam metin: Türkçe yerine İngilizcesi (6. tur: de/fr/ru/... ~75 metin Türkçe kalıyordu).
+	if lang != "tr" and lang != "en" and (EXACT["en"] as Dictionary).has(txt):
+		return str(EXACT["en"][txt])
 	var out: String = txt
 	var pairs: Array = PHRASES.get(lang, [] if lang == "tr" else PHRASES["en"])
 	for pair in pairs:
 		var src: String = str(pair[0])
 		if out.contains(src):
 			out = out.replace(src, str(pair[1]))
+	# Yarım çeviri yerine İngilizce: sonuçta hâlâ yalnızca Türkçede olan harfler (ğ ı İ ş) varsa
+	# o dilde karşılık eksik demektir; karışık TR/DE metin yerine tam İngilizcesi gösterilir.
+	if lang != "tr" and lang != "en" and _has_turkish_only_letters(out):
+		return translate_text(txt, "en")
 	return out
+
+
+static func _has_turkish_only_letters(s: String) -> bool:
+	for ch in ["ğ", "Ğ", "ı", "İ", "ş", "Ş"]:
+		if s.contains(ch):
+			return true
+	return false

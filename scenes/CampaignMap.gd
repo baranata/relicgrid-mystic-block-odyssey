@@ -171,7 +171,7 @@ func _rebuild_chapter() -> void:
 		_map.add_child(node)
 		_nodes[st] = node
 	_map.move_child(_arrow, -1)
-	var biome: String = ThemeManager.localize(LevelGenerator.get_biome_name_for_stage(_first).to_upper())
+	var biome: String = ThemeManager.localize(LevelGenerator.get_biome_name_for_stage(_first)).to_upper()
 	_chapter_lbl.text = "%s  ·  %d-%d" % [biome, _first, _last]
 	_prev_btn.disabled = _chapter <= 0
 	_next_btn.disabled = _last >= GameState.MAX_CAMPAIGN_STAGE
@@ -284,6 +284,15 @@ func _create_stage_node(st: int) -> Control:
 				ClayArt.star(star_row, Vector2(d * 0.5 + (k - 1) * 22.0, 13 + (0 if k == 1 else -3)), 10.0, k < stars)
 		)
 		holder.add_child(star_row)
+	# Patron bölümü haritada belli olsun (tahta dolu başlar).
+	if LevelGenerator.is_boss_stage(st):
+		var boss_lbl := ThemeManager.make_label("PATRON", 13, Color("#DC2626"), true)
+		boss_lbl.add_theme_color_override("font_outline_color", Color(1, 1, 1, 0.85) if not _dark else Color(0, 0, 0, 0.7))
+		boss_lbl.add_theme_constant_override("outline_size", 5)
+		boss_lbl.position = Vector2(-10, -18)
+		boss_lbl.size = Vector2(d + 20, 16)
+		boss_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(boss_lbl)
 	if st <= 6 and unlocked:
 		var tut := ThemeManager.make_label("ÖĞRETİCİ", 11, txt_col, true)
 		tut.position = Vector2(0, d * 0.68)
@@ -448,7 +457,7 @@ func _draw_map() -> void:
 		if (st - 1) % STAGES_PER_BIOME != 0:
 			continue
 		var c3: Vector2 = _node_center(st)
-		var name_txt: String = ThemeManager.localize(LevelGenerator.get_biome_name_for_stage(st).to_upper())
+		var name_txt: String = ThemeManager.localize(LevelGenerator.get_biome_name_for_stage(st)).to_upper()
 		var bw: float = 260.0
 		var r3 := Rect2(Vector2(w * 0.5 - bw * 0.5, c3.y + 66), Vector2(bw, 42))
 		ClayArt.puffy(_map, r3, td["card_bg"], 21.0, 5.0)

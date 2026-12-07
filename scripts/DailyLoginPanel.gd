@@ -114,7 +114,7 @@ func _make_day_card(day_idx: int, cur_idx: int) -> PanelContainer:
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 6)
 
-	vb.add_child(ThemeManager.make_label("%d. %s" % [day_idx + 1, "GÜN"], 17, "gold_light" if is_today else "text_dim", true))
+	vb.add_child(ThemeManager.make_label(ThemeManager.localize("%d. GÜN") % (day_idx + 1), 17, "gold_light" if is_today else "text_dim", true))
 
 	var art := TextureRect.new()
 	art.texture = ThemeManager.get_icon("check") if is_past else ThemeManager.get_art(str(rew.get("art", "icon_coin")))
@@ -157,7 +157,7 @@ func _make_day7_card(cur_idx: int) -> PanelContainer:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	info.add_theme_constant_override("separation", 4)
-	info.add_child(ThemeManager.make_title("7. GÜN  ·  HAZİNE SANDIĞI", 21, "gold_light", false))
+	info.add_child(ThemeManager.make_title(ThemeManager.localize("%d. GÜN") % 7 + "  ·  " + ThemeManager.localize("HAZİNE SANDIĞI"), 21, "gold_light", false))
 	info.add_child(ThemeManager.make_label(str(rew["label"]), 22, "text_main"))
 	hb.add_child(info)
 

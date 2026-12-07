@@ -130,7 +130,7 @@ func report(type: String, amount: int = 1) -> void:
 		if hit:
 			changed = true
 			if _is_quest_done(q):
-				quest_completed.emit(str(q["text"]))
+				quest_completed.emit(quest_text(q))
 	if changed:
 		_save()
 		quests_updated.emit()
@@ -232,19 +232,26 @@ func _generate_for_day(key: String) -> Array:
 		var tier: int = k  # 0 kolay, 1 orta, 2 zor
 		var target: int = int(p["targets"][tier])
 		var text: String = str(p["text"])
+		var fmt: String = text
+		var args: Array = []
 		var alt_type: String = str(p.get("alt_type", ""))
 		var alt_target: int = 0
 		if alt_type != "":
 			alt_target = int(p["alt_targets"][tier])
 			if text.count("%d") >= 2:
-				text = text % [target, alt_target]
+				args = [target, alt_target]
 			elif text.contains("%d"):
-				text = text % alt_target
+				args = [alt_target]
 		elif text.contains("%d"):
-			text = text % target
+			args = [target]
+		if not args.is_empty():
+			text = text % args
 		var qd: Dictionary = {
 			"type": str(p["type"]),
 			"text": text,
+			# Gösterim dile göre: şablon çevrilir, sayılar sonra konur ("Clear 30 lines", "2 finish games" değil).
+			"fmt": fmt,
+			"args": args,
 			"target": target,
 			"progress": 0,
 			"xp": int(p["xp"][tier]),
@@ -355,6 +362,14 @@ func _load() -> void:
 					continue
 				qd["type"] = q_type
 				qd["text"] = SafeSave.as_str(qd, "text", "")
+				qd["fmt"] = SafeSave.as_str(qd, "fmt", "")
+				var raw_args: Variant = qd.get("args", [])
+				var clean_args: Array = []
+				if typeof(raw_args) == TYPE_ARRAY:
+					for a in raw_args:
+						if typeof(a) == TYPE_INT or typeof(a) == TYPE_FLOAT:
+							clean_args.append(int(a))
+				qd["args"] = clean_args
 				qd["claimed"] = SafeSave.as_bool(qd, "claimed", false)
 				qd["target"] = maxi(1, SafeSave.as_int(qd, "target", 1))
 				qd["progress"] = maxi(0, SafeSave.as_int(qd, "progress", 0))
@@ -389,3 +404,14 @@ func _retry_failed_save() -> void:
 	_save_retry_armed = false
 	if _save_queued:
 		_save_now()
+
+
+## Görevin oyuncunun dilindeki cümlesi. Şablon ve sayı sayısı uyuşmazsa (eski kayıt) kayıtlı metin çevrilir.
+func quest_text(q: Dictionary) -> String:
+	var fmt: String = str(q.get("fmt", ""))
+	var args: Array = q.get("args", []) if typeof(q.get("args", [])) == TYPE_ARRAY else []
+	if fmt != "" and fmt.count("%d") == args.size():
+		var loc: String = ThemeManager.localize(fmt)
+		if loc.count("%d") == args.size():
+			return loc % args if not args.is_empty() else loc
+	return ThemeManager.localize(str(q.get("text", "")))

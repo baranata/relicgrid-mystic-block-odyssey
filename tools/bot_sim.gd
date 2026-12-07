@@ -229,13 +229,19 @@ func small_trio_solvable(b: Dictionary) -> bool:
 		for x in t: ps.append({"id": x["id"], "cells": x["cells"], "width": x["width"], "height": x["height"]})
 		if solvable(b, ps) == 1: return true
 	return false
+var ac_offers := 0
+var ac_searches := 0; var ac_max_us := 0; var ac_sum_us := 0
+var ac_lowocc := 0
 func do_deal(score: int, mv: int = 0) -> void:
 	deals += 1
+	if tray.last_all_clear_offer: ac_offers += 1
+	if tray.last_all_clear_search_usec > 0: ac_searches += 1; ac_max_us = maxi(ac_max_us, tray.last_all_clear_search_usec); ac_sum_us += tray.last_all_clear_search_usec
 	var mi := 0
 	while mi < 6 and mv >= MB[mi + 1]: mi += 1
 	mb_bucket = mi; mb_rounds[mi] += 1
 	var b: Dictionary = tray._board_snapshot()
 	var occ_r: float = float(occ_count(b)) / 64.0
+	if occ_r > 0.0 and occ_r < 0.25: ac_lowocc += 1
 	var bi := 0
 	while bi < 5 and score >= BK[bi + 1]: bi += 1
 	deal_bucket = bi
@@ -290,10 +296,12 @@ func run() -> void:
 		board.setup_from_level(cfg)
 		board._rng.seed = seed0 + g * 101
 		var pseed: int = int(cfg.get("piece_seed", 1)) if use_real_seed else seed0 + g * 7919
+		tray.sync_all_clear_search = true
 		tray.setup_tray(board, pseed, int(cfg.get("max_shape_tier", 2)), mode == "special")
 		var target: int = int(cfg.get("target_score", 0)); var tobs: int = int(cfg.get("target_obstacles", 0))
 		var tlines: int = int(cfg.get("target_lines", 0)); var tgems: int = int(cfg.get("target_gems", 0))
 		var goal_mode: bool = target > 0 or tlines > 0 or tgems > 0
+		var mlimit: int = int(cfg.get("move_limit", 0))
 		var gems := 0
 		var score := 0; var broken := 0; var moves := 0; var lines := 0; var bclear := 0; var fevers := 0; var maxst := 0
 		var round_lines := 0; var round_clear := false
@@ -346,6 +354,8 @@ func run() -> void:
 			if goal_mode and score >= target and broken >= tobs and lines >= tlines and gems >= tgems:
 				won = true
 				break
+			if goal_mode and mlimit > 0 and moves >= mlimit:
+				break
 			if tray.is_tray_empty():
 				rounds += 1
 				bk_rounds[deal_bucket] += 0
@@ -381,6 +391,7 @@ func run() -> void:
 				if lines < tlines: why.append("lines")
 				if gems < tgems: why.append("gems")
 				if broken < tobs: why.append("obstacles")
+				if mlimit > 0 and moves >= mlimit: why.append("MOVES")
 				var wk: String = "+".join(why)
 				fail_reason[wk] = int(fail_reason.get(wk, 0)) + 1
 				G_goalratio.append(_ratio(score, target) if target > 0 else 1.0)
@@ -389,6 +400,8 @@ func run() -> void:
 	var out := "RESULT mode=%s bot=%s planner=%s games=%d stage=%s\n" % [mode, bot, A.get("planner", "spawner"), games, A.get("stage", "-")]
 	out += " moves avg=%.0f p10=%.0f p50=%.0f p90=%.0f capped=%d early(<30)=%d\n" % [avg(G_moves), pct(G_moves, .1), pct(G_moves, .5), pct(G_moves, .9), G_capped, G_moves.filter(func(m): return m < 30).size()]
 	out += " score avg=%.0f p10=%.0f p50=%.0f p90=%.0f | lines avg=%.1f | lines/move=%.3f\n" % [avg(G_score), pct(G_score, .1), pct(G_score, .5), pct(G_score, .9), avg(G_lines), avg(G_lines) / maxf(1, avg(G_moves))]
+	out += " allclear_offers=%d searches=%d avg_ms=%.1f max_ms=%.1f lowocc_deals=%d deals=%d
+" % [ac_offers, ac_searches, ac_sum_us / 1000.0 / maxf(1, ac_searches), ac_max_us / 1000.0, ac_lowocc, deals]
 	out += " boardclears/game=%.2f (games with >=1: %d) fever/game=%.2f fever_per_100mv=%.2f maxstreak avg=%.1f max=%d\n" % [avg(G_bclear), G_bclear.filter(func(v): return v > 0).size(), avg(G_fever), 100.0 * avg(G_fever) / maxf(1, avg(G_moves)), avg(G_maxstreak), int(pct(G_maxstreak, 1.0))]
 	out += " rounds=%d dry=%.1f%% clears/round avg=%.2f multi-line moves=%.1f%% of clear-moves\n" % [rounds, 100.0 * dry / maxi(1, rounds), avg(clears_per_round), 100.0 * multi / maxi(1, total_clears_ev)]
 	var ch_hist := {}

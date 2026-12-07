@@ -431,7 +431,7 @@ func _draw_podium() -> void:
 		var av_r: float = 30.0 if idx == 0 else 25.0
 		var av_c := Vector2(x0 + w * 0.5, step.position.y - av_r * 1.35)
 		ClayArt.avatar(_podium, av_c, av_r, int(e.get("badge_seed", 1)), idx == 0)
-		var name_txt: String = str(e["name"])
+		var name_txt: String = ThemeManager.localize(str(e["name"]))
 		if name_txt.length() > 12:
 			name_txt = name_txt.substr(0, 11) + "…"
 		_podium.draw_string(body_font, Vector2(x0 - 6.0, av_c.y - av_r - (22.0 if idx == 0 else 8.0)), name_txt, HORIZONTAL_ALIGNMENT_CENTER, w + 12.0, 15, td["text_main"])

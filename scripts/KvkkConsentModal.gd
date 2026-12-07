@@ -99,8 +99,9 @@ func _build_ui() -> void:
 	)
 	vb.add_child(accept_btn)
 
-	var essential_btn := ThemeManager.make_button("SADECE ZORUNLU VERİLER" if is_tr else "ESSENTIAL ONLY", 18, "stone", 16)
-	essential_btn.custom_minimum_size = Vector2(0, 58)
+	# İki seçenek eşit boyutta ve ağırlıkta (onay ekranı yönlendirmesin).
+	var essential_btn := ThemeManager.make_button("SADECE ZORUNLU VERİLER" if is_tr else "ESSENTIAL ONLY", 24, "stone", 18)
+	essential_btn.custom_minimum_size = Vector2(0, 80)
 	essential_btn.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		AnalyticsManager.set_consent(false)

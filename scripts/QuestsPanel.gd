@@ -132,7 +132,7 @@ func _make_quest_card(i: int, q: Dictionary) -> PanelContainer:
 	# Üst satır: Büyük görev metni + İlerleme oranı
 	var top_hb := HBoxContainer.new()
 	top_hb.add_theme_constant_override("separation", 12)
-	var desc_lbl := ThemeManager.make_label(str(q["text"]), 25, "text_main")
+	var desc_lbl := ThemeManager.make_label(DailyQuests.quest_text(q), 25, "text_main")
 	desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	top_hb.add_child(desc_lbl)
