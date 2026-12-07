@@ -1128,13 +1128,47 @@ func save_game() -> void:
 	_flush_queued_save.call_deferred()
 
 
+## Grup 13: ertelenmiş kayıt arka plan iş parçacığında yazılır (scripts/AsyncSaveWriter.gd); oyun karesi
+## dosya işlemini beklemez. Anlık kayıt (save_game_now), okuma ve uygulama kapanışı önce yazmanın bitmesini bekler.
+const AsyncSaveWriter := preload("res://scripts/AsyncSaveWriter.gd")
+var async_saves: bool = true
+var _writer: RefCounted = null
+
+
+func _save_writer() -> RefCounted:
+	if _writer == null:
+		_writer = AsyncSaveWriter.new()
+		_writer.on_done = _on_async_save_done
+	return _writer
+
+
+func _on_async_save_done(ok: bool) -> void:
+	last_save_ok = ok
+	if not ok:
+		_on_save_failed()
+
+
+func _poll_save_writer() -> void:
+	if not _save_writer().poll() and is_inside_tree() and get_tree().process_frame.is_connected(_poll_save_writer):
+		get_tree().process_frame.disconnect(_poll_save_writer)
+
+
 func _flush_queued_save() -> void:
-	if _save_queued:
+	if not _save_queued:
+		return
+	if not async_saves or not is_inside_tree():
 		save_game_now()
+		return
+	_save_queued = false
+	_save_writer().write(SAVE_PATH, _build_save_payload())
+	if not get_tree().process_frame.is_connected(_poll_save_writer):
+		get_tree().process_frame.connect(_poll_save_writer)
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE or what == NOTIFICATION_PREDELETE:
+		if _writer != null:
+			_writer.join()
 		if _save_queued:
 			save_game_now()
 
@@ -1145,7 +1179,16 @@ func _save_now() -> void:
 
 ## Hemen yazar (testler ve kritik anlar için).
 func save_game_now() -> void:
+	_save_writer().join()  # arka planda süren yazma önce bitsin (eski veri yeniyi ezmesin)
 	_save_queued = false
+	var payload: Dictionary = _build_save_payload()
+	var save_ok: bool = SafeSave.write_json(SAVE_PATH, payload)
+	last_save_ok = save_ok
+	if not save_ok:
+		_on_save_failed()
+
+
+func _build_save_payload() -> Dictionary:
 	var payload: Dictionary = {
 		"version": 2,
 		"unlocked_stage": unlocked_stage,
@@ -1196,13 +1239,12 @@ func save_game_now() -> void:
 		"claimed_achievements": claimed_achievements,
 		"applied_reward_txs": applied_reward_txs
 	}
-	var save_ok: bool = SafeSave.write_json(SAVE_PATH, payload)
-	last_save_ok = save_ok
-	if not save_ok:
-		_on_save_failed()
+	return payload
 
 
 func load_save() -> void:
+	if _writer != null:
+		_writer.join()
 	var parsed: Variant = SafeSave.read_json(SAVE_PATH)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return

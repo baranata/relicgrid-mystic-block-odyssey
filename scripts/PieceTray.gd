@@ -706,6 +706,15 @@ const BIG_SHAPES: Array = ["sq_3x3", "penta_h", "penta_v", "big_l_bl", "big_l_br
 const AWKWARD_ENDLESS_SHAPES: Array = ["plus_5", "u_up", "u_down", "big_t"]
 
 
+## Grup 13: _plan_tray boyunca aynı tahtadan başlayan yerleştirmelerin önbelleği (bkz. _sim_eval_tray).
+var _plan_board: Dictionary = {}
+## Testler önbelleği kapatıp aynı sonucu verdiğini doğrular.
+var plan_memo_enabled: bool = true
+## Ölçüm için: kaç kez tek parça taraması yapıldı (tools/perf_refill.gd okur).
+var sim_scan_count: int = 0
+var _prefix_memo: Dictionary = {}
+
+
 func _board_snapshot() -> Dictionary:
 	return BoardSim.snapshot_from_board(grid_board)
 
@@ -723,6 +732,7 @@ func _sim_apply(b: Dictionary, sh_cells: Array, ax: int, ay: int, specs: Diction
 ## Parça için en iyi yer: sıfır dizi tahsisiyle (önbellekli PackedInt32Array) çalışır.
 ## out_list verilirse tüm geçerli konumlar {x, y, lines, score} olarak eklenir (derin arama için).
 func _sim_best_move(b: Dictionary, sh: Dictionary, out_list: Variant = null) -> Dictionary:
+	sim_scan_count += 1
 	var R: int = b["R"]
 	var C: int = b["C"]
 	var sh_cells: Array = sh["cells"]
@@ -791,31 +801,79 @@ func _sim_best_move(b: Dictionary, sh: Dictionary, out_list: Variant = null) -> 
 
 
 ## Bir 3'lü set: 6 permütasyonla ortak BoardSim üzerinden yerleşebilirliği ve temizleme potansiyelini ölçer.
+## Grup 13 (hız): aynı plan içinde aynı tahtadan başlayan ilk 1-2 yerleştirmenin sonucu (_prefix_memo)
+## saklanır. Adaylar ve permütasyonlar aynı ön ekleri çok tekrar ettiği için boş tahtada tarama sayısı
+## büyük ölçüde düşer. Sonuç birebir aynıdır: aynı durumdan aynı hamle hesaplanır (BoardSim belirlenimci).
 func _sim_eval_tray(b: Dictionary, shapes: Array) -> Dictionary:
 	var orders: Array = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
 	var best: Dictionary = {"solvable": false, "lines": 0, "placed": 0, "moves": []}
+	var use_memo: bool = plan_memo_enabled and is_same(b, _plan_board) and shapes.size() == 3
+	var keys: Array = []
+	if use_memo:
+		for sh in shapes:
+			if (sh as Dictionary).is_empty():
+				use_memo = false
+				break
+			keys.append(_memo_key(sh))
 	for order in orders:
-		var sim: Dictionary = BoardSim.clone_state(b)
+		var sim: Dictionary = {}
 		var placed: int = 0
 		var lines: int = 0
 		var moves: Array = []
-		for idx in order:
-			var sh: Dictionary = shapes[idx]
-			if sh.is_empty():
-				continue
-			var mv: Dictionary = _sim_best_move(sim, sh)
-			if mv.is_empty():
-				break
-			var specs: Dictionary = sh.get("specs", {}) if typeof(sh.get("specs", {})) == TYPE_DICTIONARY else {}
-			lines += _sim_apply(sim, sh["cells"], int(mv["x"]), int(mv["y"]), specs)
-			moves.append({"slot": idx, "x": int(mv["x"]), "y": int(mv["y"])})
-			placed += 1
+		var start_pos: int = 0
+		var broken: bool = false
+		if use_memo:
+			for k in [2, 1]:
+				var pk: String = keys[order[0]] if k == 1 else (keys[order[0]] + "|" + keys[order[1]])
+				if _prefix_memo.has(pk):
+					var m: Dictionary = _prefix_memo[pk]
+					sim = BoardSim.clone_state(m["state"])
+					placed = int(m["placed"])
+					lines = int(m["lines"])
+					for j in range((m["moves"] as Array).size()):
+						var mv0: Dictionary = (m["moves"] as Array)[j]
+						moves.append({"slot": order[j], "x": int(mv0["x"]), "y": int(mv0["y"])})
+					broken = bool(m["broken"])
+					start_pos = k
+					break
+		if sim.is_empty():
+			sim = BoardSim.clone_state(b)
+		if not broken:
+			for pos in range(start_pos, order.size()):
+				var idx: int = order[pos]
+				var sh: Dictionary = shapes[idx]
+				if sh.is_empty():
+					continue
+				var mv: Dictionary = _sim_best_move(sim, sh)
+				if mv.is_empty():
+					broken = true
+				else:
+					var specs: Dictionary = sh.get("specs", {}) if typeof(sh.get("specs", {})) == TYPE_DICTIONARY else {}
+					lines += _sim_apply(sim, sh["cells"], int(mv["x"]), int(mv["y"]), specs)
+					moves.append({"slot": idx, "x": int(mv["x"]), "y": int(mv["y"])})
+					placed += 1
+				if use_memo and pos < 2:
+					var key: String = keys[order[0]] if pos == 0 else (keys[order[0]] + "|" + keys[order[1]])
+					if not _prefix_memo.has(key):
+						var plain: Array = []
+						for mm in moves:
+							plain.append({"x": int(mm["x"]), "y": int(mm["y"])})
+						_prefix_memo[key] = {"state": BoardSim.clone_state(sim), "placed": placed, "lines": lines, "moves": plain, "broken": broken}
+				if broken:
+					break
 		var solvable: bool = placed == 3
 		if (solvable and not bool(best["solvable"])) or (solvable == bool(best["solvable"]) and (placed > int(best["placed"]) or (placed == int(best["placed"]) and lines > int(best["lines"])))):
 			best = {"solvable": solvable, "lines": lines, "placed": placed, "moves": moves}
 		if solvable and lines >= 1:
 			break
 	return best
+
+
+func _memo_key(sh: Dictionary) -> String:
+	var specs: Variant = sh.get("specs", {})
+	if typeof(specs) == TYPE_DICTIONARY and not (specs as Dictionary).is_empty():
+		return str(sh["id"]) + str(specs)
+	return str(sh["id"])
 
 
 ## Hızlı arama (her parça için tek en iyi konum) çözüm bulamazsa sınırlı derin arama:
@@ -943,6 +1001,8 @@ func _weighted_pick(pool: Array, occupancy: float, exclude: Dictionary) -> Dicti
 ## 3 parçalık seti planlar (<4ms bütçesi, Casual erken oyun korumalı ve engel-farkındalıklı).
 func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 	var b: Dictionary = _board_snapshot()
+	_plan_board = b
+	_prefix_memo = {}
 	var occupancy: float = grid_board.get_occupancy_ratio()
 	var is_block_blast: bool = (grid_board.scoring_mode == LevelGenerator.MODE_NORMAL_ENDLESS)
 	var in_combo_chain: bool = (grid_board.streak_count >= 1 or grid_board.combo_paused) and current_moves_hint >= int(RAMP_START_MOVES)
@@ -1084,6 +1144,8 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 			"search": str(best_ev.get("search", "greedy")),
 		})
 
+	_plan_board = {}
+	_prefix_memo = {}
 	last_plan_solvable = bool(best_ev["solvable"])
 	last_plan_moves = best_ev["moves"]
 	return best_set

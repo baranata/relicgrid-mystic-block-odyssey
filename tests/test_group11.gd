@@ -278,6 +278,11 @@ func _run() -> void:
 	var bsm = root.get_node("BoardSaveManager")
 	bsm.save_run({"mode": 0, "stage": 0, "probe": true})
 	await _frames(2)
+	# Grup 13: kayıt arka planda yazılıyor; bitip sonucu toplanana kadar bekle
+	for _w in range(200):
+		if int(bsm.last_save_usec) > 0:
+			break
+		await _frames(1)
 	_assert(int(bsm.last_save_usec) > 0, "Ölçer: kayıt süresi ölçülüyor (%.2f ms)" % (float(bsm.last_save_usec) / 1000.0))
 	bsm.clear_saved_run(0, 0)
 
