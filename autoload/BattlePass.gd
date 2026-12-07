@@ -14,6 +14,10 @@ const TIER_COUNT: int = 50
 # Kademe başına 650 XP: 28 günlük sezon dengeli bir tempoda tamamlanır.
 const XP_PER_TIER: int = 650
 const MILESTONE_EVERY: int = 5
+## Sezonun 10. gününden sonra ilk kez başlayan oyuncuya ilk 7 gün 1,5x oyun XP telafisi.
+const MID_SEASON_CATCHUP_MIN_DAY: int = 10
+const MID_SEASON_CATCHUP_DAYS: int = 7
+const MID_SEASON_CATCHUP_MULT: float = 1.5
 
 ## Kilometre taşı ödülleri (her 5 kademede bir). Tipler: "coins" (amount), "booster" (id, amount), "theme" (id)
 const FREE_MILESTONES: Dictionary = {
@@ -49,10 +53,14 @@ var claimed_premium: Array = []
 ## Görev gibi dış kaynaklardan gelen XP'nin işlem kimlikleri (aynı XP iki kez verilmesin, kaybolmasın).
 var applied_xp_txs: Array = []
 const MAX_APPLIED_XP_TXS: int = 1000
+var first_seen_epoch_day: int = -1
+var catchup_until_epoch_day: int = -1
+var _test_epoch_day_override: int = -1
 
 
 func _ready() -> void:
 	_load()
+	_ensure_mid_season_catchup()
 	_sync_season()
 
 
@@ -62,15 +70,47 @@ func _ready() -> void:
 var debug_day_offset: int = 0
 
 
+func _current_epoch_day() -> int:
+	if _test_epoch_day_override >= 0:
+		return _test_epoch_day_override
+	return int((int(Time.get_unix_time_from_system()) + debug_day_offset * 86400) / 86400)
+
+
+func get_season_day() -> int:
+	var elapsed: int = maxi(0, _current_epoch_day() - SEASON_EPOCH_DAY)
+	return (elapsed % SEASON_LENGTH_DAYS) + 1
+
+
+func _ensure_mid_season_catchup() -> void:
+	if first_seen_epoch_day >= 0:
+		return
+	var today: int = _current_epoch_day()
+	first_seen_epoch_day = today
+	if get_season_day() > MID_SEASON_CATCHUP_MIN_DAY:
+		catchup_until_epoch_day = today + MID_SEASON_CATCHUP_DAYS
+	else:
+		catchup_until_epoch_day = -1
+	_save()
+
+
+func get_game_xp_multiplier() -> float:
+	var today: int = _current_epoch_day()
+	if catchup_until_epoch_day > 0 and today >= first_seen_epoch_day and today < catchup_until_epoch_day:
+		return MID_SEASON_CATCHUP_MULT
+	return 1.0
+
+
+func _apply_xp_multiplier(base_xp: int) -> int:
+	return int(round(float(base_xp) * get_game_xp_multiplier()))
+
+
 func get_current_season_id() -> int:
-	var unix_now: int = int(Time.get_unix_time_from_system()) + debug_day_offset * 86400
-	var day_index: int = int(unix_now / 86400)
+	var day_index: int = _current_epoch_day()
 	return maxi(1, int((day_index - SEASON_EPOCH_DAY) / SEASON_LENGTH_DAYS) + 1)
 
 
 func get_days_left() -> int:
-	var unix_now: int = int(Time.get_unix_time_from_system())
-	var day_index: int = int(unix_now / 86400)
+	var day_index: int = _current_epoch_day()
 	var elapsed: int = maxi(0, day_index - SEASON_EPOCH_DAY)
 	return SEASON_LENGTH_DAYS - (elapsed % SEASON_LENGTH_DAYS)
 
@@ -177,8 +217,8 @@ func award_game_xp(total_score: int, won: bool, stars: int = 0, first_daily: boo
 	_sync_season()
 	if total_score <= already_rewarded_score and not won:
 		return 0
-	var total_xp: int = _total_game_xp(total_score, won, stars, first_daily)
-	var prev_xp: int = _total_game_xp(already_rewarded_score, false, 0, false) if already_rewarded_score > 0 else 0
+	var total_xp: int = _apply_xp_multiplier(_total_game_xp(total_score, won, stars, first_daily))
+	var prev_xp: int = _apply_xp_multiplier(_total_game_xp(already_rewarded_score, false, 0, false)) if already_rewarded_score > 0 else 0
 	var gained: int = maxi(0, total_xp - prev_xp)
 	if gained <= 0:
 		return 0
@@ -403,7 +443,9 @@ func _save_now() -> void:
 		"claimed_free": claimed_free,
 		"claimed_premium": claimed_premium,
 		"applied_xp_txs": applied_xp_txs,
-		"season_archive": season_archive
+		"season_archive": season_archive,
+		"first_seen_epoch_day": first_seen_epoch_day,
+		"catchup_until_epoch_day": catchup_until_epoch_day
 	})
 	last_save_ok = save_ok
 	if not save_ok:
@@ -418,6 +460,8 @@ func _load() -> void:
 	season_id = SafeSave.as_int(data, "season_id", -1)
 	xp = maxi(0, SafeSave.as_int(data, "xp", 0))
 	premium = SafeSave.as_bool(data, "premium", false)
+	first_seen_epoch_day = SafeSave.as_int(data, "first_seen_epoch_day", -1)
+	catchup_until_epoch_day = SafeSave.as_int(data, "catchup_until_epoch_day", -1)
 	claimed_free = []
 	var raw_free: Variant = data.get("claimed_free", [])
 	if typeof(raw_free) == TYPE_ARRAY:

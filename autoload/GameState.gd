@@ -120,6 +120,9 @@ var last_daily_completed_key: String = "" # "YYYY-MM-DD"
 var mosaic_week_id: String = ""
 var mosaic_week_days: Array[bool] = [false, false, false, false, false, false, false] # Pzt..Paz (0..6)
 
+const LEAGUE_PROMOTION_BP_XP: int = 150
+const MYSTIC_TITLE_ID: String = "Mistik Usta"
+
 # Haftalık, Aylık ve Top Lig verileri
 var weekly_key: String = ""
 var weekly_points: int = 0
@@ -127,6 +130,14 @@ var monthly_key: String = ""
 var monthly_points: int = 0
 var all_time_points: int = 0
 var cohort_tier_index: int = 0 # 0: Bronz .. 4: Mistik
+## Terfi sonrası 1 haftalık düşme koruması (yalnızca bu hafta kimliğinde geçerli, art arda kazanılmaz).
+var cohort_demotion_shield_week: String = ""
+## Cuma–Pazar ilk kez başlayan oyuncunun deneme haftası kimliği (o hafta düşme yok).
+var cohort_trial_week: String = ""
+## Mistik lige ilk kez ulaşınca açılan kalıcı unvan ("Mistik Usta").
+var player_title: String = ""
+## Testler için hafta günü geçersiz kılma (-1 = sistem saati, 0=Pzt .. 6=Paz).
+var _test_weekday_override: int = -1
 ## Biten haftanın özeti (lig sırası, terfi/düşme, ödüller). Ana menü bir kez gösterir, sonra silinir.
 var week_summary: Dictionary = {}
 var player_callsign: String = "Mistik Mimar"
@@ -280,6 +291,8 @@ func get_current_month_id() -> String:
 
 
 func get_today_weekday_index() -> int:
+	if _test_weekday_override >= 0:
+		return clampi(_test_weekday_override, 0, 6)
 	var d: Dictionary = get_today_dict()
 	var wd: int = int(d.get("weekday", 1))
 	if wd == 0:
@@ -302,17 +315,58 @@ func _sync_calendar_states() -> void:
 	if is_week_after(cur_week, weekly_key):
 		# Hafta kapanışı: rakipler haftanın sonundaki puanlarıyla karşılaştırılır (day_progress=1.0).
 		# Eskiden bugünün (Pazartesi) düşük ilerlemesi kullanılıyordu: tek oyunla lig atlanıyordu.
-		# 0 puanla kapatan oyuncu da sıralamaya girer, yani düşebilir.
-		if weekly_key != "":
+		# 0 puanla kapatan oyuncu da sıralamaya girer, yani düşebilir (koruma veya deneme haftası yoksa).
+		if weekly_key == "":
+			# İlk kez haftaya giren oyuncu: Cuma-Pazar (4..6) ise deneme haftası sayılır.
+			if get_today_weekday_index() >= 4:
+				cohort_trial_week = cur_week
+		else:
+			var closed_week: String = weekly_key
 			var old_tier: int = cohort_tier_index
-			var prev_rank: int = compute_player_rank_in_cohort(weekly_key, cohort_tier_index, weekly_points, 1.0)
+			var prev_rank: int = compute_player_rank_in_cohort(closed_week, cohort_tier_index, weekly_points, 1.0)
+			var was_shielded: bool = (cohort_demotion_shield_week != "" and cohort_demotion_shield_week == closed_week)
+			var was_trial: bool = (cohort_trial_week != "" and cohort_trial_week == closed_week)
+			var shield_saved: bool = false
+			var shield_granted: bool = false
+			var bp_xp_granted: int = 0
+			var title_unlocked: String = ""
 			if prev_rank <= 5 and cohort_tier_index < LEAGUE_TIERS.size() - 1:
 				cohort_tier_index += 1
+				# Düşme koruması: yeni terfi eden oyuncu terfi ettiği ilk hafta düşmez, art arda kazanılamaz.
+				if not was_shielded:
+					cohort_demotion_shield_week = cur_week
+					shield_granted = true
+				else:
+					cohort_demotion_shield_week = ""
+				if BattlePass.add_bonus_xp_once("league:" + closed_week, LEAGUE_PROMOTION_BP_XP):
+					bp_xp_granted = LEAGUE_PROMOTION_BP_XP
+				if cohort_tier_index >= LEAGUE_TIERS.size() - 1 and player_title == "":
+					player_title = MYSTIC_TITLE_ID
+					title_unlocked = MYSTIC_TITLE_ID
 			elif prev_rank >= 13 and cohort_tier_index > 0:
-				cohort_tier_index -= 1
+				if was_shielded:
+					shield_saved = true
+				elif not was_trial:
+					cohort_tier_index -= 1
+				cohort_demotion_shield_week = ""
+			else:
+				cohort_demotion_shield_week = ""
+			if was_trial:
+				cohort_trial_week = ""
 			var reward: int = league_week_reward(prev_rank, old_tier) if weekly_points > 0 else 0
 			coins += reward
-			week_summary = {"rank": prev_rank, "from": old_tier, "to": cohort_tier_index, "coins": reward, "points": weekly_points}
+			week_summary = {
+				"rank": prev_rank,
+				"from": old_tier,
+				"to": cohort_tier_index,
+				"coins": reward,
+				"points": weekly_points,
+				"shield_granted": shield_granted,
+				"shield_saved": shield_saved,
+				"trial_week": was_trial,
+				"bp_xp": bp_xp_granted,
+				"title_unlocked": title_unlocked
+			}
 			AnalyticsManager.log_event("league_week_closed", {"rank": prev_rank, "from": old_tier, "to": cohort_tier_index, "points": weekly_points})
 		weekly_key = cur_week
 		weekly_points = 0
@@ -371,6 +425,41 @@ func league_week_reward(rank: int, tier_idx: int) -> int:
 			base = int(r["coins"])
 			break
 	return int(round(float(base) * (1.0 + 0.25 * float(clampi(tier_idx, 0, LEAGUE_TIERS.size() - 1)))))
+
+
+func has_demotion_shield() -> bool:
+	return cohort_demotion_shield_week != "" and cohort_demotion_shield_week == get_current_week_id()
+
+
+func is_in_trial_week() -> bool:
+	return cohort_trial_week != "" and cohort_trial_week == get_current_week_id()
+
+
+func is_player_in_promotion_zone() -> bool:
+	if weekly_points <= 0 or cohort_tier_index >= LEAGUE_TIERS.size() - 1:
+		return false
+	for e in get_cohort_standings():
+		if bool(e.get("is_player", false)):
+			return int(e.get("rank", 99)) <= 5
+	return false
+
+
+func get_league_badge_info() -> Dictionary:
+	if not week_summary.is_empty():
+		return {"count": 1, "text": ""}
+	if is_player_in_promotion_zone():
+		return {"count": 0, "text": "!"}
+	return {"count": 0, "text": ""}
+
+
+func get_claimable_clan_chest_count() -> int:
+	if not is_in_clan():
+		return 0
+	var count: int = 0
+	for i in range(CLAN_CHEST_GOALS.size()):
+		if can_claim_clan_chest(i):
+			count += 1
+	return count
 
 
 ## Ana menü için: biten haftanın özetini verir ve siler.
@@ -1218,6 +1307,9 @@ func _build_save_payload() -> Dictionary:
 		"monthly_points": monthly_points,
 		"all_time_points": all_time_points,
 		"cohort_tier_index": cohort_tier_index,
+		"cohort_demotion_shield_week": cohort_demotion_shield_week,
+		"cohort_trial_week": cohort_trial_week,
+		"player_title": player_title,
 		"week_summary": week_summary,
 		"player_callsign": player_callsign,
 		"clan_id": clan_id,
@@ -1299,6 +1391,9 @@ func load_save() -> void:
 	monthly_points = maxi(0, SafeSave.as_int(data, "monthly_points", 0))
 	all_time_points = maxi(maxi(weekly_points, monthly_points), SafeSave.as_int(data, "all_time_points", 0))
 	cohort_tier_index = clampi(SafeSave.as_int(data, "cohort_tier_index", 0), 0, LEAGUE_TIERS.size() - 1)
+	cohort_demotion_shield_week = SafeSave.as_str(data, "cohort_demotion_shield_week", "")
+	cohort_trial_week = SafeSave.as_str(data, "cohort_trial_week", "")
+	player_title = SafeSave.as_str(data, "player_title", "")
 	var ws: Variant = data.get("week_summary", {})
 	week_summary = ws if ws is Dictionary else {}
 	player_callsign = SafeSave.as_str(data, "player_callsign", "Mistik Mimar")

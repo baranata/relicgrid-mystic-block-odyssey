@@ -109,6 +109,9 @@ func _build_ui() -> void:
 	head_vb.add_child(_rank_lbl)
 	_pts_lbl = ThemeManager.make_label("", 18, "text_main")
 	head_vb.add_child(_pts_lbl)
+	if GameState.player_title != "":
+		var title_chip := ThemeManager.make_label("✦ %s" % ThemeManager.localize(GameState.player_title), 15, "accent_secondary")
+		head_vb.add_child(title_chip)
 	head.add_child(head_vb)
 	main_vbox.add_child(head)
 
@@ -237,9 +240,16 @@ func _refresh_standings() -> void:
 		ch.queue_free()
 
 	var weekly: bool = (_scope == LeagueScope.WEEKLY)
-	var can_demote: bool = weekly and _viewing_tier > 0
+	var viewing_own_weekly: bool = weekly and _viewing_tier == GameState.cohort_tier_index
+	var shielded: bool = viewing_own_weekly and GameState.has_demotion_shield()
+	var trial: bool = viewing_own_weekly and GameState.is_in_trial_week()
+	var can_demote: bool = weekly and _viewing_tier > 0 and not shielded and not trial
 	# Dürüstlük: listedeki rakipler gerçek oyuncu değil, bunu açıkça söyle.
 	_rows_vbox.add_child(ThemeManager.make_bot_notice("Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır."))
+	if shielded:
+		_rows_vbox.add_child(_zone_band("DÜŞME KORUMASI AKTİF  ·  BU HAFTA DÜŞMEZSİN", "emerald"))
+	elif trial:
+		_rows_vbox.add_child(_zone_band("DENEME HAFTASI  ·  İLK HAFTANDA DÜŞME YOK", "emerald"))
 	if weekly:
 		_rows_vbox.add_child(_build_weekly_rewards_table(_find_player_rank(standings) if _viewing_tier == GameState.cohort_tier_index else -1))
 		_rows_vbox.add_child(_zone_band("▲  YÜKSELME BÖLGESİ  ·  İLK %d ÜST LİGE ÇIKAR" % PROMOTE_COUNT, "emerald"))
