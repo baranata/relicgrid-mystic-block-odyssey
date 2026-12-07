@@ -89,7 +89,10 @@ func _rebuild_shop() -> void:
 	scroll.add_child(content_vb)
 	_main_vbox.add_child(scroll)
 
-	# 2) NO ADS (EN ÜSTTE ALTIN KART)
+	# 1b) VIP (EN ÜSTTE): reklamsız + Reklam Yolu'nun hepsi + günlük VIP Çarkı
+	content_vb.add_child(_make_vip_card())
+
+	# 2) NO ADS (yalnızca reklamsız, VIP'den ucuz). VIP olan oyuncuda gizli.
 	var no_ads_card := PanelContainer.new()
 	no_ads_card.add_theme_stylebox_override(
 		"panel",
@@ -118,7 +121,7 @@ func _rebuild_shop() -> void:
 		badge.custom_minimum_size = Vector2(150, 56)
 		na_hb.add_child(badge)
 	else:
-		var na_price: String = BillingManager.get_formatted_price(BillingManager.SKU_NO_ADS, "VIP AÇ")
+		var na_price: String = BillingManager.get_formatted_price(BillingManager.SKU_NO_ADS, "REKLAMSIZ AÇ")
 		var buy_na := ThemeManager.make_button(na_price, 20, "amber_solid", 14, "star")
 		buy_na.custom_minimum_size = Vector2(150, 56)
 		buy_na.pressed.connect(func() -> void:
@@ -132,7 +135,8 @@ func _rebuild_shop() -> void:
 		na_hb.add_child(buy_na)
 
 	no_ads_card.add_child(na_hb)
-	content_vb.add_child(no_ads_card)
+	if not GameState.vip:
+		content_vb.add_child(no_ads_card)
 
 	# 2b) BAŞLANGIÇ PAKETİ (ilk günlerde, bir kez)
 	if GameState.is_starter_pack_available():
@@ -494,6 +498,54 @@ func _make_starter_card() -> PanelContainer:
 	)
 	hb.add_child(buy)
 	card.add_child(hb)
+	return card
+
+
+func _make_vip_card() -> PanelContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override(
+		"panel",
+		ThemeManager.make_card_style(Color("#2A1450"), Color("#C084FC"), 18, 18, 16)
+	)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	head.add_child(ThemeManager.make_icon("star", 40, "gold_light"))
+	var title := ThemeManager.make_label("VIP", 30, "gold_light")
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	vb.add_child(head)
+	for line in ["Oyun arası reklam yok", "Reklam Yolu'nun bütün ödülleri hemen açılır", "Her gün 1 VIP Çarkı: hediye çarkından çok daha büyük ödüller"]:
+		var l := ThemeManager.make_label("✓  " + ThemeManager.localize(line), 16, "text_main")
+		l.add_theme_color_override("font_color", Color("#F3E8FF"))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(l)
+	if GameState.vip:
+		var can_spin: bool = GameState.is_vip_wheel_available()
+		var spin_btn := ThemeManager.make_button("VIP ÇARKINI ÇEVİR" if can_spin else "YARIN YENİ ÇEVİRME", 20, "purple" if can_spin else "stone", 14, "gift")
+		spin_btn.custom_minimum_size = Vector2(0, 58)
+		spin_btn.disabled = not can_spin
+		spin_btn.pressed.connect(func() -> void:
+			spin_btn.disabled = true
+			if not AdManager.show_vip_wheel(func() -> void: _rebuild_shop.call_deferred()):
+				_rebuild_shop.call_deferred()
+		)
+		vb.add_child(spin_btn)
+	else:
+		var price: String = BillingManager.get_formatted_price(BillingManager.SKU_VIP, "VIP OL")
+		var buy := ThemeManager.make_button(price, 22, "purple", 14, "star")
+		buy.custom_minimum_size = Vector2(0, 58)
+		buy.pressed.connect(func() -> void:
+			buy.disabled = true
+			BillingManager.purchase_product(BillingManager.SKU_VIP, func(ok: bool) -> void:
+				if ok:
+					AudioManager.play_sfx("purchase")
+				_rebuild_shop.call_deferred()
+			)
+		)
+		vb.add_child(buy)
+	card.add_child(vb)
 	return card
 
 

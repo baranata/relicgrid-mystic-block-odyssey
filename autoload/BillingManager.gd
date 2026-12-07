@@ -9,6 +9,9 @@ signal purchase_completed(sku: String, success: bool)
 signal sku_details_loaded(prices: Dictionary)
 
 const SKU_NO_ADS: String = "relicgrid_no_ads"
+## VIP (tek seferlik, tüketilmez): reklamsız + Reklam Yolu ödüllerinin hepsi + günde 1 VIP Çarkı.
+## Play Console'da aynı kimlikle açılmalı. Fiyat mağazadan okunur.
+const SKU_VIP: String = "relicgrid_vip"
 const SKU_PREMIUM_PASS: String = "relicgrid_premium_pass"
 ## Altın paketlerinin içeriği (SKU adları eski kalır). Büyük paket daha avantajlı:
 ## günlük ortalama kazanç ~300-400 altın; küçük paket ~3, orta ~11, büyük ~34 günlük kazanç (Grup 15.4 onayı).
@@ -84,7 +87,7 @@ func purchase_product(sku: String, on_done: Callable) -> void:
 			on_done.call(false)
 		return
 	# Kalıcı ürünler zaten sahiplenildiyse tekrar satma
-	if sku == SKU_NO_ADS and GameState.no_ads:
+	if (sku == SKU_NO_ADS and GameState.no_ads) or (sku == SKU_VIP and GameState.vip):
 		purchase_completed.emit(sku, false)
 		if on_done.is_valid():
 			on_done.call(false)
@@ -123,7 +126,7 @@ func _on_billing_connected() -> void:
 	if _backend != null:
 		_backend.set_connected(true)
 		_backend.query_sku_details(
-			[SKU_NO_ADS, SKU_PREMIUM_PASS, SKU_COINS_500, SKU_COINS_1500, SKU_COINS_5000, SKU_STARTER_PACK],
+			[SKU_VIP, SKU_NO_ADS, SKU_PREMIUM_PASS, SKU_COINS_500, SKU_COINS_1500, SKU_COINS_5000, SKU_STARTER_PACK],
 			"inapp"
 		)
 	restore_purchases()
@@ -195,6 +198,8 @@ func _grant_entitlement_inner(sku: String) -> void:
 	match sku:
 		SKU_NO_ADS:
 			GameState.purchase_no_ads()
+		SKU_VIP:
+			GameState.purchase_vip()
 		SKU_PREMIUM_PASS:
 			BattlePass.purchase_premium()
 		SKU_COINS_500:

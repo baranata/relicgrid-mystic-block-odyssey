@@ -579,7 +579,7 @@ func _build_endless_selector_modal() -> void:
 	cards_hb.add_child(_make_endless_mode_card(
 		"infinity",
 		"NORMAL",
-		"8x8",
+		"Klasik 8x8 tahta",
 		GameState.best_normal_endless,
 		"emerald",
 		func() -> void:
@@ -591,7 +591,7 @@ func _build_endless_selector_modal() -> void:
 	cards_hb.add_child(_make_endless_mode_card(
 		"star",
 		"ÖZEL",
-		"RÜN ×1.25",
+		"Değişen tahta · +%20 lig puanı",
 		GameState.best_special_endless,
 		"amber_solid",
 		func() -> void:
@@ -792,6 +792,9 @@ static func build_extras_queue() -> Array:
 	var queue: Array = []
 	if not GameState.week_summary.is_empty():
 		queue.append("week")
+	# VIP'nin günlük çarkı (satın alınmış hak: kaçmasın diye açılışta sunulur)
+	if GameState.is_vip_wheel_available():
+		queue.append("vip_wheel")
 	if not AdManager._pending_notices.is_empty():
 		queue.append("notices")
 	for _i in range(AdManager.gift_backlog.size()):
@@ -874,6 +877,13 @@ func _run_extras_queue(queue: Array) -> void:
 				item = {"title": "KALICI ÖDÜL AÇILDI!", "lines": lines, "icon": "star"}
 		"gift":
 			item = AdManager.pop_gift_notice()
+		"vip_wheel":
+			note_modal_shown("vip_wheel")
+			if AdManager.show_vip_wheel(func() -> void:
+				_rebuild_menu.call_deferred()
+				_run_extras_queue(queue)
+			):
+				return
 		"starter":
 			GameState.mark_starter_pack_shown()
 			note_modal_shown("starter")

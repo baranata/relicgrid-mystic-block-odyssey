@@ -13,6 +13,9 @@ const SWAY_X: float = 14.0
 const CARD_W: float = 262.0
 const CARD_H: float = 104.0
 
+## Sezonun son bu kadar gününde Premium satın almadan önce uyarı gösterilir.
+const LATE_PURCHASE_WARN_DAYS: int = 5
+var _late_warned: bool = false
 var _tex_wall: Texture2D
 var _tex_card_stone: Texture2D
 var _tex_card_stone_gold: Texture2D
@@ -228,6 +231,11 @@ func _build_ui() -> void:
 	_premium_btn.add_child(prem_shimmer)
 	_premium_btn.pressed.connect(func() -> void:
 		if BattlePass.premium:
+			return
+		# Sezonun son günlerinde önce uyar (Grup 15.7): ikinci dokunuş satın alır.
+		if BattlePass.get_days_left() <= LATE_PURCHASE_WARN_DAYS and not _late_warned:
+			_late_warned = true
+			_show_toast(ThemeManager.localize("Sezonun bitmesine %d gün kaldı. Premium yalnızca bu sezon için. Almak için tekrar dokun.") % BattlePass.get_days_left(), Color("#FCA5A5"), 4.0)
 			return
 		_premium_btn.disabled = true
 		# Premium'u BillingManager._grant_entitlement zaten verir; burada tekrar purchase_premium()
@@ -962,7 +970,7 @@ func _spawn_claim_pop(msg: String, global_pos: Vector2) -> void:
 	tw.finished.connect(pop.queue_free)
 
 
-func _show_toast(msg: String, col: Color) -> void:
+func _show_toast(msg: String, col: Color, hold: float = 1.3) -> void:
 	if _toast_lbl == null:
 		return
 	_toast_lbl.text = ThemeManager.localize(msg)
@@ -971,7 +979,7 @@ func _show_toast(msg: String, col: Color) -> void:
 	if _toast_tween != null and _toast_tween.is_valid():
 		_toast_tween.kill()
 	_toast_tween = create_tween()
-	_toast_tween.tween_interval(1.3)
+	_toast_tween.tween_interval(hold)
 	_toast_tween.tween_property(_toast_lbl, "modulate:a", 0.0, 0.30)
 
 

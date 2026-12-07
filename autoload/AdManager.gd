@@ -128,6 +128,8 @@ func _ready() -> void:
 	_rng.randomize()
 	_load()
 	_grant_pending_wheel()
+	if GameState.vip:
+		grant_vip_road()
 	if _jitter <= 0.0:
 		_roll_jitter()
 	_admob_backend = AdMobBackendScript.new()
@@ -378,6 +380,29 @@ func _show_gift_wheel(then_do: Callable) -> void:
 	)
 
 
+## Günlük VIP Çarkı'nı açar (reklam yok). Bugün hakkı yoksa false döner ve hiçbir şey açmaz.
+func show_vip_wheel(then_do: Callable = Callable()) -> bool:
+	if not GameState.is_vip_wheel_available() or _showing:
+		return false
+	_showing = true
+	GameState.mark_vip_wheel_used()
+	var layer := CanvasLayer.new()
+	layer.layer = 91
+	var wheel: Control = GiftWheelScript.new()
+	wheel.vip_mode = true
+	wheel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(wheel)
+	get_tree().root.add_child(layer)
+	wheel.closed.connect(func() -> void:
+		layer.queue_free()
+		_showing = false
+		if then_do.is_valid():
+			then_do.call()
+	)
+	AnalyticsManager.log_event("vip_wheel_open", {})
+	return true
+
+
 # --- TEST REKLAM EKRANI ---
 
 func _play_test_ad(text_val: String) -> void:
@@ -497,7 +522,7 @@ func _load() -> void:
 	pending_wheel = {}
 	var raw_pw: Variant = d.get("pending_wheel", {})
 	if typeof(raw_pw) == TYPE_DICTIONARY and SafeSave.as_str(raw_pw, "tx", "") != "":
-		pending_wheel = {"tx": SafeSave.as_str(raw_pw, "tx", ""), "index": SafeSave.as_int(raw_pw, "index", 0)}
+		pending_wheel = {"tx": SafeSave.as_str(raw_pw, "tx", ""), "index": SafeSave.as_int(raw_pw, "index", 0), "vip": SafeSave.as_bool(raw_pw, "vip", false)}
 	gift_backlog = []
 	var raw_gifts: Variant = d.get("gift_backlog", [])
 	if typeof(raw_gifts) == TYPE_ARRAY:
@@ -566,8 +591,23 @@ func _next_milestone_line() -> String:
 
 func _count_ad() -> void:
 	_ads_total += 1
+	if _claim_milestones(false):
+		_save_now()
+	else:
+		_save()
+
+
+## VIP: Reklam Yolu'nun bütün kilometre taşlarını hemen açar (izlenen reklam sayısı değişmez).
+## Tekrar çağrılabilir: her ödül kendi işlem kimliğiyle bir kez verilir.
+func grant_vip_road() -> void:
+	if _claim_milestones(true):
+		_save_now()
+
+
+## Hak edilen kilometre taşlarını açar. force_all: VIP için sayıya bakmadan hepsi. Açılan oldu mu?
+func _claim_milestones(force_all: bool) -> bool:
 	var milestone_unlocked: bool = false
-	while _milestones_claimed < AD_MILESTONES.size() and _ads_total >= int(AD_MILESTONES[_milestones_claimed]["ads"]):
+	while _milestones_claimed < AD_MILESTONES.size() and (force_all or _ads_total >= int(AD_MILESTONES[_milestones_claimed]["ads"])):
 		var m: Dictionary = AD_MILESTONES[_milestones_claimed]
 		_milestones_claimed += 1
 		milestone_unlocked = true
@@ -581,15 +621,12 @@ func _count_ad() -> void:
 				applied = GameState.apply_reward_once(tx_id, {"booster": str(m["id"]), "booster_amount": 1}, true)
 		if applied:
 			_pending_notices.append(str(m["text"]))
-			AnalyticsManager.log_event("ad_milestone", {"ads": int(m["ads"]), "type": str(m["type"])})
-	if milestone_unlocked:
-		_save_now()
-	else:
-		_save()
+			AnalyticsManager.log_event("ad_milestone", {"ads": int(m["ads"]), "type": str(m["type"]), "vip": force_all})
+	return milestone_unlocked
 
 
 func _grant_booster(bid: String, amount: int) -> void:
-	GameState.boosters[bid] = GameState.get_booster_count(bid) + amount
+	GameState.add_free_booster(bid, amount)
 	GameState.save_game()
 	GameState.state_updated.emit()
 
@@ -627,9 +664,9 @@ func pop_notices() -> Array:
 
 
 ## Hediye Çarkı açılırken sonucu kaydeder (ödül kaybolmasın). İşlem kimliğini döndürür.
-func begin_wheel_reward(index: int) -> String:
-	var tx: String = "wheel:%d:%d" % [int(Time.get_unix_time_from_system()), _rng.randi()]
-	pending_wheel = {"tx": tx, "index": index}
+func begin_wheel_reward(index: int, vip: bool = false) -> String:
+	var tx: String = "%s:%d:%d" % ["vipwheel" if vip else "wheel", int(Time.get_unix_time_from_system()), _rng.randi()]
+	pending_wheel = {"tx": tx, "index": index, "vip": vip}
 	_save_now()
 	return tx
 
@@ -645,9 +682,10 @@ func _grant_pending_wheel() -> void:
 	if pending_wheel.is_empty():
 		return
 	var tx: String = str(pending_wheel.get("tx", ""))
-	var seg: Dictionary = GiftWheelScript.segment(int(pending_wheel.get("index", 0)))
+	var is_vip: bool = bool(pending_wheel.get("vip", false))
+	var seg: Dictionary = GiftWheelScript.segment(int(pending_wheel.get("index", 0)), is_vip)
 	if GameState.apply_reward_once(tx, GiftWheelScript.reward_of(seg), true):
-		_pending_notices.append("Hediye Çarkı ödülün verildi: " + GiftWheelScript.describe(seg))
+		_pending_notices.append(("VIP Çarkı ödülün verildi: " if is_vip else "Hediye Çarkı ödülün verildi: ") + GiftWheelScript.describe(seg))
 	pending_wheel = {}
 	_save_now()
 

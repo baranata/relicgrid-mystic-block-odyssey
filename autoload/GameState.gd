@@ -94,6 +94,14 @@ var sound_enabled: bool = true
 # Ekonomi, No Ads, Güçlendiriciler ve Temalar
 var coins: int = 300
 var no_ads: bool = false
+## VIP (tek seferlik satın alma): reklamsız + Reklam Yolu'nun bütün ödülleri hemen açık + günde 1 VIP Çarkı.
+var vip: bool = false
+var vip_wheel_day: String = ""
+## Bedava kaynaklardan (giriş, çark, görev, sezon kartı, Reklam Yolu, klan) gelen güçlendiriciler için
+## tür başına elde tutma tavanı. Tavandayken gelen her güçlendirici yerine FREE_BOOSTER_OVERFLOW_COINS altın verilir.
+## Satın alınan güçlendiriciler (altınla ya da paketle) tavana takılmaz.
+const FREE_BOOSTER_CAP: int = 5
+const FREE_BOOSTER_OVERFLOW_COINS: int = 30
 ## Başlangıç paketi: kurulumdan sonraki ilk STARTER_PACK_DAYS gün içinde, bir kez alınabilir.
 const STARTER_PACK_DAYS: int = 3
 const STARTER_PACK_COINS: int = 1500
@@ -204,12 +212,12 @@ func claim_daily_login() -> Dictionary:
 			coins += int(rew.get("amount", 0))
 		"booster":
 			var bid: String = str(rew.get("id", ""))
-			boosters[bid] = get_booster_count(bid) + int(rew.get("amount", 1))
+			add_free_booster(bid, int(rew.get("amount", 1)))
 		"chest":
 			coins += int(rew.get("coins", 0))
 			var cbid: String = str(rew.get("booster", ""))
 			if cbid != "":
-				boosters[cbid] = get_booster_count(cbid) + int(rew.get("amount", 1))
+				add_free_booster(cbid, int(rew.get("amount", 1)))
 	last_login_reward_key = get_today_key()
 	login_streak_day = (idx + 1) % LOGIN_REWARDS.size()
 	save_game()
@@ -486,7 +494,7 @@ func _auto_claim_clan_chests() -> Dictionary:
 			coins += int(goal["coins"])
 			var b_id: String = str(goal.get("booster", ""))
 			if b_id != "":
-				boosters[b_id] = get_booster_count(b_id) + 1
+				add_free_booster(b_id, 1)
 				got_boosters.append(b_id)
 	if got_coins == 0:
 		return {}
@@ -539,6 +547,28 @@ func add_coins(amount: int, should_save: bool = true, apply_bonus: bool = true) 
 
 
 ## Gerçek mağaza IAP entegrasyonuna hazır No Ads satın alma fonksiyonu.
+## VIP satın alındı: reklamsız da açılır, Reklam Yolu'nun bütün ödülleri verilir.
+## Geri yüklemede tekrar çağrılabilir; Reklam Yolu ödülleri işlem kimliğiyle bir kez verilir.
+func purchase_vip() -> bool:
+	var was_vip: bool = vip
+	vip = true
+	no_ads = true
+	save_game_now()
+	AdManager.grant_vip_road()
+	state_updated.emit()
+	return not was_vip
+
+
+func is_vip_wheel_available() -> bool:
+	return vip and vip_wheel_day != get_today_key()
+
+
+## VIP çarkı çevrilmeye başlarken çağrılır: aynı gün ikinci kez çevrilmez (sonuç AdManager'da saklanır).
+func mark_vip_wheel_used() -> void:
+	vip_wheel_day = get_today_key()
+	save_game_now()
+
+
 func purchase_no_ads() -> bool:
 	if no_ads:
 		return false
@@ -563,6 +593,22 @@ func buy_booster(booster_id: String) -> bool:
 	save_game()
 	state_updated.emit()
 	return true
+
+
+## Bedava kaynaktan güçlendirici verir; tür başına FREE_BOOSTER_CAP tavanını aşan kısım altına döner.
+## Kaydetmez (çağıran kaydeder). Tavan yüzünden altına dönen miktarı döndürür.
+func add_free_booster(booster_id: String, amount: int) -> int:
+	if booster_id == "" or amount <= 0:
+		return 0
+	var cur: int = get_booster_count(booster_id)
+	var room: int = maxi(0, FREE_BOOSTER_CAP - cur)
+	var given: int = mini(room, amount)
+	boosters[booster_id] = cur + given
+	var overflow_coins: int = (amount - given) * FREE_BOOSTER_OVERFLOW_COINS
+	if overflow_coins > 0:
+		coins += overflow_coins
+		AnalyticsManager.log_event("economy_flow", {"source": "booster_cap_overflow", "coins": overflow_coins, "booster": booster_id})
+	return overflow_coins
 
 
 func consume_booster(booster_id: String) -> bool:
@@ -645,7 +691,7 @@ func apply_reward_once(tx_id: String, reward: Dictionary, save_immediately: bool
 	var bid: String = str(reward.get("booster", ""))
 	var bamt: int = int(reward.get("booster_amount", 1))
 	if bid != "" and bamt > 0:
-		boosters[bid] = get_booster_count(bid) + bamt
+		add_free_booster(bid, bamt)
 	var tid: String = str(reward.get("theme", ""))
 	if tid != "" and not is_theme_unlocked(tid):
 		unlocked_themes.append(tid)
@@ -940,16 +986,17 @@ func get_week_remaining_label() -> String:
 	var days_left: int = maxi(0, 6 - wd)
 	var t: Dictionary = Time.get_time_dict_from_system()
 	var hours_left: int = maxi(0, 23 - int(t.get("hour", 12)))
+	# "10S" gibi kısaltmalar anlaşılmıyordu (Grup 14): gün ve saat açık yazılır.
 	if days_left > 0:
-		return "%dG %dS" % [days_left, hours_left]
-	return "%dS" % maxi(1, hours_left)
+		return ThemeManager.localize("%d gün %d sa") % [days_left, hours_left]
+	return ThemeManager.localize("%d sa") % maxi(1, hours_left)
 
 
 func get_month_remaining_label() -> String:
 	var d: Dictionary = get_today_dict()
 	var day_num: int = clampi(int(d.get("day", 1)), 1, 31)
 	var days_left: int = maxi(1, 31 - day_num)
-	return "%dG" % days_left
+	return ThemeManager.localize("%d gün") % days_left
 
 
 ## TODO: Aylık lig sıralaması şu an yerel simülasyondur — ileride sunucuya taşınacak.
@@ -1162,7 +1209,7 @@ func claim_clan_chest(tier_idx: int) -> Dictionary:
 	coins += coin_amt
 	var b_id: String = str(goal.get("booster", ""))
 	if b_id != "":
-		boosters[b_id] = get_booster_count(b_id) + 1
+		add_free_booster(b_id, 1)
 	save_game()
 	state_updated.emit()
 	return {"coins": coin_amt, "booster": b_id}
@@ -1288,6 +1335,8 @@ func _build_save_payload() -> Dictionary:
 		"endless_high_score": maxi(best_normal_endless, best_special_endless),
 		"coins": coins,
 		"no_ads": no_ads,
+		"vip": vip,
+		"vip_wheel_day": vip_wheel_day,
 		"install_day_key": install_day_key,
 		"starter_pack_bought": starter_pack_bought,
 		"starter_last_shown_key": starter_last_shown_key,
@@ -1350,6 +1399,10 @@ func load_save() -> void:
 
 	coins = maxi(0, SafeSave.as_int(data, "coins", 300))
 	no_ads = SafeSave.as_bool(data, "no_ads", false)
+	vip = SafeSave.as_bool(data, "vip", false)
+	vip_wheel_day = SafeSave.as_str(data, "vip_wheel_day", "")
+	if vip:
+		no_ads = true
 	install_day_key = SafeSave.as_str(data, "install_day_key", "")
 	starter_pack_bought = SafeSave.as_bool(data, "starter_pack_bought", false)
 	starter_last_shown_key = SafeSave.as_str(data, "starter_last_shown_key", "")
