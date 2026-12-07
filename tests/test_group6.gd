@@ -100,7 +100,7 @@ func _run() -> void:
 	# =========================================================================
 	var sim_mismatches: int = 0
 	var first_mismatch: String = ""
-	var total_cases: int = 520
+	var total_cases: int = 560  # 12b: parça havuzu değişti, sığmayan vakalar atlanıyor
 	var tested_cases: int = 0
 	var arch_list: Array[int] = [
 		LevelGeneratorCls.ArchType.CLASSIC_8X8,
@@ -473,16 +473,14 @@ func _run() -> void:
 	# =========================================================================
 	# 5) Günlük bulmaca yıldız hedefi hedef puana göre değişiyor
 	# =========================================================================
-	var dummy_cells: Array = []
-	for _i in range(10):
-		dummy_cells.append({"r": 0, "c": _i})
-	var sm_low: Array = LevelGeneratorCls.star_moves_for(dummy_cells, LevelGeneratorCls.PAR_SLACK_DAILY, 1400)
-	var sm_high: Array = LevelGeneratorCls.star_moves_for(dummy_cells, LevelGeneratorCls.PAR_SLACK_DAILY, 2000)
+	var sm_low: Array = LevelGeneratorCls.star_moves_for_goals({"score": 1400}, LevelGeneratorCls.PAR_SLACK_DAILY)
+	var sm_high: Array = LevelGeneratorCls.star_moves_for_goals({"score": 2000}, LevelGeneratorCls.PAR_SLACK_DAILY)
 	_assert(int(sm_high[0]) > int(sm_low[0]) and int(sm_high[1]) > int(sm_low[1]), "Günlük yıldız hedefi hedef puana göre değişiyor (1400->%s, 2000->%s)" % [str(sm_low), str(sm_high)])
 
 	var daily_lvl: Dictionary = LevelGeneratorCls.generate_daily_level({"year": 2026, "month": 12, "day": 5})
-	var expected_daily_sm: Array = LevelGeneratorCls.star_moves_for(daily_lvl["initial_cells"], LevelGeneratorCls.PAR_SLACK_DAILY, int(daily_lvl["target_score"]))
-	_assert(daily_lvl["star_moves"] == expected_daily_sm, "generate_daily_level star_moves hedef puanı hesaba katıyor (%s)" % str(daily_lvl["star_moves"]))
+	var daily_goals: Dictionary = {"score": int(daily_lvl["target_score"]), "lines": int(daily_lvl["target_lines"]), "gems": int(daily_lvl["target_gems"])}
+	var expected_daily_sm: Array = LevelGeneratorCls.star_moves_for_goals(daily_goals, LevelGeneratorCls.PAR_SLACK_DAILY)
+	_assert(daily_lvl["star_moves"] == expected_daily_sm, "generate_daily_level star_moves hedefleri hesaba katıyor (%s)" % str(daily_lvl["star_moves"]))
 	_assert(LevelGeneratorCls.STAGE_PAR_BASE.size() == 201, "STAGE_PAR_BASE tablosu bozulmadı (201 eleman)")
 
 	# =========================================================================

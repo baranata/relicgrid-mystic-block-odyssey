@@ -359,6 +359,8 @@ func _run() -> void:
 	root.add_child(g_fin)
 	g_fin.current_score = g_fin.target_score
 	g_fin.broken_obstacles = g_fin.target_obstacles
+	g_fin.lines_done = maxi(0, g_fin.target_lines - 2)  # bu hamlenin 2 satırı hedefi tamamlar
+	g_fin.gems_collected = g_fin.target_gems
 	g_fin._on_piece_placed({
 		"placed": true, "score_gained": 300, "coins_gained": 0, "lines_cleared": 2,
 		"streak_count": 1, "obstacles_broken": 0, "occupied_count": 5,

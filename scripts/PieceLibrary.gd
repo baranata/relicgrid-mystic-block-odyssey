@@ -3,13 +3,15 @@ extends RefCounted
 ## Tüm blok şekilleri, (0,0) koordinat normalizasyonu, dönme simetrisi tespiti,
 ## Joker (+) parçası, temaya duyarlı değerli taş paletleri ve vektörel rün çizimleri.
 
+## Parçalara rastgele verilen renkler. Grup 12b: soluk bej "Antik Taş" çıkarıldı, yerine canlı turuncu (Mercan) geldi.
+## relic_stone paleti eski kayıtlar ve taş çizimleri için PALETTES içinde kalır.
 const PALETTE_ORDER: Array = [
 	"jade",
 	"amber",
 	"amethyst",
 	"ruby",
 	"sapphire",
-	"relic_stone"
+	"coral"
 ]
 
 const PALETTES: Dictionary = {
@@ -52,6 +54,14 @@ const PALETTES: Dictionary = {
 		"shadow": Color("#2F557D"),
 		"inner": Color("#4170A1"),
 		"rune": Color("#DCEAF7")
+	},
+	"coral": {
+		"name": "Mercan",
+		"fill": Color("#D9773A"),
+		"highlight": Color("#F2A46E"),
+		"shadow": Color("#934A1C"),
+		"inner": Color("#C46A31"),
+		"rune": Color("#FBE3D0")
 	},
 	"relic_stone": {
 		"name": "Antik Taş",
@@ -126,6 +136,8 @@ static func get_all_shapes() -> Array[Dictionary]:
 	if not _shapes_cache.is_empty():
 		return _shapes_cache
 
+	# Grup 12b: merdiven (steps_5) ve çapraz parçalar (diag_2/diag_3) oyuncuyu yorduğu için çıkarıldı.
+	# Artı, U ve büyük T seyrekleşti (ağırlık 4 -> 2) ve Normal Sonsuz'da hiç gelmez (PieceTray.AWKWARD_ENDLESS_SHAPES).
 	var raw_defs: Array[Dictionary] = [
 		{"id": "mono_1", "tier": 0, "weight": 11, "pts": [Vector2i(0, 0)]},
 		{"id": "duo_h", "tier": 0, "weight": 12, "pts": [Vector2i(0, 0), Vector2i(1, 0)]},
@@ -159,11 +171,7 @@ static func get_all_shapes() -> Array[Dictionary]:
 		{"id": "big_l_br", "tier": 2, "weight": 5, "pts": [Vector2i(2, 0), Vector2i(2, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2)]},
 		{"id": "big_l_tl", "tier": 2, "weight": 5, "pts": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(0, 2)]},
 		{"id": "big_l_tr", "tier": 2, "weight": 5, "pts": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(2, 1), Vector2i(2, 2)]},
-		{"id": "plus_5", "tier": 2, "weight": 4, "pts": [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2)]},
-		{"id": "diag_2_a", "tier": 1, "weight": 6, "pts": [Vector2i(0, 0), Vector2i(1, 1)]},
-		{"id": "diag_2_b", "tier": 1, "weight": 6, "pts": [Vector2i(1, 0), Vector2i(0, 1)]},
-		{"id": "diag_3_a", "tier": 2, "weight": 5, "pts": [Vector2i(0, 0), Vector2i(1, 1), Vector2i(2, 2)]},
-		{"id": "diag_3_b", "tier": 2, "weight": 5, "pts": [Vector2i(2, 0), Vector2i(1, 1), Vector2i(0, 2)]},
+		{"id": "plus_5", "tier": 2, "weight": 2, "pts": [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2)]},
 		{"id": "rect_2x3", "tier": 2, "weight": 5, "pts": [
 			Vector2i(0, 0), Vector2i(1, 0),
 			Vector2i(0, 1), Vector2i(1, 1),
@@ -173,10 +181,9 @@ static func get_all_shapes() -> Array[Dictionary]:
 			Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0),
 			Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1)
 		]},
-		{"id": "u_up", "tier": 2, "weight": 4, "pts": [Vector2i(0, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1)]},
-		{"id": "u_down", "tier": 2, "weight": 4, "pts": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(2, 1)]},
-		{"id": "big_t", "tier": 2, "weight": 4, "pts": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1), Vector2i(1, 2)]},
-		{"id": "steps_5", "tier": 2, "weight": 4, "pts": [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 2), Vector2i(2, 2)]},
+		{"id": "u_up", "tier": 2, "weight": 2, "pts": [Vector2i(0, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1)]},
+		{"id": "u_down", "tier": 2, "weight": 2, "pts": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(2, 1)]},
+		{"id": "big_t", "tier": 2, "weight": 2, "pts": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1), Vector2i(1, 2)]},
 		{"id": "sq_3x3", "tier": 2, "weight": 4, "pts": [
 			Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0),
 			Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1),
@@ -232,17 +239,21 @@ static func create_piece_instance(
 		"palette_id": pal_id,
 		"rune_id": rune_id,
 		"special_rune": special_rune,
-		"specs": specs.duplicate(true)
+		"specs": specs.duplicate(true),
+		## Mücevher taşıyan hücrenin sırası (-1: yok). PieceTray atar (Grup 12b).
+		"gem": -1
 	}
 
 
 ## Pastel tema blok renkleri (aydınlık ve karanlık modda aynı)
+## Grup 12b: daha doygun, birbirinden kolay ayrılan renkler (eskisi: #86D39A, #F6CB47, #B08DE6, #F08A97, #6FB1EC).
 const PASTEL_FILLS: Dictionary = {
-	"jade": Color("#86D39A"),
-	"amber": Color("#F6CB47"),
-	"amethyst": Color("#B08DE6"),
-	"ruby": Color("#F08A97"),
-	"sapphire": Color("#6FB1EC"),
+	"jade": Color("#5CCB7A"),
+	"amber": Color("#FFC233"),
+	"amethyst": Color("#A07CF0"),
+	"ruby": Color("#FF6B7D"),
+	"sapphire": Color("#4FA3F7"),
+	"coral": Color("#FF9248"),
 	"relic_stone": Color("#CDB79E")
 }
 
@@ -348,9 +359,22 @@ static func _round_rect(canvas: CanvasItem, r: Rect2, col: Color, radius: float)
 	sb.draw(canvas.get_canvas_item(), r)
 
 
-## Hamur (clay) blok: tombul, yuvarlak köşeli, mat; altta koyu taban, üstte yumuşak ışık,
-## ortada bastırılmış (kabartma) rün.
+## Taş görünümü (Grup 12b). 0 = Klasik (eski hamur + rün), 1 = Tombul (daha hacimli, parlak, rünsüz),
+## 2 = Mücevher (kesik kenarlı, ışıklı yüzeyler, rünsüz). Proje sahibinin seçimine göre varsayılan ayarlanır.
+const BLOCK_STYLE_CLASSIC: int = 0
+const BLOCK_STYLE_PLUMP: int = 1
+const BLOCK_STYLE_FACETED: int = 2
+static var block_style: int = BLOCK_STYLE_FACETED
+
+
+## Hamur (clay) blok. Stil 0: tombul, yuvarlak köşeli, mat; ortada bastırılmış rün.
 static func _draw_clay_tile(canvas: CanvasItem, rect: Rect2, pal: Dictionary, palette_id: String, rune_id: int, alpha: float, gold_pulse: float, is_special_rune: bool) -> void:
+	if block_style == BLOCK_STYLE_PLUMP:
+		_draw_plump_tile(canvas, rect, pal, palette_id, rune_id, alpha, gold_pulse, is_special_rune)
+		return
+	if block_style == BLOCK_STYLE_FACETED:
+		_draw_faceted_tile(canvas, rect, pal, palette_id, rune_id, alpha, gold_pulse, is_special_rune)
+		return
 	var sz: float = rect.size.x
 	var rad: float = sz * 0.26
 	var base_h: float = clampf(sz * 0.09, 2.0, 5.0)
@@ -368,14 +392,7 @@ static func _draw_clay_tile(canvas: CanvasItem, rect: Rect2, pal: Dictionary, pa
 	var hi := Rect2(body.position + Vector2(sz * 0.12, sz * 0.08), Vector2(body.size.x - sz * 0.24, body.size.y * 0.32))
 	_round_rect(canvas, hi, Color(c_hi.r, c_hi.g, c_hi.b, 0.55 * alpha), hi.size.y * 0.5)
 	# Alınabilir satır/ özel parlama
-	if gold_pulse > 0.3 or is_special_rune:
-		var sb := StyleBoxFlat.new()
-		sb.draw_center = false
-		sb.border_color = Color(1.0, 0.86, 0.35, alpha * (0.9 if is_special_rune else gold_pulse))
-		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(int(rad))
-		sb.anti_aliasing = true
-		sb.draw(canvas.get_canvas_item(), body.grow(-1.0))
+	_draw_tile_glow(canvas, body, rad, alpha, gold_pulse, is_special_rune)
 	var center: Vector2 = body.get_center() + Vector2(0, sz * 0.03)
 	if sz >= 16.0 and ThemeManager.colorblind_mode:
 		draw_colorblind_symbol(canvas, center, sz * 0.22, palette_id, alpha * 0.9)
@@ -386,8 +403,119 @@ static func _draw_clay_tile(canvas: CanvasItem, rect: Rect2, pal: Dictionary, pa
 		draw_rune_glyph(canvas, center, sz * 0.21, rune_id, Color(rc.r, rc.g, rc.b, 0.75 * alpha))
 
 
+static func _draw_tile_glow(canvas: CanvasItem, body: Rect2, rad: float, alpha: float, gold_pulse: float, is_special_rune: bool) -> void:
+	if gold_pulse > 0.3 or is_special_rune:
+		var sb := StyleBoxFlat.new()
+		sb.draw_center = false
+		sb.border_color = Color(1.0, 0.86, 0.35, alpha * (0.9 if is_special_rune else gold_pulse))
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(int(rad))
+		sb.anti_aliasing = true
+		sb.draw(canvas.get_canvas_item(), body.grow(-1.0))
+
+
+## Özel rün taşında (temizlenince +250) rün kalır; normal taşlar sade.
+static func _draw_tile_center(canvas: CanvasItem, center: Vector2, sz: float, pal: Dictionary, palette_id: String, rune_id: int, alpha: float, is_special_rune: bool) -> void:
+	if sz >= 16.0 and ThemeManager.colorblind_mode:
+		draw_colorblind_symbol(canvas, center, sz * 0.22, palette_id, alpha * 0.9)
+	elif is_special_rune and sz >= 18.0:
+		draw_rune_glyph(canvas, center, sz * 0.22, rune_id, Color(1.0, 0.97, 0.78, 0.92 * alpha))
+
+
+## Stil 1 "Tombul": kalın taban, büyük yumuşak ışık ve parlak nokta; rün yok.
+static func _draw_plump_tile(canvas: CanvasItem, rect: Rect2, pal: Dictionary, palette_id: String, rune_id: int, alpha: float, gold_pulse: float, is_special_rune: bool) -> void:
+	var sz: float = rect.size.x
+	var rad: float = sz * 0.24
+	var base_h: float = clampf(sz * 0.13, 2.5, 7.0)
+	var c_fill: Color = pal["fill"]
+	var c_sh: Color = pal["shadow"]
+	var c_hi: Color = pal["highlight"]
+	c_fill.a *= alpha
+	c_sh.a *= alpha
+	_round_rect(canvas, Rect2(rect.position + Vector2(0, base_h), rect.size - Vector2(0, base_h)), c_sh, rad)
+	var body := Rect2(rect.position, rect.size - Vector2(0, base_h))
+	_round_rect(canvas, body, c_fill, rad)
+	# Alt yarıda hafif koyulaşma (hacim)
+	var lower := Rect2(body.position + Vector2(0, body.size.y * 0.55), Vector2(body.size.x, body.size.y * 0.45))
+	_round_rect(canvas, lower, Color(c_sh.r, c_sh.g, c_sh.b, 0.18 * alpha), rad)
+	# Büyük yumuşak üst ışık
+	var hi := Rect2(body.position + Vector2(sz * 0.10, sz * 0.07), Vector2(body.size.x - sz * 0.20, body.size.y * 0.40))
+	_round_rect(canvas, hi, Color(c_hi.r, c_hi.g, c_hi.b, 0.62 * alpha), hi.size.y * 0.5)
+	# Parlak nokta
+	canvas.draw_circle(body.position + Vector2(sz * 0.27, sz * 0.22), maxf(1.5, sz * 0.07), Color(1, 1, 1, 0.75 * alpha))
+	_draw_tile_glow(canvas, body, rad, alpha, gold_pulse, is_special_rune)
+	_draw_tile_center(canvas, body.get_center() + Vector2(0, sz * 0.03), sz, pal, palette_id, rune_id, alpha, is_special_rune)
+
+
+## Stil 2 "Mücevher": kesik kenarlı taş. Üst ve sol kenar aydınlık, sağ ve alt kenar gölgeli,
+## ortada hafif parlak düz yüzey. Küçük boyutta da net okunur.
+static func _draw_faceted_tile(canvas: CanvasItem, rect: Rect2, pal: Dictionary, palette_id: String, rune_id: int, alpha: float, gold_pulse: float, is_special_rune: bool) -> void:
+	var sz: float = rect.size.x
+	var r: Rect2 = rect.grow(-0.5)
+	var e: float = clampf(sz * 0.16, 2.5, 9.0)
+	var c_fill: Color = pal["fill"]
+	var c_hi: Color = (pal["highlight"] as Color)
+	var c_sh: Color = (pal["shadow"] as Color)
+	var a: float = alpha
+	var tl: Vector2 = r.position
+	var tr: Vector2 = r.position + Vector2(r.size.x, 0)
+	var bl: Vector2 = r.position + Vector2(0, r.size.y)
+	var br: Vector2 = r.end
+	var itl: Vector2 = tl + Vector2(e, e)
+	var itr: Vector2 = tr + Vector2(-e, e)
+	var ibl: Vector2 = bl + Vector2(e, -e)
+	var ibr: Vector2 = br + Vector2(-e, -e)
+	# Kenar yüzeyleri
+	canvas.draw_colored_polygon(PackedVector2Array([tl, tr, itr, itl]), Color(c_hi.r, c_hi.g, c_hi.b, a))
+	canvas.draw_colored_polygon(PackedVector2Array([tl, itl, ibl, bl]), Color(c_fill.lerp(c_hi, 0.45), a))
+	canvas.draw_colored_polygon(PackedVector2Array([tr, br, ibr, itr]), Color(c_fill.lerp(c_sh, 0.45), a))
+	canvas.draw_colored_polygon(PackedVector2Array([bl, ibl, ibr, br]), Color(c_sh.r, c_sh.g, c_sh.b, a))
+	# Ön yüz
+	var face := Rect2(itl, ibr - itl)
+	canvas.draw_rect(face, Color(c_fill.r, c_fill.g, c_fill.b, a), true)
+	# Ön yüzde üstten hafif parlama
+	canvas.draw_rect(Rect2(face.position, Vector2(face.size.x, face.size.y * 0.42)), Color(1, 1, 1, 0.14 * a), true)
+	# İnce koyu dış çizgi: taşlar birbirinden ayrılsın
+	canvas.draw_rect(r, Color(c_sh.r * 0.7, c_sh.g * 0.7, c_sh.b * 0.7, 0.55 * a), false, 1.0)
+	if gold_pulse > 0.3 or is_special_rune:
+		canvas.draw_rect(r.grow(-1.0), Color(1.0, 0.86, 0.35, a * (0.95 if is_special_rune else gold_pulse)), false, 2.0)
+	_draw_tile_center(canvas, face.get_center(), sz, pal, palette_id, rune_id, alpha, is_special_rune)
+
+
+## Mücevher (Macera/Günlük hedefi): altın sarısı, altıgen kesimli kristal ve küçük parıltı.
+## Taşın üstüne çizilir; mücevherli taşın satırı/sütunu temizlenince toplanır.
+static func draw_gem(canvas: CanvasItem, center: Vector2, radius: float, alpha: float = 1.0, sparkle: float = 0.0) -> void:
+	var r: float = maxf(4.0, radius)
+	var outer := PackedVector2Array()
+	for i in range(6):
+		var ang: float = -PI * 0.5 + float(i) * TAU / 6.0
+		outer.append(center + Vector2(cos(ang), sin(ang)) * r)
+	var inner := PackedVector2Array()
+	for i in range(6):
+		var ang2: float = -PI * 0.5 + float(i) * TAU / 6.0
+		inner.append(center + Vector2(cos(ang2), sin(ang2)) * r * 0.52)
+	canvas.draw_circle(center, r * 1.12, Color(1.0, 0.92, 0.45, 0.28 * alpha))
+	canvas.draw_colored_polygon(outer, Color(0.98, 0.72, 0.12, alpha))
+	# Üst yüzeyler açık, alt yüzeyler koyu
+	for i in range(6):
+		var j: int = (i + 1) % 6
+		var shade: float = [0.35, 0.18, -0.05, -0.22, -0.05, 0.25][i]
+		var base := Color(0.99, 0.78, 0.20)
+		var col: Color = base.lightened(shade) if shade >= 0.0 else base.darkened(-shade)
+		canvas.draw_colored_polygon(PackedVector2Array([outer[i], outer[j], inner[j], inner[i]]), Color(col.r, col.g, col.b, alpha))
+	canvas.draw_colored_polygon(inner, Color(1.0, 0.93, 0.55, alpha))
+	var edge := outer.duplicate()
+	edge.append(outer[0])
+	canvas.draw_polyline(edge, Color(0.55, 0.32, 0.02, 0.9 * alpha), maxf(1.0, r * 0.12), true)
+	# Parıltı
+	var sp: Vector2 = center + Vector2(-r * 0.22, -r * 0.30)
+	var sl: float = r * (0.30 + 0.12 * sparkle)
+	canvas.draw_line(sp + Vector2(-sl, 0), sp + Vector2(sl, 0), Color(1, 1, 1, 0.9 * alpha), maxf(1.0, r * 0.10), true)
+	canvas.draw_line(sp + Vector2(0, -sl), sp + Vector2(0, sl), Color(1, 1, 1, 0.9 * alpha), maxf(1.0, r * 0.10), true)
+
+
 ## Renk körü modu açıkken her renk paleti için belirgin geometrik sembol çizer:
-## jade=daire, amber=üçgen, amethyst=baklava, ruby=kare, sapphire=artı/yıldız.
+## jade=daire, amber=üçgen, amethyst=baklava, ruby=kare, coral=çarpı, sapphire=artı.
 static func draw_colorblind_symbol(canvas: CanvasItem, center: Vector2, radius: float, palette_id: String, alpha: float = 1.0) -> void:
 	var r: float = maxf(3.5, radius)
 	var fill_col := Color(1.0, 1.0, 1.0, 0.92 * alpha)
@@ -421,6 +549,14 @@ static func draw_colorblind_symbol(canvas: CanvasItem, center: Vector2, radius: 
 			var sq := Rect2(center - Vector2(r * 0.66, r * 0.66), Vector2(r * 1.32, r * 1.32))
 			canvas.draw_rect(sq, fill_col, true)
 			canvas.draw_rect(sq, edge_col, false, edge_w)
+		"coral":
+			# Çarpı (X): mercan/turuncu
+			var arm2: float = r * 0.70
+			var w2: float = maxf(2.4, r * 0.40)
+			for dvec in [Vector2(1, 1), Vector2(1, -1)]:
+				canvas.draw_line(center - dvec * arm2, center + dvec * arm2, edge_col, w2 + 2.0, true)
+			for dvec in [Vector2(1, 1), Vector2(1, -1)]:
+				canvas.draw_line(center - dvec * arm2, center + dvec * arm2, fill_col, w2, true)
 		_:
 			var arm: float = r * 0.82
 			var w: float = maxf(2.4, r * 0.44)
