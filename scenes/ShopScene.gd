@@ -552,8 +552,10 @@ func _make_vip_card() -> PanelContainer:
 		)
 		vb.add_child(buy)
 	# VIP Çarkı parayla alınan bir ürünün parçası: oranlar satın almadan önce görülebilir.
-	var odds_btn := ThemeManager.make_button("VIP Çarkı oranları", 16, "stone", 10)
-	odds_btn.custom_minimum_size = Vector2(0, 48)
+	# Küçük, ikincil düğme: VIP OL'dan daha çok dikkat çekmesin.
+	var odds_btn := ThemeManager.make_button("VIP Çarkı oranları", 14, "stone", 8)
+	odds_btn.custom_minimum_size = Vector2(240, 40)
+	odds_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	odds_btn.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		var m: Control = load("res://scripts/NoticeModal.gd").new()

@@ -25,7 +25,7 @@ func _process(_d: float) -> bool:
 		ok(sc.moves_used == 0, "hamle sayacı 0'dan başlıyor")
 		sc._on_piece_placed({"lines_cleared": 0, "streak_count": 0, "score_gained": 10, "occupied_count": 5})
 		ok(sc.moves_used == 1, "parça yerleşince hamle sayacı artıyor")
-		ok(str(sc._goal_info_lbl.text).contains("★★★") and str(sc._goal_info_lbl.text).contains("1/%d" % int(sm[0])), "HUD 3 yıldız hamle hedefini gösteriyor: %s" % sc._goal_info_lbl.text)
+		ok(str(sc._goal_info_lbl.text).contains("★★★") and (str(sc._goal_info_lbl.text).contains("1/%d" % int(sm[0])) or (sc.move_limit() > 0 and str(sc._goal_info_lbl.text).contains("≤ %d" % int(sm[0])))), "HUD 3 yıldız hamle hedefini gösteriyor: %s" % sc._goal_info_lbl.text)
 		ok(sc._compute_earned_stars() == 3, "hedef içinde bitirince 3 yıldız")
 		sc.moves_used = int(sm[0]) + 1
 		ok(sc._compute_earned_stars() == 2, "3 yıldız hedefi aşılınca 2 yıldız")

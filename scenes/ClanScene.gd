@@ -283,7 +283,7 @@ func _make_joinable_clan_card(cl: Dictionary) -> PanelContainer:
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 2)
-	vb.add_child(ThemeManager.make_label("#%d  %s" % [int(cl["rank"]), str(cl["name"])], 20, "text_main"))
+	vb.add_child(ThemeManager.make_label("#%d  %s" % [int(cl["rank"]), ThemeManager.localize(str(cl["name"]))], 20, "text_main"))
 	vb.add_child(ThemeManager.make_label("%d LP  ·  %d/15 Üye" % [int(cl["points"]), int(cl["members"])], 14, "text_dim"))
 	hb.add_child(vb)
 
@@ -330,7 +330,7 @@ func _make_member_row_old(entry: Dictionary) -> PanelContainer:
 
 
 func _make_clan_rank_row(cl: Dictionary) -> PanelContainer:
-	return ClayArt.make_row(int(cl["rank"]), 0, str(cl["name"]), "%d LP" % int(cl["points"]), bool(cl["is_mine"]), str(cl["palette"]), int(cl["rune"]))
+	return ClayArt.make_row(int(cl["rank"]), 0, ThemeManager.localize(str(cl["name"])), "%d LP" % int(cl["points"]), bool(cl["is_mine"]), str(cl["palette"]), int(cl["rune"]))
 
 
 func _make_clan_rank_row_old(cl: Dictionary) -> PanelContainer:
@@ -356,7 +356,7 @@ func _make_clan_rank_row_old(cl: Dictionary) -> PanelContainer:
 	)
 	hb.add_child(badge)
 
-	var n_lbl := ThemeManager.make_label(str(cl["name"]) + (" (Senin)" if is_mine else ""), 18, "gold_light" if is_mine else "text_main")
+	var n_lbl := ThemeManager.make_label(ThemeManager.localize(str(cl["name"])) + (ThemeManager.localize(" (Senin)") if is_mine else ""), 18, "gold_light" if is_mine else "text_main")
 	n_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(n_lbl)
 

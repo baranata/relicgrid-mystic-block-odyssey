@@ -34,7 +34,9 @@ func _process(_d: float) -> bool:
 		var lim: int = gs.move_limit()
 		_check(lim > 0, "50. bölümde hamle sınırı var (%d)" % lim)
 		gs._refresh_hud()
-		_check(gs._goal_info_lbl.text.contains("Kalan hamle") or gs._goal_info_lbl.text.contains("Moves left"), "HUD kalan hamleyi gösteriyor: " + gs._goal_info_lbl.text)
+		_check(gs._moves_lbl.visible and (gs._moves_lbl.text.contains("Kalan hamle") or gs._moves_lbl.text.contains("Moves left")), "HUD kalan hamleyi ayrı satırda gösteriyor: " + gs._moves_lbl.text)
+		var vw: float = gs.get_viewport().get_visible_rect().size.x
+		_check(gs._goal_info_lbl.get_combined_minimum_size().x <= vw, "hedef satırı ekrandan geniş değil (%.0f <= %.0f)" % [gs._goal_info_lbl.get_combined_minimum_size().x, vw])
 		gs.moves_used = lim
 		gs._check_victory_or_moves()
 		_check(gs.session_ended, "sınır dolunca bölüm biter")

@@ -561,7 +561,17 @@ func purchase_vip() -> bool:
 
 func is_vip_wheel_available() -> bool:
 	# Sadece ileri giden gün sayılır: saat geri alınarak ikinci kez çevrilmez.
+	# Saat bir kez ileri alınıp geri getirildiyse ücretli VIP çarkı o tarihe kadar kilitli kalmasın:
+	# kayıtlı gün yarından da ileriyse bugüne çekilir (en kötü ihtimalle bir gün kaybedilir).
+	if vip_wheel_day > tomorrow_key():
+		vip_wheel_day = get_today_key()
 	return vip and get_today_key() > vip_wheel_day
+
+
+## Yarının gün anahtarı (yerel saat).
+func tomorrow_key() -> String:
+	var t: int = int(Time.get_unix_time_from_datetime_dict(get_today_dict())) + 86400
+	return get_date_key(Time.get_date_dict_from_unix_time(t))
 
 
 ## VIP çarkı çevrilmeye başlarken çağrılır: aynı gün ikinci kez çevrilmez (sonuç AdManager'da saklanır).

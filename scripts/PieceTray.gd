@@ -17,6 +17,10 @@ const SLOT_COUNT: int = 3
 const ALL_CLEAR_OFFER_OCCUPANCY: float = 0.25
 const ALL_CLEAR_OFFER_CHANCE: float = 0.6
 const AC_MAX_SECOND: int = 12
+const GEM_PITY: int = 5
+var _pieces_since_gem: int = 0
+const AC_SYNC_BUDGET_USEC: int = 60000  # bot/test: aynı karede, geniş sınır
+const AC_THREAD_BUDGET_USEC: int = 40000  # oyunda arka planda: işlemciyi boşuna meşgul etmesin
 ## Block Blast gibi: parça parmakla birebir (1:1) hareket eder, parmağın biraz üstünde durur.
 const DRAG_SENSITIVITY: float = 1.0
 ## Parçanın alt kenarı ile parmak arasındaki boşluk (hücre cinsinden).
@@ -77,6 +81,7 @@ func _on_theme_changed(_tid: String) -> void:
 
 func _process(delta: float) -> void:
 	_pulse_acc += delta
+	_ac_poll()
 	var dirty: bool = (_dragging_slot >= 0) or rotate_mode_active
 	for i in range(SLOT_COUNT):
 		if _slot_spawn_scales[i] < 1.0:
@@ -184,13 +189,29 @@ func use_refresh_booster() -> void:
 ## Tahta azken (doluluk < %25), %60 ihtimalle tahtayı tamamen temizleyen 1 ya da 2 parça aranır;
 ## bulunursa tepsideki slotlara konur. Bu parçalar sırayla konunca tahta boşalır, kalan parça boş
 ## tahtaya her zaman sığar: set çözülebilir kalır.
+## Oyunda arama arka plan iş parçacığında yapılır (6. tur: ana iş parçacığında 100 ms'ye kadar sürüyordu):
+## tepsi hemen verilir, sonuç birkaç kare sonra gelirse ve oyuncu henüz parça almadıysa slotlar değişir.
+## Bot simülasyonu ve testler sync_all_clear_search = true ile aynı karede arar.
+var sync_all_clear_search: bool = false
+var _ac_task: int = -1
+var _ac_result: Array = []
+var _ac_serial: int = 0
+var _deal_serial: int = 0
+
+
 func _maybe_offer_all_clear(planned: Array, pool: Array[Dictionary], occupancy: float) -> void:
 	if grid_board == null or planned.size() < SLOT_COUNT or occupancy <= 0.0 or occupancy >= ALL_CLEAR_OFFER_OCCUPANCY:
 		return
 	if _rng.randf() >= ALL_CLEAR_OFFER_CHANCE:
 		return
+	var snap: Dictionary = _ac_snapshot(pool)
+	if snap.is_empty():
+		return
+	if not sync_all_clear_search:
+		_ac_start_async(snap)
+		return
 	var t0: int = Time.get_ticks_usec()
-	var found: Array = find_all_clear_pieces(pool)
+	var found: Array = _ac_shapes_from_ids(_ac_search(snap, AC_SYNC_BUDGET_USEC))
 	last_all_clear_search_usec = Time.get_ticks_usec() - t0
 	if found.is_empty():
 		return
@@ -202,9 +223,78 @@ func _maybe_offer_all_clear(planned: Array, pool: Array[Dictionary], occupancy: 
 	last_all_clear_offer = true
 
 
-## Tahtayı tamamen temizleyen en kısa parça dizisi (1 ya da 2 parça; yoksa boş).
-## Hızlı olsun diye her satır bir bit maskesi (sütun c = bit c). Satır/sütun, aktif hücrelerinin hepsi doluysa temizlenir.
+func _ac_start_async(snap: Dictionary) -> void:
+	# Önceki arama hâlâ sürüyorsa beklenmez (ana iş parçacığı durmasın): bu tepside arama yok.
+	if _ac_task >= 0 and not WorkerThreadPool.is_task_completed(_ac_task):
+		return
+	_ac_wait()
+	var res: Array = []
+	_ac_result = res
+	_ac_serial = _deal_serial
+	_ac_task = WorkerThreadPool.add_task(func() -> void:
+		res.append_array(_ac_search(snap, AC_THREAD_BUDGET_USEC))
+	, false, "all_clear_search")
+
+
+func _ac_wait() -> void:
+	if _ac_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_ac_task)
+		_ac_task = -1
+
+
+## _process'ten: arka plan araması bittiyse ve tepsi hâlâ el değmemişse parçaları yerleştirir.
+func _ac_poll() -> void:
+	if _ac_task < 0 or not WorkerThreadPool.is_task_completed(_ac_task):
+		return
+	_ac_wait()
+	var ids: Array = _ac_result
+	_ac_result = []
+	if ids.is_empty() or _ac_serial != _deal_serial or _dragging_slot >= 0:
+		return
+	for i in range(SLOT_COUNT):
+		if slots[i].is_empty():
+			return  # oyuncu bu tepsiden parça koydu: artık değiştirme
+	var shapes: Array = _ac_shapes_from_ids(ids)
+	if shapes.size() != ids.size():
+		return
+	var free_slots: Array = range(SLOT_COUNT)
+	for sh in shapes:
+		var k: int = _rng.randi_range(0, free_slots.size() - 1)
+		var i2: int = int(free_slots[k])
+		free_slots.remove_at(k)
+		var had_gem: bool = slots[i2].has("gem")
+		slots[i2] = PieceLibrary.create_piece_instance(sh, _rng, false, {})
+		if had_gem:
+			slots[i2]["gem"] = _rng.randi_range(0, (slots[i2]["cells"] as Array).size() - 1)
+		_slot_spawn_scales[i2] = 0.90
+	last_all_clear_offer = true
+	queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE or what == NOTIFICATION_EXIT_TREE:
+		_ac_wait()
+
+
+func _ac_shapes_from_ids(ids: Array) -> Array:
+	var out: Array = []
+	for sid in ids:
+		var sh: Dictionary = PieceLibrary.get_shape_by_id(str(sid))
+		if not sh.is_empty():
+			out.append(sh)
+	return out
+
+
+## Tahtayı tamamen temizleyen en kısa parça dizisi (1 ya da 2 parça; yoksa boş). Testler ve araçlar için (aynı karede).
 func find_all_clear_pieces(pool: Array[Dictionary]) -> Array:
+	var snap: Dictionary = _ac_snapshot(pool)
+	if snap.is_empty():
+		return []
+	return _ac_shapes_from_ids(_ac_search(snap, AC_SYNC_BUDGET_USEC))
+
+
+## Tahtanın ve parçaların bit maskeli kopyası (ana iş parçacığında). Her satır bir maske (sütun c = bit c).
+func _ac_snapshot(pool: Array[Dictionary]) -> Dictionary:
 	var rows: int = grid_board.rows
 	var cols: int = grid_board.cols
 	var occ_rows := PackedInt64Array()
@@ -223,9 +313,7 @@ func find_all_clear_pieces(pool: Array[Dictionary]) -> Array:
 					occ += 1
 		act_cols |= act_rows[r]
 	if occ == 0:
-		return []
-	var min_cells: int = GridBoard.ALL_CLEAR_MIN_CELLS
-	# Parçaların satır maskeleri (bir kez)
+		return {}
 	var shapes: Array = []
 	var seen_ids: Dictionary = {}
 	for sh in pool:
@@ -233,47 +321,128 @@ func find_all_clear_pieces(pool: Array[Dictionary]) -> Array:
 		if seen_ids.has(sid):
 			continue
 		seen_ids[sid] = true
-		var h: int = int(sh["height"])
 		var rm := PackedInt64Array()
-		rm.resize(h)
+		rm.resize(int(sh["height"]))
 		for v in sh["cells"]:
 			var p: Vector2i = v
 			rm[p.y] |= 1 << p.x
-		shapes.append([sh, rm, int(sh["width"]), (sh["cells"] as Array).size()])
-	var second: Array = []  # [shape, satırlar, toplam hücre]
+		shapes.append([sid, rm, int(sh["width"]), (sh["cells"] as Array).size()])
+	return {"rows": rows, "cols": cols, "occ_rows": occ_rows, "act_rows": act_rows, "act_cols": act_cols,
+		"occ": occ, "shapes": shapes, "min_cells": GridBoard.ALL_CLEAR_MIN_CELLS}
+
+
+## Arama (iş parçacığında da çalışır: yalnızca kopyaya bakar). Parça kimlikleri döner.
+static func _ac_search(snap: Dictionary, budget_usec: int) -> Array:
+	var rows: int = int(snap["rows"])
+	var cols: int = int(snap["cols"])
+	var occ_rows: PackedInt64Array = snap["occ_rows"]
+	var act_rows: PackedInt64Array = snap["act_rows"]
+	var act_cols: int = int(snap["act_cols"])
+	var occ: int = int(snap["occ"])
+	var shapes: Array = snap["shapes"]
+	var min_cells: int = int(snap["min_cells"])
+	var occ_cols0: int = 0
+	for x in occ_rows:
+		occ_cols0 |= x
+	var t0: int = Time.get_ticks_usec()
+	var second: Array = []  # [kimlik, satırlar, kalan taş, yayılım]
 	var seen: Dictionary = {}
 	for e in shapes:
+		if Time.get_ticks_usec() - t0 > budget_usec:
+			return []
 		var rm1: PackedInt64Array = e[1]
 		for r in range(rows - rm1.size() + 1):
 			for c in range(cols - int(e[2]) + 1):
-				var res: Array = _ac_place(occ_rows, act_rows, act_cols, rm1, c, r)
-				if res.is_empty():
+				var sc: int = _ac_score(occ_rows, act_rows, act_cols, rm1, c, r, occ_cols0)
+				if sc < 0:
 					continue
-				var left: int = int(res[1])
-				if int(res[2]) > 0 and left == 0 and occ + int(e[3]) >= min_cells:
+				var left: int = sc >> 6
+				if (sc & 63) > 0 and left == 0 and occ + int(e[3]) >= min_cells:
 					return [e[0]]
 				# İkinci parça için aday: kalan dolu hücre az (temizleme olmasa da: ilk parça boşlukları doldurur).
 				if left <= 8:
-					var key: PackedInt64Array = res[0]
+					var key: PackedInt64Array = _ac_place(occ_rows, act_rows, act_cols, rm1, c, r)[0]
 					if not seen.has(key):
 						seen[key] = true
-						second.append([e[0], key, occ + int(e[3]), left])
-	# Süre sınırı: en az hücre bırakan ilk 12 aday denenir.
-	second.sort_custom(func(a: Array, b: Array) -> bool: return int(a[3]) < int(b[3]))
+						second.append([e[0], key, left, _ac_spread(key)])
+	# En toplu kalan tahtalar önce (taşlar az satıra/sütuna yayılmışsa tek parça bitirebilir).
+	second.sort_custom(func(a: Array, b: Array) -> bool: return int(a[3]) < int(b[3]) or (int(a[3]) == int(b[3]) and int(a[2]) < int(b[2])))
 	if second.size() > AC_MAX_SECOND:
 		second.resize(AC_MAX_SECOND)
 	for cand in second:
 		var g2: PackedInt64Array = cand[1]
+		var g2_cols: int = 0
+		for x in g2:
+			g2_cols |= x
 		for e2 in shapes:
+			if Time.get_ticks_usec() - t0 > budget_usec:
+				return []
+			# Bonus için son hamlede en az min_cells taş patlamalı: kalan taşlar + ikinci parça.
 			if int(cand[2]) + int(e2[3]) < min_cells:
 				continue
 			var rm2: PackedInt64Array = e2[1]
 			for r in range(rows - rm2.size() + 1):
 				for c in range(cols - int(e2[2]) + 1):
-					var res2: Array = _ac_place(g2, act_rows, act_cols, rm2, c, r)
-					if not res2.is_empty() and int(res2[1]) == 0 and int(res2[2]) > 0:
+					var sc2: int = _ac_score(g2, act_rows, act_cols, rm2, c, r, g2_cols)
+					if sc2 > 0 and (sc2 >> 6) == 0:
 						return [cand[0], e2[0]]
 	return []
+
+
+## _ac_place'ın bellek ayırmayan hızlı hali: sığmazsa -1, yoksa kalan_taş * 64 + temizlenen_çizgi.
+## occ_cols: taş olan sütunların maskesi. Parçanın her hücresi taş olan bir satırda ya da sütunda olmalı:
+## yoksa o hücre ancak boş bir çizgiyi baştan doldurarak temizlenebilir (seyrek tahtada umutsuz, aranmaz).
+static func _ac_score(occ_rows: PackedInt64Array, act_rows: PackedInt64Array, act_cols: int, rm: PackedInt64Array, c: int, r: int, occ_cols: int = -1) -> int:
+	var h: int = rm.size()
+	for i in range(h):
+		var m: int = rm[i] << c
+		if (occ_rows[r + i] & m) != 0 or (act_rows[r + i] & m) != m:
+			return -1
+		if occ_rows[r + i] == 0 and (m & ~occ_cols) != 0:
+			return -1
+	var n: int = occ_rows.size()
+	var col_full: int = act_cols
+	var full_rows: int = 0  # bit y = satır y doldu
+	var lines: int = 0
+	for y in range(n):
+		var x: int = occ_rows[y]
+		if y >= r and y < r + h:
+			x |= rm[y - r] << c
+		col_full &= x | ~act_rows[y]
+		if act_rows[y] != 0 and x == act_rows[y]:
+			full_rows |= 1 << y
+			lines += 1
+	var cf: int = col_full
+	while cf != 0:
+		cf &= cf - 1
+		lines += 1
+	var left: int = 0
+	for y in range(n):
+		if (full_rows >> y) & 1:
+			continue
+		var x2: int = occ_rows[y]
+		if y >= r and y < r + h:
+			x2 |= rm[y - r] << c
+		x2 &= ~col_full
+		while x2 != 0:
+			x2 &= x2 - 1
+			left += 1
+	return left * 64 + lines
+
+
+## Kalan taşların yayılımı: taş olan satır sayısı ile sütun sayısının küçüğü.
+static func _ac_spread(g: PackedInt64Array) -> int:
+	var nr: int = 0
+	var cols_or: int = 0
+	for x in g:
+		if x != 0:
+			nr += 1
+			cols_or |= x
+	var nc: int = 0
+	while cols_or != 0:
+		cols_or &= cols_or - 1
+		nc += 1
+	return mini(nr, nc)
 
 
 ## Parçayı (c, r) noktasına koyar, dolan satır/sütunları siler.
@@ -313,6 +482,7 @@ var last_all_clear_search_usec: int = 0
 
 
 func refill_tray(guarantee_fit: bool = false) -> void:
+	_deal_serial += 1
 	last_all_clear_offer = false
 	last_all_clear_search_usec = 0
 	var all_shapes: Array[Dictionary] = PieceLibrary.get_all_shapes()
@@ -379,8 +549,14 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 		var make_special: bool = special_mode and specs.is_empty() and (_rng.randf() < 0.28)
 		slots[i] = PieceLibrary.create_piece_instance(chosen_shape, _rng, make_special, specs)
 		# Mücevher hedefli bölümlerde bazı parçalar mücevher taşır (rastgele bir hücresinde).
-		if grid_board != null and grid_board.gem_rate > 0.0 and _rng.randf() < grid_board.gem_rate:
-			slots[i]["gem"] = _rng.randi_range(0, (slots[i]["cells"] as Array).size() - 1)
+		# Kötü şans koruması (6. tur: hamle sınırlı bölümlerde kayıpların çoğu mücevher şansındandı):
+		# art arda GEM_PITY parça mücevhersiz gelirse sıradaki mücevherli olur.
+		if grid_board != null and grid_board.gem_rate > 0.0:
+			if _pieces_since_gem >= GEM_PITY or _rng.randf() < grid_board.gem_rate:
+				slots[i]["gem"] = _rng.randi_range(0, (slots[i]["cells"] as Array).size() - 1)
+				_pieces_since_gem = 0
+			else:
+				_pieces_since_gem += 1
 		_slot_spawn_scales[i] = 0.90
 
 	if grid_board != null:

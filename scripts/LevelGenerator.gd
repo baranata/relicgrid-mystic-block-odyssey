@@ -371,6 +371,8 @@ static func generate_campaign_level(stage_num: int) -> Dictionary:
 	# Yıldızlar hamle sayısına göre (beceri): ilk bölümlerde cömert, ilerledikçe sıkılaşır.
 	var star_moves: Array = stage_star_moves(stage, goals, lerpf(PAR_SLACK_EARLY, PAR_SLACK_LATE, progress))
 	var move_limit: int = stage_move_limit(stage, star_moves)
+	if is_boss_stage(stage):
+		move_limit = int(ceil(float(move_limit) * BOSS_LIMIT_BONUS))
 	if move_limit > 0:
 		# Sınırlı bölümde 2 yıldız, 3 yıldız hedefiyle sınırın ortasında (1 yıldız = sınıra yakın bitirmek).
 		star_moves[1] = mini(int(star_moves[1]), int(star_moves[0]) + int(ceil(float(move_limit - int(star_moves[0])) * 0.5)))
@@ -416,10 +418,13 @@ const MOVE_LIMIT_FROM_STAGE: int = 30
 const MOVE_LIMIT_FACTOR_EARLY: float = 1.4
 const MOVE_LIMIT_FACTOR_LATE: float = 1.15
 const REVIVE_EXTRA_MOVES: int = 5
-## Her 10. bölüm (30'dan itibaren) "patron bölümü": tahta kısmen dolu başlar.
-const BOSS_FROM_STAGE: int = 30
+## Her 10. bölüm (40'tan itibaren) "patron bölümü": tahta kısmen dolu başlar.
+## 6. tur: ilk hamle sınırı (30) ile ilk patron aynı bölümdeydi, bot %100'den %73'e düşüyordu: ayrıldı.
+const BOSS_FROM_STAGE: int = 40
 const BOSS_EVERY: int = 10
 const BOSS_FILL_RATIO: float = 0.22
+## Hamle ortancası boş tahtada ölçüldü; patron tahtası dolu başladığı için sınır biraz geniş.
+const BOSS_LIMIT_BONUS: float = 1.1
 
 
 static func stage_move_limit(stage: int, star_moves: Array) -> int:
@@ -451,7 +456,9 @@ static func boss_initial_cells(stage: int, arch_data: Dictionary) -> Array:
 				active += 1
 				if r >= rows / 2 - 1:
 					candidates.append(Vector2i(c, r))
-	var want: int = int(round(float(active) * BOSS_FILL_RATIO))
+	# Küçük tahtalarda (Sekizgen 52 hücre) dolgu azalır: 64+ hücrede tam oran, 52'de yarısı.
+	var size_scale: float = clampf(float(active - 40) / 24.0, 0.5, 1.0)
+	var want: int = int(round(float(active) * BOSS_FILL_RATIO * size_scale))
 	var row_free: Dictionary = {}
 	var col_free: Dictionary = {}
 	for r in range(rows):

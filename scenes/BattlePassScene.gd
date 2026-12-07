@@ -178,7 +178,7 @@ func _build_ui() -> void:
 	)
 	top_bar.add_child(back_btn)
 
-	var title_lbl := ThemeManager.make_title("SEZON %d" % (BattlePass.season_id % 1000 + 1), 38, "gold_light", true)
+	var title_lbl := ThemeManager.make_title(ThemeManager.localize("SEZON %d") % BattlePass.season_id, 38, "gold_light", true)
 	title_lbl.add_theme_color_override("font_outline_color", _tc(Color("#08140F"), "bg_deep"))
 	title_lbl.add_theme_constant_override("outline_size", 5)
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL

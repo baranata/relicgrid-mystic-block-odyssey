@@ -72,7 +72,8 @@ func _build_ui() -> void:
 	var name_hb := HBoxContainer.new()
 	name_hb.add_theme_constant_override("separation", 10)
 	var name_edit := LineEdit.new()
-	name_edit.text = GameState.player_callsign
+	# Varsayılan isim oyuncunun dilinde görünsün (kaydedilen değer değişmez, oyuncu yazarsa onunki kalır).
+	name_edit.text = ThemeManager.localize(GameState.player_callsign) if GameState.player_callsign == "Mistik Mimar" else GameState.player_callsign
 	name_edit.max_length = 18
 	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_edit.custom_minimum_size = Vector2(0, 62)

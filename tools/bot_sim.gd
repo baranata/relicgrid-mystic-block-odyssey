@@ -296,6 +296,7 @@ func run() -> void:
 		board.setup_from_level(cfg)
 		board._rng.seed = seed0 + g * 101
 		var pseed: int = int(cfg.get("piece_seed", 1)) if use_real_seed else seed0 + g * 7919
+		tray.sync_all_clear_search = true
 		tray.setup_tray(board, pseed, int(cfg.get("max_shape_tier", 2)), mode == "special")
 		var target: int = int(cfg.get("target_score", 0)); var tobs: int = int(cfg.get("target_obstacles", 0))
 		var tlines: int = int(cfg.get("target_lines", 0)); var tgems: int = int(cfg.get("target_gems", 0))

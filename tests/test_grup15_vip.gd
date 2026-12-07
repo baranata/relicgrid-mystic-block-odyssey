@@ -103,6 +103,9 @@ func _run() -> void:
 	gs.vip = true
 	gs.vip_wheel_day = "2999-01-01"  # saat geri alınmış gibi: kayıtlı gün bugünden ileride
 	_assert(not gs.is_vip_wheel_available(), "saat geri alınınca VIP çarkı yeniden açılmaz")
+	_assert(gs.vip_wheel_day == gs.get_today_key(), "çok ileri tarihli kayıt bugüne çekilir: yarın yine çevrilir")
+	gs.vip_wheel_day = gs.tomorrow_key()
+	_assert(not gs.is_vip_wheel_available() and gs.vip_wheel_day == gs.tomorrow_key(), "bir gün geri alınmış saat: kilit korunur")
 	for bid in ["hammer", "rotate", "refresh"]:
 		gs.boosters[bid] = 5
 	var c1: int = gs.coins

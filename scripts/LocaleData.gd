@@ -175,7 +175,14 @@ const EXACT: Dictionary = {
 		"AKTİF ✓": "ACTIVE ✓",
 		"ORANLAR": "ODDS", "VIP Çarkı oranları": "VIP Wheel odds", "VIP ÇARKI ORANLARI": "VIP WHEEL ODDS", "TAMAM": "OK",
 		"Kalan hamle %d": "Moves left %d", "HAMLELER BİTTİ": "OUT OF MOVES",
-		"REKLAM İZLE & +%d HAMLE": "WATCH AD & +%d MOVES"
+		"REKLAM İZLE & +%d HAMLE": "WATCH AD & +%d MOVES",
+		"Kehribar": "Amber", "Buzul": "Glacier", "Koridor": "Corridor", "Ametist": "Amethyst", "Yakut": "Ruby",
+		"Safir": "Sapphire", "Obsidyen": "Obsidian", "Ebedi": "Eternal", " (Senin)": " (You)",
+		"%d oyun bitir": "Finish %d games", "Tek oyunda %d puan yap": "Score %d in one game", "%d satır temizle": "Clear %d lines",
+		"%d kez aynı anda 2+ satır temizle": "Clear 2+ lines at once %d times", "%d güçlendirici kullan": "Use %d boosters",
+		"%d Macera bölümü geç veya Sonsuz'da %d puan yap": "Beat %d Adventure stages or score %d in Endless",
+		"Günlük oyunu tamamla veya %d satır temizle": "Complete the Daily Puzzle or clear %d lines",
+		"ÇARK ORANLARI": "WHEEL ODDS", "PATRON": "BOSS"
 	},
 	"es": {
 		"PAZAR": "TIENDA", "Pazar": "Tienda", "GERİ": "ATRÁS", "AKTİF": "ACTIVO", "VIP AÇ": "SER VIP",
@@ -698,6 +705,9 @@ static func translate_text(txt: String, lang: String) -> String:
 	var exact_tbl: Dictionary = EXACT.get(lang, {} if lang == "tr" else EXACT["en"])
 	if exact_tbl.has(txt):
 		return str(exact_tbl[txt])
+	# O dilde karşılığı olmayan tam metin: Türkçe yerine İngilizcesi (6. tur: de/fr/ru/... ~75 metin Türkçe kalıyordu).
+	if lang != "tr" and lang != "en" and (EXACT["en"] as Dictionary).has(txt):
+		return str(EXACT["en"][txt])
 	var out: String = txt
 	var pairs: Array = PHRASES.get(lang, [] if lang == "tr" else PHRASES["en"])
 	for pair in pairs:

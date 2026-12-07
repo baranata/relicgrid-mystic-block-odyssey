@@ -681,6 +681,8 @@ func _grant_booster(bid: String, amount: int) -> void:
 ## (Açıldığı gün zaten verildiği için o gün ikinci kez verilmez.)
 func claim_daily_perks() -> Array:
 	var today: String = GameState.get_today_key()
+	if _perk_day > GameState.tomorrow_key():  # saat bir kez ileri alınmış: kalıcı kilit olmasın
+		_perk_day = today
 	if today <= _perk_day:  # aynı gün ya da saat geri alınmış
 		return []
 	var first_time: bool = _perk_day == ""

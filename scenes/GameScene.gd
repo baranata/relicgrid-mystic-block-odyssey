@@ -77,6 +77,7 @@ var _score_val_lbl: Label
 var _goal_pill: HBoxContainer
 var _best_val_lbl: Label
 var _goal_info_lbl: Label
+var _moves_lbl: Label  # Hamle sınırlı Macera: "Kalan hamle N" (5 ve altı kırmızı)
 var _progress_bar_canvas: Control
 
 # Canlı Combo Grace HUD + Ayrı Popup Alanları (Ezilme Bug Fix)
@@ -298,7 +299,14 @@ func _build_layout() -> void:
 	# Hedef satırı (Macera/Günlük): eskiden üst çubukta 17 punto açık yeşil yazıydı, telefonda okunmuyordu.
 	_goal_info_lbl = ThemeManager.make_label("", 26, "text_main", true)
 	_goal_info_lbl.visible = false
+	# Uzun hedef satırı (satır + mücevher + yıldız) ekranı genişletmesin: sarılır.
+	_goal_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_goal_info_lbl.custom_minimum_size = Vector2(0, 0)
 	hud_zone.add_child(_goal_info_lbl)
+	# Kalan hamle ayrı, iri satırda (hedef satırına sıkıştırılmaz).
+	_moves_lbl = ThemeManager.make_title("", 30, "gold_light", true)
+	_moves_lbl.visible = false
+	hud_zone.add_child(_moves_lbl)
 
 	# Hedef ilerleme çubuğu (Grup 14: 6 -> 8 px, telefonda daha okunur)
 	_progress_bar_canvas = Control.new()
@@ -820,6 +828,9 @@ func _try_resume_saved_run() -> bool:
 	broken_obstacles = maxi(0, int(data.get("broken_obstacles", 0)))
 	moves_used = maxi(0, int(data.get("moves_used", 0)))
 	_extra_moves = clampi(int(data.get("extra_moves", 0)), 0, LevelGenerator.REVIVE_EXTRA_MOVES)
+	# Hamle sınırından önceki sürümde kaydedilmiş yarım oyun: hemen bitmesin, en az 5 hamle kalsın.
+	if not data.has("extra_moves") and int(level_config.get("move_limit", 0)) > 0:
+		_extra_moves = maxi(0, moves_used + LevelGenerator.REVIVE_EXTRA_MOVES - int(level_config["move_limit"]))
 	lines_done = maxi(0, int(data.get("lines_done", 0)))
 	gems_collected = maxi(0, int(data.get("gems_collected", 0)))
 	_next_booster_score = maxi(FREE_BOOSTER_FIRST, int(data.get("next_booster_score", FREE_BOOSTER_FIRST)))
@@ -1665,8 +1676,6 @@ func _refresh_hud(_last_combo: float = 1.0, _last_streak_mult: float = 1.0) -> v
 			_best_val_lbl.text = str(maxi(_run_initial_best, current_score))
 			_title_lbl.text = ThemeManager.localize(str(level_config.get("title", "MACERA")))
 			var parts: Array = _goal_parts()
-			if move_limit() > 0:
-				parts.append(ThemeManager.localize("Kalan hamle %d") % maxi(0, move_limit() - moves_used))
 			var hint: String = _star_moves_hint()
 			if hint != "":
 				parts.append(hint)
@@ -1674,6 +1683,13 @@ func _refresh_hud(_last_combo: float = 1.0, _last_streak_mult: float = 1.0) -> v
 			_goal_info_lbl.visible = true
 			_progress_bar_canvas.visible = true
 
+	if _moves_lbl != null:
+		var lim: int = move_limit()
+		_moves_lbl.visible = _goal_info_lbl.visible and lim > 0
+		if _moves_lbl.visible:
+			var left_n: int = maxi(0, lim - moves_used)
+			_moves_lbl.text = ThemeManager.localize("Kalan hamle %d") % left_n
+			_moves_lbl.add_theme_color_override("font_color", Color("#EF4444") if left_n <= 5 else Color("#FBBF24"))
 	_progress_bar_canvas.queue_redraw()
 
 
@@ -1704,6 +1720,13 @@ func _draw_goal_progress_bar() -> void:
 func _star_moves_hint() -> String:
 	var sm: Array = level_config.get("star_moves", [])
 	if sm.size() < 2 or _tut_step >= 0:
+		return ""
+	if move_limit() > 0:
+		# Kalan hamle zaten ayrı satırda: yıldız ipucu kısa (iki ayrı hamle sayacı kafa karıştırmasın).
+		if moves_used <= int(sm[0]):
+			return "★★★ ≤ %d" % int(sm[0])
+		if moves_used <= int(sm[1]):
+			return "★★ ≤ %d" % int(sm[1])
 		return ""
 	if moves_used <= int(sm[0]):
 		return ThemeManager.localize("★★★ için %d/%d hamle") % [moves_used, int(sm[0])]

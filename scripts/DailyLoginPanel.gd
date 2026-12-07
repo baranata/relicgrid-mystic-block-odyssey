@@ -157,7 +157,7 @@ func _make_day7_card(cur_idx: int) -> PanelContainer:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	info.add_theme_constant_override("separation", 4)
-	info.add_child(ThemeManager.make_title("7. GÜN  ·  HAZİNE SANDIĞI", 21, "gold_light", false))
+	info.add_child(ThemeManager.make_title(ThemeManager.localize("%d. GÜN") % 7 + "  ·  " + ThemeManager.localize("HAZİNE SANDIĞI"), 21, "gold_light", false))
 	info.add_child(ThemeManager.make_label(str(rew["label"]), 22, "text_main"))
 	hb.add_child(info)
 

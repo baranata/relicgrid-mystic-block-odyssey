@@ -51,7 +51,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var bg := ColorRect.new()
-	bg.color = Color(0.02, 0.043, 0.031, 0.94)
+	bg.color = Color(0.02, 0.043, 0.031, 1.0)  # opak: arkadaki menü yazıları çarkın içinden görünmesin
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
@@ -99,18 +99,20 @@ func _ready() -> void:
 	_spin_btn.pressed.connect(_on_button)
 	vb.add_child(_spin_btn)
 
-	# Oranlar: küçük düğme, basınca olasılık listesi açılır/kapanır.
-	var odds_lbl := ThemeManager.make_label("\n".join(odds_lines(vip_mode)), 20, "text_dim", true)
-	odds_lbl.visible = false
+	# Oranlar: küçük düğme, basınca olasılıklar ayrı bir pencerede (çarkın yerleşimi kaymaz).
 	var odds_btn := ThemeManager.make_button("ORANLAR", 18, "stone", 10)
 	odds_btn.custom_minimum_size = Vector2(220, 52)
 	odds_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	odds_btn.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
-		odds_lbl.visible = not odds_lbl.visible
+		var m: Control = load("res://scripts/NoticeModal.gd").new()
+		m.title_text = "VIP ÇARKI ORANLARI" if vip_mode else "ÇARK ORANLARI"
+		m.body_lines = odds_lines(vip_mode)
+		m.primary_text = "TAMAM"
+		m.icon_name = "gift"
+		add_child(m)
 	)
 	vb.add_child(odds_btn)
-	vb.add_child(odds_lbl)
 
 
 func _on_button() -> void:
