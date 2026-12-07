@@ -94,7 +94,7 @@ func _ready() -> void:
 	_result_lbl = ThemeManager.make_label("Günlük VIP çevirmen hazır!" if vip_mode else "Reklam için teşekkürler. Çevir, kazan.", 24, "text_dim", true)
 	vb.add_child(_result_lbl)
 
-	_spin_btn = ThemeManager.make_button("ÇEVİR", 34, "amber_solid", 18, "gift")
+	_spin_btn = ThemeManager.make_button("ÇEVİR", 34, "purple" if vip_mode else "amber_solid", 18, "gift")
 	_spin_btn.custom_minimum_size = Vector2(560, 104)
 	_spin_btn.pressed.connect(_on_button)
 	vb.add_child(_spin_btn)
@@ -149,6 +149,10 @@ func _finish_spin() -> void:
 	JuicyEffectsManager.burst_at(get_global_transform() * (size * 0.5), Color("#FDE68A"), 24)
 	_title_lbl.text = ThemeManager.localize("KAZANDIN!")
 	_result_lbl.text = ThemeManager.localize(describe(seg))
+	# Güçlendirici tavandaysa fazlası altına döndü: oyuncu ödülün boşa gitmediğini görsün.
+	if GameState.last_overflow_coins > 0:
+		_result_lbl.text += "
+" + ThemeManager.localize("En çok %d: +%d Altın") % [GameState.FREE_BOOSTER_CAP, GameState.last_overflow_coins]
 	_spin_btn.text = ThemeManager.localize("AL")
 	_spin_btn.disabled = false
 
@@ -200,8 +204,8 @@ func _draw_wheel() -> void:
 			var mid: float = a0 + step * 0.5
 			var lp: Vector2 = c + Vector2(cos(mid), sin(mid)) * radius * 0.64
 			_wheel.draw_set_transform(lp, mid + PI * 0.5, Vector2.ONE)
-			_wheel.draw_string(font, Vector2(-70, 4), str(draw_segs[i]["label"]), HORIZONTAL_ALIGNMENT_CENTER, 140, 26, Color("#F3EFE6"))
-			_wheel.draw_string(font, Vector2(-70, 26), str(draw_segs[i]["sub"]), HORIZONTAL_ALIGNMENT_CENTER, 140, 16, Color("#E6F2EC"))
+			_wheel.draw_string(font, Vector2(-70, 4), ThemeManager.localize(str(draw_segs[i]["label"])), HORIZONTAL_ALIGNMENT_CENTER, 140, 26, Color("#F3EFE6"))
+			_wheel.draw_string(font, Vector2(-70, 26), ThemeManager.localize(str(draw_segs[i]["sub"])), HORIZONTAL_ALIGNMENT_CENTER, 140, 16, Color("#E6F2EC"))
 			_wheel.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	_wheel.draw_circle(c, 40.0, Color("#362508"))

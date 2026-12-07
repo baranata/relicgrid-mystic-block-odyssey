@@ -59,10 +59,10 @@ const EXACT: Dictionary = {
 		"Harika! Şimdi kareyi koyup iki satırı aynı anda doldur. Buna KOMBO denir, daha çok puan verir.": "Great! Now place the square to fill two rows at once. That's a COMBO and scores more.",
 		"Sütunlar da temizlenir. Dikey parçayı parlayan yere koy.": "Columns clear too. Put the vertical piece in the glowing spot.",
 		"ŞİMDİ SEN OYNA": "YOUR TURN", "KOMBO DURAKLADI!": "COMBO PAUSED!", "KOMBO x%d DURAKLADI · İLK TAŞLA TEMİZLE!": "COMBO x%d PAUSED · CLEAR WITH YOUR FIRST PIECE!",
-		"KOMBO x%d · GÜVENDE": "COMBO x%d · SAFE", "KOMBO x%d · %d TAŞTA TEMİZLE": "COMBO x%d · CLEAR WITHIN %d", "KOMBO KURTARILDI! x%d": "COMBO SAVED! x%d", "GİT": "GO", "Kesin ödül: en az 25 altın ya da 1 güçlendirici.": "Guaranteed: at least 25 gold or 1 booster.", "Katkın %d/%d": "Your share %d/%d", "SERİ DONDURMA": "STREAK FREEZE", "Günlük oyunu kaçırdığın günde serini korur (%d/%d)": "Saves your streak if you miss a day (%d/%d)", "DOLU": "FULL", "Yakut Saray": "Ruby Palace", "YAKUT SARAY": "RUBY PALACE", "Göksel Ametist": "Celestial Amethyst", "GÖKSEL AMETİST": "CELESTIAL AMETHYST", "Hamur": "Clay", "HAMUR": "CLAY", "Hamur Gece": "Clay Night", "HAFTALIK ÖDÜLLER": "WEEKLY REWARDS", "Klan sandığı güçlendiricileri: %s": "Clan chest boosters: %s", "DURAKLATILDI": "PAUSED", "Hedef %d": "Goal %d", "Engel %d/%d": "Blocks %d/%d", "Haftalık ilk 5 terfi eder": "Weekly top 5 move up", "HAFTA BİTTİ": "WEEK OVER", "TERFİ!": "PROMOTED!", "%s Ligi'nde %d. oldun": "%s League: you finished #%d", "Geçen hafta hiç oynamadın.": "You didn't play last week.", "Yeni ligin: %s": "Your new league: %s", "Bu hafta %s Ligi'ndesin. İlk 5'e gir, geri dön!": "This week you're in %s League. Finish top 5 to climb back!", "Ligde kaldın. İlk 5 bir üst lige çıkar.": "You stayed in your league. Top 5 move up.", "Lig ödülü: +%d altın": "League reward: +%d gold", "Açılmamış klan sandıkların: +%d altın": "Your unopened clan chests: +%d gold", "Oyun arası reklamlar kalkar. Ödüllü reklamlar isteğe bağlı kalır.": "Removes ads between games. Rewarded ads stay optional.", "Oyunda kazanılan altına +%d%%": "+%d%% to gold earned in play", "HAZİNE ODASI": "TREASURE VAULT", "HEDİYELİ REKLAM": "GIFT AD", "Kısa bir reklam izle, ardından Hediye Çarkı'nı çevir!": "Watch a short ad, then spin the Gift Wheel!", "Hayır, teşekkürler": "No, thanks", "Reklam Yolu tamamlandı. Teşekkürler!": "Ad Road complete. Thank you!", "Reklam Yolu: %d/%d · Sıradaki: %s": "Ad Road: %d/%d · Next: %s", "+200 Altın": "+200 Gold", "+750 Altın": "+750 Gold", "Kalıcı +%5 altın kazancı": "Permanent +5% gold", "Kalıcı +%5 altın kazancı (toplam %10)": "Permanent +5% gold (10% total)", "Kalıcı +%10 altın kazancı (toplam %20)": "Permanent +10% gold (20% total)", "Her gün 1 bedava Yenile": "1 free Refresh every day", "Her gün 1 bedava Çekiç": "1 free Hammer every day", "Her gün 1 bedava Bomba": "1 free Bomb every day", "KALICI ÖDÜL AÇILDI!": "PERMANENT REWARD UNLOCKED!", "HARİKA": "GREAT", "GÜNLÜK HEDİYEN": "YOUR DAILY GIFT", "Reklam Yolu ödülü, her gün yenilenir.": "Ad Road reward, renews every day.", "BAŞLANGIÇ PAKETİ": "STARTER PACK", "%d Altın + her güçlendiriciden %d tane": "%d Gold + %d of every booster", "Sadece bir kez · %d gün kaldı": "One time only · %d days left", "SATIN AL": "BUY", "Belki sonra": "Maybe later", "%d Altın + 4x%d güçlendirici · %d gün kaldı": "%d Gold + 4x%d boosters · %d days left", "REKLAM YOLU": "AD ROAD", "%d reklam": "%d ads", "Tüm kalıcı ödüller açıldı. Teşekkürler!": "All permanent rewards unlocked. Thank you!", "Sıradaki (%d): %s": "Next (%d): %s", "Açık: ": "Unlocked: ", "Ödüllü ve hediyeli reklamlar sayılır.": "Rewarded and gift ads count.", "KARANLIK MOD": "DARK MODE",
+		"KOMBO x%d · GÜVENDE": "COMBO x%d · SAFE", "KOMBO x%d · %d TAŞTA TEMİZLE": "COMBO x%d · CLEAR WITHIN %d", "KOMBO KURTARILDI! x%d": "COMBO SAVED! x%d", "GİT": "GO", "Kesin ödül: en az 25 altın ya da 1 güçlendirici.": "Guaranteed: at least 25 gold or 1 booster.", "Katkın %d/%d": "Your share %d/%d", "SERİ DONDURMA": "STREAK FREEZE", "Günlük oyunu kaçırdığın günde serini korur (%d/%d)": "Saves your streak if you miss a day (%d/%d)", "DOLU": "FULL", "Yakut Saray": "Ruby Palace", "YAKUT SARAY": "RUBY PALACE", "Göksel Ametist": "Celestial Amethyst", "GÖKSEL AMETİST": "CELESTIAL AMETHYST", "Hamur": "Clay", "HAMUR": "CLAY", "Hamur Gece": "Clay Night", "HAFTALIK ÖDÜLLER": "WEEKLY REWARDS", "Klan sandığı güçlendiricileri: %s": "Clan chest boosters: %s", "DURAKLATILDI": "PAUSED", "Hedef %d": "Goal %d", "Engel %d/%d": "Blocks %d/%d", "Haftalık ilk 5 terfi eder": "Weekly top 5 move up", "HAFTA BİTTİ": "WEEK OVER", "TERFİ!": "PROMOTED!", "%s Ligi'nde %d. oldun": "%s League: you finished #%d", "Geçen hafta hiç oynamadın.": "You didn't play last week.", "Yeni ligin: %s": "Your new league: %s", "Bu hafta %s Ligi'ndesin. İlk 5'e gir, geri dön!": "This week you're in %s League. Finish top 5 to climb back!", "Ligde kaldın. İlk 5 bir üst lige çıkar.": "You stayed in your league. Top 5 move up.", "Lig ödülü: +%d altın": "League reward: +%d gold", "Açılmamış klan sandıkların: +%d altın": "Your unopened clan chests: +%d gold", "Oyun arası reklamlar kalkar. Ödüllü reklamlar isteğe bağlı kalır.": "Removes ads between games. Rewarded ads stay optional.", "Oyunda kazanılan altına +%d%%": "+%d%% to gold earned in play", "HAZİNE ODASI": "TREASURE VAULT", "HEDİYELİ REKLAM": "GIFT AD", "REKLAM SONRASI HEDİYE": "GIFT AFTER THE AD", "İzlediğin bütün reklamlar sayılır.": "Every ad you watch counts.", "Kısa bir reklam izle, ardından Hediye Çarkı'nı çevir!": "Watch a short ad, then spin the Gift Wheel!", "Hayır, teşekkürler": "No, thanks", "Reklam Yolu tamamlandı. Teşekkürler!": "Ad Road complete. Thank you!", "Reklam Yolu: %d/%d · Sıradaki: %s": "Ad Road: %d/%d · Next: %s", "+200 Altın": "+200 Gold", "+750 Altın": "+750 Gold", "Kalıcı +%5 altın kazancı": "Permanent +5% gold", "Kalıcı +%5 altın kazancı (toplam %10)": "Permanent +5% gold (10% total)", "Kalıcı +%10 altın kazancı (toplam %20)": "Permanent +10% gold (20% total)", "Her gün 1 bedava Yenile": "1 free Refresh every day", "Her gün 1 bedava Çekiç": "1 free Hammer every day", "Her gün 1 bedava Bomba": "1 free Bomb every day", "KALICI ÖDÜL AÇILDI!": "PERMANENT REWARD UNLOCKED!", "HARİKA": "GREAT", "GÜNLÜK HEDİYEN": "YOUR DAILY GIFT", "Reklam Yolu ödülü, her gün yenilenir.": "Ad Road reward, renews every day.", "BAŞLANGIÇ PAKETİ": "STARTER PACK", "%d Altın + her güçlendiriciden %d tane": "%d Gold + %d of every booster", "Sadece bir kez · %d gün kaldı": "One time only · %d days left", "SATIN AL": "BUY", "Belki sonra": "Maybe later", "%d Altın + 4x%d güçlendirici · %d gün kaldı": "%d Gold + 4x%d boosters · %d days left", "REKLAM YOLU": "AD ROAD", "%d reklam": "%d ads", "Tüm kalıcı ödüller açıldı. Teşekkürler!": "All permanent rewards unlocked. Thank you!", "Sıradaki (%d): %s": "Next (%d): %s", "Açık: ": "Unlocked: ", "Ödüllü ve hediyeli reklamlar sayılır.": "Rewarded and gift ads count.", "KARANLIK MOD": "DARK MODE",
 		"Parçalar tahtaya sığmazsa oyun biter, tahtayı boş tutmaya çalış.": "If no piece fits, the game ends. Keep the board clear.",
 		"Hedef": "Goal", "ÖZEL ∞": "SPECIAL ∞",
-		"REKLAM  ·  NO ADS": "AD  ·  NO ADS", "GÜNLÜK ÖDÜL": "DAILY REWARD", "KAPAT": "CLOSE",
+		"REKLAM  ·  NO ADS": "REMOVE ADS", "GÜNLÜK ÖDÜL": "DAILY REWARD", "KAPAT": "CLOSE",
 		"★★★ için %d/%d hamle": "★★★ in %d/%d moves",
 		"★★ için %d/%d hamle": "★★ in %d/%d moves",
 		"BÖLÜM BİTMEDİ": "STAGE INCOMPLETE",
@@ -168,7 +168,11 @@ const EXACT: Dictionary = {
 		"%d sa": "%dh",
 		"%d gün": "%d days",
 		"Klasik 8x8 tahta": "Classic 8x8 board",
-		"Değişen tahta · +%20 lig puanı": "Changing boards · +20% league points"
+		"Değişen tahta · +%20 lig puanı": "Changing boards · +20% league points",
+		"En çok %d: +%d Altın": "Max %d: +%d coins",
+		"%s  %d puan": "%s  %d points",
+		"%d. GÜN": "Day %d",
+		"AKTİF ✓": "ACTIVE ✓"
 	},
 	"es": {
 		"PAZAR": "TIENDA", "Pazar": "Tienda", "GERİ": "ATRÁS", "AKTİF": "ACTIVO", "VIP AÇ": "SER VIP",
@@ -375,6 +379,19 @@ const PHRASES: Dictionary = {
 		["COMBO", "KOMBO"]
 	],
 	"en": [
+		# Adlar önce: kelime kelime çeviri ("Altın" -> "Gold") tam adı bozmasın.
+		["Altın Sfenksler", "Golden Sphinxes"], ["Altın Sfenks", "Golden Sphinx"], ["Ametist Kule", "Amethyst Tower"],
+		["Zümrüt Muhafızlar", "Emerald Guardians"], ["Yakut Mimarlar", "Ruby Masons"],
+		["(Sen)", "(You)"], ["KLANLARA KATIL", "JOIN A CLAN"], ["MİSTİK", "MYSTIC"], ["MISTIK", "MYSTIC"],
+		["Tapınak Golemi", "Temple Golem"], ["Orman Muhafızı", "Forest Warden"],
+		["Kadim Dikilitaş", "Ancient Obelisk"], ["Ay Tapınağı", "Moon Temple"],
+		["Rün Muhafızı", "Rune Warden"], ["Zümrüt Muhafız", "Emerald Guard"],
+		["Obsidyen Nöbetçi", "Obsidian Sentry"], ["Güneş Mührü", "Sun Seal"],
+		["Yakut Sütun", "Ruby Pillar"], ["Kaya Bekçisi", "Stone Keeper"],
+		["Taş Nöbetçi", "Stone Sentry"], ["Mistik Çekiç", "Mystic Hammer"],
+		["Sessiz Heykel", "Silent Statue"], ["Mozaik Ruhu", "Mosaic Spirit"],
+		["Lapis Heykel", "Lapis Statue"], ["Kehribar Anıt", "Amber Monument"],
+		["Mistik Mimar", "Mystic Architect"], ["Mistik Usta", "Mystic Master"], ["Mistik", "Mystic"],
 		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "Rivals are played by the computer. Your rank uses your real score."],
 		["Klan arkadaşların ve rakip klanlar bilgisayar tarafından oynatılır.", "Your clanmates and rival clans are played by the computer."],
 		["Klanlar ve üyeleri bilgisayar tarafından oynatılır.", "Clans and their members are played by the computer."],
@@ -386,9 +403,9 @@ const PHRASES: Dictionary = {
 		["YENİDEN BAŞLA", "RESTART"], ["GÜNLÜK SERİ", "DAY STREAK"],
 		["2X ALTIN", "2X GOLD"], ["ALTIN ALINDI", "GOLD CLAIMED"],
 		["görev tamamlandı", "quests done"], ["Yenilenme:", "Resets in:"],
-		["oyun bitir", "finish games"], ["Günlük oyunu tamamla veya", "Complete Daily Puzzle or"], ["kez aynı anda 2+ satır temizle", "times clear 2+ lines"], ["satır temizle", "clear lines"],
+		["oyun bitir", "finish games"], ["Günlük oyunu tamamla veya", "Complete Daily Puzzle or"], ["kez aynı anda 2+ satır temizle", "× clear 2+ lines at once"], ["satır temizle", "clear lines"],
 		["güçlendirici kullan", "use boosters"], ["Macera bölümü geç veya Sonsuz'da", "Adventure stages or Endless:"], ["kampanya bölümü geç", "clear stages"],
-		["Tek oyunda", "In one game:"], ["puan yap", "score"],
+		["Tek oyunda", "Score"], ["puan yap", "in one game"],
 		["puan kaldı", "pts left"], ["Rekora", "To record:"], ["Rekor", "Best"],
 		["KADEME", "TIER"], ["SEZON", "SEASON"], ["MACERA", "STAGE"],
 		["OYNANIŞ", "GAMEPLAY"], ["TİTREŞİM", "VIBRATION"],
@@ -426,15 +443,7 @@ const PHRASES: Dictionary = {
 		["İZLE (", "WATCH ("], ["RÜN ", "RUNE "],
 		["HARİKA!", "GREAT!"], ["MÜKEMMEL!", "PERFECT!"], ["EFSANE!", "LEGENDARY!"],
 		["DURDURULAMAZ!", "UNSTOPPABLE!"], ["İNANILMAZ!", "INCREDIBLE!"], ["MUHTEŞEM!", "AMAZING!"], ["GÜZEL!", "NICE!"],
-		["Tapınak Golemi", "Temple Golem"], ["Orman Muhafızı", "Forest Warden"],
-		["Kadim Dikilitaş", "Ancient Obelisk"], ["Ay Tapınağı", "Moon Temple"],
-		["Rün Muhafızı", "Rune Warden"], ["Zümrüt Muhafız", "Emerald Guard"],
-		["Obsidyen Nöbetçi", "Obsidian Sentry"], ["Güneş Mührü", "Sun Seal"],
-		["Yakut Sütun", "Ruby Pillar"], ["Kaya Bekçisi", "Stone Keeper"],
-		["Taş Nöbetçi", "Stone Sentry"], ["Mistik Çekiç", "Mystic Hammer"],
-		["Sessiz Heykel", "Silent Statue"], ["Mozaik Ruhu", "Mosaic Spirit"],
-		["Lapis Heykel", "Lapis Statue"], ["Kehribar Anıt", "Amber Monument"],
-		["Mistik Mimar", "Mystic Architect"], ["Mistik Usta", "Mystic Master"]
+		["KOMBO", "COMBO"]
 	],
 	"es": [
 		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "Los rivales los controla el ordenador. Tu puesto usa tu puntuación real."],
@@ -692,4 +701,15 @@ static func translate_text(txt: String, lang: String) -> String:
 		var src: String = str(pair[0])
 		if out.contains(src):
 			out = out.replace(src, str(pair[1]))
+	# Yarım çeviri yerine İngilizce: sonuçta hâlâ yalnızca Türkçede olan harfler (ğ ı İ ş) varsa
+	# o dilde karşılık eksik demektir; karışık TR/DE metin yerine tam İngilizcesi gösterilir.
+	if lang != "tr" and lang != "en" and _has_turkish_only_letters(out):
+		return translate_text(txt, "en")
 	return out
+
+
+static func _has_turkish_only_letters(s: String) -> bool:
+	for ch in ["ğ", "Ğ", "ı", "İ", "ş", "Ş"]:
+		if s.contains(ch):
+			return true
+	return false

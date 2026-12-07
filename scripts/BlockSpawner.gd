@@ -143,13 +143,14 @@ func generate_trio(board: Array[Array], allow_rescue_boost: bool = true) -> Arra
 	var multi_candidates: Array[BlockShape] = []
 	var fittable_candidates: Array[BlockShape] = []
 
+	var min_empty: int = _min_empty_in_any_line(board)
 	for shape: BlockShape in dynamic_pool:
-		var best: Dictionary = _find_best_placement(board, shape)
-		if not best.is_empty():
+		var max_lines: int = _max_lines_if_fits(board, shape, min_empty)
+		if max_lines >= 0:
 			fittable_candidates.append(shape)
-			if int(best["lines"]) >= 1:
+			if max_lines >= 1:
 				rescue_candidates.append(shape)
-			if int(best["lines"]) >= 2:
+			if max_lines >= 2:
 				multi_candidates.append(shape)
 
 	var needs_rescue: bool = occupancy > RESCUE_OCCUPANCY_THRESHOLD + 0.15 * late_pressure and not rescue_candidates.is_empty()
@@ -215,8 +216,28 @@ func generate_trio(board: Array[Array], allow_rescue_boost: bool = true) -> Arra
 			best_fallback = fb
 			best_used_rescue = fb_rescue
 
+	# Son güvenlik ağı (adil dağıtım kuralı): rastgele yedek setlerin hiçbiri çözülemiyorsa en küçük
+	# parçalardan kurulu setler denenir. Çözülebilir bir set varken oyuncuya çözülemeyen set verilmez.
+	var tiny_sets: Array = [["mono_1", "mono_1", "duo_h"], ["mono_1", "mono_1", "duo_v"], ["mono_1", "mono_1", "mono_1"]]
+	for ids: Array in tiny_sets:
+		var tiny: Array[BlockShape] = []
+		for sid in ids:
+			var sh: BlockShape = _shape_by_id(str(sid))
+			if sh != null:
+				tiny.append(sh)
+		if tiny.size() == TRAY_SIZE and is_trio_solvable(board, tiny):
+			last_trio_used_rescue = false
+			return tiny
+
 	last_trio_used_rescue = best_used_rescue
 	return best_fallback
+
+
+func _shape_by_id(shape_id: String) -> BlockShape:
+	for sh: BlockShape in _catalog:
+		if sh.id == shape_id:
+			return sh
+	return null
 
 
 ## Kurtarıcı parça: varsa çoğunlukla 2+ çizgi temizleyeninden seçilir.
@@ -265,10 +286,10 @@ func is_trio_solvable(board: Array[Array], trio: Array[BlockShape]) -> bool:
 
 func _build_dynamic_pool(board: Array[Array], occupancy: float) -> Array[BlockShape]:
 	var pool: Array[BlockShape] = []
+	var min_empty: int = _min_empty_in_any_line(board)
 	for shape: BlockShape in _catalog:
 		if occupancy > FILTER_OVERSIZED_THRESHOLD + 0.15 * late_pressure and shape.is_oversized:
-			var best: Dictionary = _find_best_placement(board, shape)
-			if best.is_empty() or int(best["lines"]) == 0:
+			if _max_lines_if_fits(board, shape, min_empty) <= 0:
 				continue
 		pool.append(shape)
 	return pool if not pool.is_empty() else _catalog.duplicate()
@@ -338,9 +359,49 @@ func _can_piece_fit_anywhere(board: Array[Array], piece: BlockShape) -> bool:
 	return false
 
 
+## Hız (Grup 5. tur, sonuç birebir aynı): bir satır/sütunu bitirmek için o çizgideki boş hücre sayısı kadar
+## parça hücresi gerekir. En boş olmayan çizgide bile boşluk parçadan fazlaysa hiçbir yerleşim çizgi temizleyemez:
+## pahalı çizgi sayımı atlanır (lines = 0), komşuluk puanı yine hesaplanır.
+func _min_empty_in_any_line(board: Array[Array]) -> int:
+	var min_empty: int = BOARD_SIZE
+	var col_empty: Array[int] = []
+	col_empty.resize(BOARD_SIZE)
+	col_empty.fill(0)
+	for r: int in range(BOARD_SIZE):
+		var row: Array = board[r]
+		var row_empty: int = 0
+		for c: int in range(BOARD_SIZE):
+			if int(row[c]) == 0:
+				row_empty += 1
+				col_empty[c] += 1
+		min_empty = mini(min_empty, row_empty)
+	for c: int in range(BOARD_SIZE):
+		min_empty = mini(min_empty, col_empty[c])
+	return min_empty
+
+
+## -1: parça hiçbir yere sığmaz. Aksi halde tek yerleşimle temizlenebilecek en çok çizgi (2'de durur;
+## çağıranlar yalnızca >=1 ve >=2 eşiklerine bakar). _find_best_placement'ın "lines" değeriyle aynı eşik sonucunu verir.
+func _max_lines_if_fits(board: Array[Array], piece: BlockShape, min_empty: int) -> int:
+	var can_clear: bool = min_empty <= piece.cells.size()
+	var best: int = -1
+	for y: int in range(BOARD_SIZE - piece.height + 1):
+		for x: int in range(BOARD_SIZE - piece.width + 1):
+			var anchor := Vector2i(x, y)
+			if not _can_place_at(board, piece, anchor):
+				continue
+			if not can_clear:
+				return 0
+			best = maxi(best, _count_cleared_lines_if_placed(board, piece, anchor))
+			if best >= 2:
+				return best
+	return best
+
+
 func _find_best_placement(board: Array[Array], piece: BlockShape) -> Dictionary:
 	var best_score: int = -1
 	var best_result: Dictionary = {}
+	var can_clear: bool = _min_empty_in_any_line(board) <= piece.cells.size()
 
 	for y: int in range(BOARD_SIZE - piece.height + 1):
 		for x: int in range(BOARD_SIZE - piece.width + 1):
@@ -348,7 +409,7 @@ func _find_best_placement(board: Array[Array], piece: BlockShape) -> Dictionary:
 			if not _can_place_at(board, piece, anchor):
 				continue
 
-			var lines: int = _count_cleared_lines_if_placed(board, piece, anchor)
+			var lines: int = _count_cleared_lines_if_placed(board, piece, anchor) if can_clear else 0
 			var contacts: int = _count_neighbor_contacts(board, piece, anchor)
 			var score: int = lines * 1000 + contacts
 

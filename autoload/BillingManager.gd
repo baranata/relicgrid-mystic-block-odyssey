@@ -150,6 +150,10 @@ func _on_purchases_updated(purchases: Array) -> void:
 		# Kalıcı jeton kontrolü: uygulama yeniden açılınca aynı alım iki kez işlenmez.
 		var already_processed: bool = (token != "" and (_processed_tokens.has(token) or (_backend != null and _backend.has_processed_token(token))))
 		if already_processed:
+			# Tüketilebilir ürün verildi ama consume eksik kaldıysa (ağ koptu, uygulama kapandı) yeniden tüket;
+			# yoksa Play "zaten sahip" der ve oyuncu o paketi bir daha alamaz. Ödül ikinci kez verilmez.
+			if CONSUMABLE_SKUS.has(sku) and _backend != null:
+				_backend.consume_purchase(token)
 			# Kalıcı ürünlerde (NO ADS, başlangıç paketi) onaylama eksik kaldıysa tamamla ama ödülü ikinci kez verme.
 			if not CONSUMABLE_SKUS.has(sku) and not bool(p.get("is_acknowledged", false)) and _backend != null:
 				_backend.acknowledge_purchase(token)

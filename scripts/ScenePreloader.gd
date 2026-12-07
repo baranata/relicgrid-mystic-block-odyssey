@@ -23,6 +23,16 @@ static func start() -> void:
 		ResourceLoader.load_threaded_request(path, "", false)
 
 
+## Başka bir sahne eşzamanlı yüklenmeden önce çağrılır: arka planda süren yükleme bitene kadar bekler.
+## (GameScene, ShopScene'i de önceden yükler; ikisi aynı anda yüklenirse yavaş telefonda çökme riski.)
+static func wait_done() -> void:
+	for path in SCENES:
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			var res: Resource = ResourceLoader.load_threaded_get(path)
+			if res != null and not _held.has(res):
+				_held.append(res)
+
+
 ## Arka plan yüklemesi bittiyse sahneyi tutar (önbellekten düşmesin). Bitti mi döner.
 static func poll() -> bool:
 	var all_done: bool = true

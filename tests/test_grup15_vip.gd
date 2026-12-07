@@ -99,6 +99,22 @@ func _run() -> void:
 		_assert(g2.get("theme", "") == other, "sahip olunmayan tema normal verilir")
 	_assert(bp.XP_PER_TIER == 650, "sezon kartı kademe XP'si 650 (çabuk biter)")
 
+	# 6. 5. tur düzeltmeleri
+	gs.vip = true
+	gs.vip_wheel_day = "2999-01-01"  # saat geri alınmış gibi: kayıtlı gün bugünden ileride
+	_assert(not gs.is_vip_wheel_available(), "saat geri alınınca VIP çarkı yeniden açılmaz")
+	for bid in ["hammer", "rotate", "refresh"]:
+		gs.boosters[bid] = 5
+	var c1: int = gs.coins
+	gs.grant_free_lowest_booster()
+	_assert(gs.boosters["hammer"] == 5 and gs.boosters["rotate"] == 5 and gs.boosters["refresh"] == 5, "mağaza reklam güçlendiricisi 5 tavanını aşmaz")
+	_assert(gs.coins == c1 + gs.FREE_BOOSTER_OVERFLOW_COINS, "tavandaysa reklam güçlendiricisi altına döner")
+	gs.boosters["rotate"] = 5
+	gs.apply_reward_once("test_r5_overflow", {"booster": "rotate", "booster_amount": 3}, false)
+	_assert(gs.last_overflow_coins == 3 * gs.FREE_BOOSTER_OVERFLOW_COINS, "çark ekranı için taşan altın bildiriliyor (%d)" % gs.last_overflow_coins)
+	bp.xp = bp.TIER_COUNT * bp.XP_PER_TIER
+	_assert(bp.award_game_xp(50000, true, 3) == 0, "kart bitince oyun sonunda boşa XP gösterilmez")
+
 	if _failures.is_empty():
 		print("=== ALL GROUP 15 VIP TESTS PASSED ===")
 		quit(0)

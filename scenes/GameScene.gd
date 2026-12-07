@@ -6,6 +6,7 @@ extends Control
 const ShopScenePacked := preload("res://scenes/ShopScene.tscn")
 const SafeAreaScript := preload("res://scripts/SafeArea.gd")
 const DAY_LETTERS: Array = ["P", "S", "Ç", "P", "C", "C", "P"]
+const DAY_LETTERS_EN: Array = ["M", "T", "W", "T", "F", "S", "S"] # Türkçe dışındaki dillerde haftanın günleri
 const HYPE_WORDS: Array = ["HARİKA!", "MÜKEMMEL!", "EFSANE!", "DURDURULAMAZ!"]
 const SNAPSHOT_VERSION: int = 2
 
@@ -1343,9 +1344,9 @@ func build_daily_share_text(stars: int) -> String:
 	for i in range(7):
 		week += str(colors[i]) if GameState.mosaic_week_days[i] else "⬛"
 	var lines: Array = [
-		"RelicGrid Günlük #%d" % day_no,
-		"%s  %d puan" % [star_txt, current_score],
-		"🔥 %d günlük seri" % GameState.daily_streak,
+		ThemeManager.localize("RelicGrid Günlük #%d") % day_no,
+		ThemeManager.localize("%s  %d puan") % [star_txt, current_score],
+		ThemeManager.localize("🔥 %d günlük seri") % GameState.daily_streak,
 		week,
 	]
 	return "\n".join(lines)
@@ -1854,7 +1855,7 @@ func _trigger_game_over() -> void:
 	var gems_left: int = maxi(0, target_gems - gems_collected)
 	var close_to_goal: bool = is_goal_mode and _goal_ratio() >= 0.70
 	var lose_title: String = "YENİ REKOR!" if new_record else (("ÇOK YAKLAŞTIN!" if close_to_goal else "BÖLÜM BİTMEDİ") if is_goal_mode else "HAMLE YOK")
-	var title_col: Variant = "gold_light" if (new_record or close_to_goal) else Color("#FCA5A5")
+	var title_col: Variant = "gold_light" if (new_record or close_to_goal) else (Color("#C2410C") if ThemeManager.is_light_theme() else Color("#FCA5A5"))
 
 	_modal_box.add_child(ThemeManager.make_title(lose_title, 42, title_col))
 	_modal_box.add_child(ThemeManager.make_label("%d" % current_score, 84, "text_main", true))
@@ -2155,7 +2156,7 @@ func _draw_modal_mosaic_board() -> void:
 			_modal_mosaic_strip.draw_string(
 				font,
 				Vector2(x, 62.0),
-				str(DAY_LETTERS[i]),
+				str((DAY_LETTERS if ThemeManager.lang == "tr" else DAY_LETTERS_EN)[i]),
 				HORIZONTAL_ALIGNMENT_CENTER,
 				tile_w,
 				13,

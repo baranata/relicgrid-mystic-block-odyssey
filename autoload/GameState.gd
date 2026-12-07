@@ -560,7 +560,8 @@ func purchase_vip() -> bool:
 
 
 func is_vip_wheel_available() -> bool:
-	return vip and vip_wheel_day != get_today_key()
+	# Sadece ileri giden gün sayılır: saat geri alınarak ikinci kez çevrilmez.
+	return vip and get_today_key() > vip_wheel_day
 
 
 ## VIP çarkı çevrilmeye başlarken çağrılır: aynı gün ikinci kez çevrilmez (sonuç AdManager'da saklanır).
@@ -622,6 +623,19 @@ func consume_booster(booster_id: String) -> bool:
 	return true
 
 
+## Bedava (reklam) ödülü: en azı olan güçlendiriciden 1 verir, tavan (FREE_BOOSTER_CAP) kurallarına uyar.
+## Hepsi tavandaysa taşan kısım altına döner (add_free_booster).
+func grant_free_lowest_booster() -> String:
+	var best_id: String = "hammer"
+	for bid in ["rotate", "refresh"]:
+		if get_booster_count(bid) < get_booster_count(best_id):
+			best_id = bid
+	add_free_booster(best_id, 1)
+	save_game()
+	state_updated.emit()
+	return best_id
+
+
 func grant_lowest_booster(cap: int = 3) -> String:
 	var candidates: Array[String] = ["hammer", "rotate", "refresh"]
 	var best_id: String = ""
@@ -681,7 +695,12 @@ func has_applied_reward(tx_id: String) -> bool:
 ## Ödülü ve benzersiz işlem kimliğini (tx_id) AYNI kayıtta birlikte uygular.
 ## Aynı tx_id ikinci kez gelirse hiçbir şey vermez ve false döndürür.
 ## reward: {"coins": int, "coins_apply_bonus": bool, "booster": String, "booster_amount": int, "theme": String}
+## Son apply_reward_once çağrısında tavan yüzünden altına dönen güçlendirici miktarı (ekranda göstermek için).
+var last_overflow_coins: int = 0
+
+
 func apply_reward_once(tx_id: String, reward: Dictionary, save_immediately: bool = true) -> bool:
+	last_overflow_coins = 0
 	if tx_id == "" or applied_reward_txs.has(tx_id):
 		return false
 	var coin_amt: int = int(reward.get("coins", 0))
@@ -691,7 +710,7 @@ func apply_reward_once(tx_id: String, reward: Dictionary, save_immediately: bool
 	var bid: String = str(reward.get("booster", ""))
 	var bamt: int = int(reward.get("booster_amount", 1))
 	if bid != "" and bamt > 0:
-		add_free_booster(bid, bamt)
+		last_overflow_coins = add_free_booster(bid, bamt)
 	var tid: String = str(reward.get("theme", ""))
 	if tid != "" and not is_theme_unlocked(tid):
 		unlocked_themes.append(tid)

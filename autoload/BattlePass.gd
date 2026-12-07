@@ -74,7 +74,9 @@ var debug_day_offset: int = 0
 func _current_epoch_day() -> int:
 	if _test_epoch_day_override >= 0:
 		return _test_epoch_day_override
-	return int((int(Time.get_unix_time_from_system()) + debug_day_offset * 86400) / 86400)
+	# Yerel gün (GameState ve günlük görevler gibi): sezon UTC'ye göre değil, oyuncunun gece yarısında döner.
+	var local_unix: int = int(Time.get_unix_time_from_system()) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	return int((local_unix + debug_day_offset * 86400) / 86400)
 
 
 func get_season_day() -> int:
@@ -224,13 +226,15 @@ func award_game_xp(total_score: int, won: bool, stars: int = 0, first_daily: boo
 	if gained <= 0:
 		return 0
 	var before_tier: int = get_tier()
+	var before_xp: int = xp
 	xp = mini(xp + gained, TIER_COUNT * XP_PER_TIER)
 	_save()
 	pass_updated.emit()
 	if get_tier() > before_tier:
 		AudioManager.play_new_best()
 		_log_tier_reached(before_tier)
-	return gained
+	# Kart bittiyse (50. kademe) ekranda boşa giden XP gösterilmesin: yalnızca işleyen XP döner.
+	return xp - before_xp
 
 
 ## Tek seferlik XP: aynı tx_id ikinci kez gelirse hiçbir şey vermez. Hemen diske yazar.

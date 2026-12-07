@@ -3,8 +3,10 @@ extends Control
 ## ve 2'li Sonsuz Mod (Normal / Özel) seçim penceresi.
 
 const DAY_LETTERS: Array = ["P", "S", "Ç", "P", "C", "C", "P"]
+const DAY_LETTERS_EN: Array = ["M", "T", "W", "T", "F", "S", "S"] # Türkçe dışındaki dillerde haftanın günleri
 
 const QuestsPanelScript := preload("res://scripts/QuestsPanel.gd")
+const ScenePreloaderScript := preload("res://scripts/ScenePreloader.gd")
 const SettingsPanelScript := preload("res://scripts/SettingsPanel.gd")
 const DailyLoginPanelScript := preload("res://scripts/DailyLoginPanel.gd")
 const AchievementsPanelScript := preload("res://scripts/AchievementsPanel.gd")
@@ -238,6 +240,7 @@ func _rebuild_menu() -> void:
 	shop_btn.custom_minimum_size = Vector2(132, 60)
 	shop_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
+		ScenePreloaderScript.wait_done()
 		get_tree().change_scene_to_file("res://scenes/ShopScene.tscn")
 	)
 	top_bar.add_child(shop_btn)
@@ -456,6 +459,7 @@ func _rebuild_menu() -> void:
 		ad_bar.custom_minimum_size = Vector2(0, 52)
 		ad_bar.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
+			ScenePreloaderScript.wait_done()
 			get_tree().change_scene_to_file("res://scenes/ShopScene.tscn")
 		)
 		main_vbox.add_child(ad_bar)
@@ -766,7 +770,7 @@ func _draw_weekly_mosaic_strip() -> void:
 			_mosaic_strip.draw_string(
 				font,
 				Vector2(x, tile_w + 26.0),
-				str(DAY_LETTERS[i]),
+				str((DAY_LETTERS if ThemeManager.lang == "tr" else DAY_LETTERS_EN)[i]),
 				HORIZONTAL_ALIGNMENT_CENTER,
 				tile_w,
 				18,

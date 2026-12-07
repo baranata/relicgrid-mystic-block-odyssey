@@ -114,7 +114,7 @@ func _make_day_card(day_idx: int, cur_idx: int) -> PanelContainer:
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 6)
 
-	vb.add_child(ThemeManager.make_label("%d. %s" % [day_idx + 1, "GÜN"], 17, "gold_light" if is_today else "text_dim", true))
+	vb.add_child(ThemeManager.make_label(ThemeManager.localize("%d. GÜN") % (day_idx + 1), 17, "gold_light" if is_today else "text_dim", true))
 
 	var art := TextureRect.new()
 	art.texture = ThemeManager.get_icon("check") if is_past else ThemeManager.get_art(str(rew.get("art", "icon_coin")))

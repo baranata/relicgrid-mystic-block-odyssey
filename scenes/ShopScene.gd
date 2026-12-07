@@ -171,8 +171,7 @@ func _rebuild_shop() -> void:
 		AdManager.show_rewarded("shop_booster", func(completed: bool) -> void:
 			if completed:
 				AdManager.consume_shop_rewarded()
-				if GameState.grant_lowest_booster(9) == "":
-					GameState.add_coins(50, true) # Hepsi tavandaysa altın ver
+				GameState.grant_free_lowest_booster()
 				AudioManager.play_purchase()
 			_rebuild_shop.call_deferred()
 		)
@@ -340,8 +339,8 @@ func _make_coin_pack_card(art_name: String, title_txt: String, amount: int, is_a
 		vb.add_child(ad_btn)
 	else:
 		var sku: String = BillingManager.SKU_COINS_500 if amount <= BillingManager.COINS_SMALL else (BillingManager.SKU_COINS_1500 if amount <= BillingManager.COINS_MEDIUM else BillingManager.SKU_COINS_5000)
-		var price_lbl: String = BillingManager.get_formatted_price(sku, "AL")
-		var get_btn := ThemeManager.make_button(price_lbl, 18, "amber_solid", 12, "coin")
+		var price_lbl: String = BillingManager.get_formatted_price(sku, "SATIN AL")
+		var get_btn := ThemeManager.make_button(price_lbl, 18, "amber_solid", 12, "shop")
 		get_btn.custom_minimum_size = Vector2(0, 50)
 		get_btn.pressed.connect(func() -> void:
 			get_btn.disabled = true
@@ -392,6 +391,8 @@ func _make_theme_card(theme_id: String) -> PanelContainer:
 	hb.add_child(swatch)
 
 	var name_lbl := ThemeManager.make_label(str(t_data["name"]).to_upper(), 20, "gold_light" if equipped else "text_main")
+	# Kart, temanın kendi rengindedir (açık modda koyu temalar koyu satır): yazı rengi o zemine göre seçilir.
+	name_lbl.add_theme_color_override("font_color", Color("#FDF4E7") if card_bg.get_luminance() < 0.45 else Color("#4A2E22"))
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(name_lbl)
 
@@ -513,11 +514,16 @@ func _make_vip_card() -> PanelContainer:
 	head.add_theme_constant_override("separation", 12)
 	head.add_child(ThemeManager.make_icon("star", 40, "gold_light"))
 	var title := ThemeManager.make_label("VIP", 30, "gold_light")
+	title.add_theme_color_override("font_color", Color("#FDE68A"))  # koyu mor zeminde okunur altın
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
+	if GameState.vip:
+		var active := ThemeManager.make_label("AKTİF ✓", 18, "text_main", true)
+		active.add_theme_color_override("font_color", Color("#86EFAC"))
+		head.add_child(active)
 	vb.add_child(head)
 	for line in ["Oyun arası reklam yok", "Reklam Yolu'nun bütün ödülleri hemen açılır", "Her gün 1 VIP Çarkı: hediye çarkından çok daha büyük ödüller"]:
-		var l := ThemeManager.make_label("✓  " + ThemeManager.localize(line), 16, "text_main")
+		var l := ThemeManager.make_label("✓  " + ThemeManager.localize(line), 18, "text_main")
 		l.add_theme_color_override("font_color", Color("#F3E8FF"))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(l)
@@ -587,6 +593,6 @@ func _make_ad_road_card() -> PanelContainer:
 			var l := ThemeManager.make_label(ThemeManager.localize("Açık: ") + ", ".join(names), 14, "text_dim")
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			vb.add_child(l)
-	vb.add_child(ThemeManager.make_label("Ödüllü ve hediyeli reklamlar sayılır.", 13, "text_dim"))
+	vb.add_child(ThemeManager.make_label("İzlediğin bütün reklamlar sayılır.", 13, "text_dim"))
 	card.add_child(vb)
 	return card

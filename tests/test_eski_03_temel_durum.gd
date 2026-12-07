@@ -2,6 +2,7 @@ extends SceneTree
 var step := 0
 var gs
 var fails := 0
+var t_press := 0
 func _process(_d: float) -> bool:
 	step += 1
 	var GS = root.get_node("GameState")
@@ -33,8 +34,10 @@ func _process(_d: float) -> bool:
 				btn = ch
 		print(("PASS" if btn != null else "FAIL") + " revive butonu reklam yazıyor")
 		GS.no_ads = true
+		t_press = Time.get_ticks_msec()
 		btn.emit_signal("pressed")
-	elif step > 15 and Time.get_ticks_msec() > 6000 and step < 100000:
+	# Duvar saatine göre sabit bekleme yerine: oyun yeniden başlayınca geçer, 30 sn içinde olmazsa kalır.
+	elif step > 15 and step < 100000 and (not gs.session_ended or Time.get_ticks_msec() - t_press > 30000):
 		step = 100000
 		print(("PASS" if not gs.session_ended else "FAIL") + " reklam bitince revive oldu")
 		GS.no_ads = false
