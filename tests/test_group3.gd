@@ -88,28 +88,22 @@ func _run() -> void:
 	_assert(is_equal_approx(LevelGen.PAR_SLACK_LATE, 0.75), "PAR_SLACK_LATE == 0.75")
 	_assert(LevelGen.STAGE_PAR_BASE.size() == 201, "STAGE_PAR_BASE 201 elemanlı")
 
-	# 5) Ani zorlaşan bölümler: OBSTACLE_RESEED ve 12/45 engel azaltma
-	for st in [45, 78, 94, 113, 119, 158, 162, 163, 189]:
-		_assert(LevelGen.OBSTACLE_RESEED.has(st), "OBSTACLE_RESEED içinde bölüm %d var" % st)
+	# 5-6) Grup 12b: engeller bütün modlardan kalktı (ayrıntılı kontrol test_group12b'de)
 	var lvl12: Dictionary = LevelGen.generate_campaign_level(12)
 	var lvl45: Dictionary = LevelGen.generate_campaign_level(45)
-	_assert(int(lvl12["target_obstacles"]) == 2, "Bölüm 12 engel sayısı azaltıldı (2)")
-	_assert(int(lvl45["target_obstacles"]) == 3, "Bölüm 45 engel sayısı azaltıldı (3)")
-
-	# 6) Günlük bulmaca: PAR_SLACK_DAILY = 0.70, engel sayısı 10-13 (veya küçük mimaride güvenli tavan)
+	_assert(int(lvl12["target_obstacles"]) == 0 and int(lvl45["target_obstacles"]) == 0, "Bölüm 12 ve 45 engelsiz (Grup 12b)")
 	_assert(is_equal_approx(LevelGen.PAR_SLACK_DAILY, 0.70), "PAR_SLACK_DAILY == 0.70")
-	var daily_min: int = 999
-	var daily_max: int = 0
+	var daily_obs: int = 0
 	for day in range(1, 31):
 		var dl: Dictionary = LevelGen.generate_daily_level({"year": 2026, "month": 12, "day": day})
-		var oc: int = int(dl["target_obstacles"])
-		daily_min = mini(daily_min, oc)
-		daily_max = maxi(daily_max, oc)
-	_assert(daily_min >= 10 and daily_max <= 13, "Günlük engel sayısı 10-13 aralığında (ölçülen: %d..%d)" % [daily_min, daily_max])
+		daily_obs += int(dl["target_obstacles"])
+	_assert(daily_obs == 0, "Günlük bulmacada engel yok (Grup 12b)")
 
-	# 7) Özel Sonsuz seri çarpanı en fazla x4 (A/B grubu A=[0.45, 6.0] olsa bile!)
+	# 7) Özel Sonsuz seri çarpanı tavansız (7 Aralık 2026 kararı): kombo 20'de A grubu 1 + 19*0.45 = x9.55
 	analytics.ab_assignments["combo_curve"] = "A"
-	board.setup_from_level(LevelGen.generate_special_endless_level())
+	# Özel Sonsuz'un tahta şekilleri (12b) köşeleri boşluk yapabilir: kare tahta kurup puanlamayı Özel Sonsuz'a alıyoruz
+	board.setup_from_level(LevelGen.generate_normal_endless_level())
+	board.scoring_mode = LevelGen.MODE_SPECIAL_ENDLESS
 	# Satır 7'yi 7 hücre doldurup tek parça ile temizleyelim, streak_count=20 yapalım
 	for r in range(8):
 		for c in range(8):
@@ -120,7 +114,8 @@ func _run() -> void:
 	board.streak_count = 20
 	var mono: Dictionary = PieceLib.get_shape_by_id("mono_1")
 	var sum: Dictionary = board.place_piece(mono, Vector2i(7, 7))
-	_assert(float(sum.get("streak_mult", 0.0)) <= 4.0, "Özel Sonsuz seri çarpanı en fazla x4 (ölçülen: %.2f)" % float(sum.get("streak_mult", 0.0)))
+	_assert(int(sum.get("lines_cleared", 0)) == 1, "Özel Sonsuz puanlama testi: taş yerleşti ve satır temizlendi")
+	_assert(float(sum.get("streak_mult", 0.0)) > 9.0, "Özel Sonsuz seri çarpanı tavansız (ölçülen: %.2f)" % float(sum.get("streak_mult", 0.0)))
 
 	board.free()
 	tray.free()

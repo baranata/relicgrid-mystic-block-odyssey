@@ -1,5 +1,7 @@
 extends Node
 const SafeSave := preload("res://scripts/SafeSave.gd")
+const AdMobBackendScript := preload("res://scripts/platform/AdMobBackend.gd")
+const SdkConfig := preload("res://scripts/platform/SdkConfig.gd")
 ## Reklam yöneticisi (yer tutucu). Gerçek reklam SDK'sı (AdMob, AppLovin vb.)
 ## eklendiğinde sadece _play_test_ad() değişir; oyunun geri kalanı aynı kalır.
 ##
@@ -27,15 +29,17 @@ const SafeSave := preload("res://scripts/SafeSave.gd")
 signal rewarded_ad_finished(placement: String, completed: bool)
 signal interstitial_finished(placement: String)
 
-const SAVE_PATH: String = "user://ads.json"
+const TestMode := preload("res://scripts/TestMode.gd")
+var SAVE_PATH: String = TestMode.p("user://ads.json")
 const TEST_AD_SECONDS: float = 1.5
 const DAILY_SHOP_REWARDED_LIMIT: int = 4  # x60 altın
 
-# Google AdMob Yayın Yapılandırması (Android eklentisi kurulduğunda otomatik devreye girer)
-# Canlıya çıkarken kendi AdMob birim kimliklerinizle değiştirin:
+# Google AdMob Yayın Yapılandırması: gerçek kimlikler config/sdk_config.json dosyasından okunur;
+# debug derlemede daima Google test kimlikleri kullanılır (scripts/platform/SdkConfig.gd).
 const ADMOB_REWARDED_UNIT_ID: String = "ca-app-pub-3940256099942544/5224354917"
-const ADMOB_INTERSTITIAL_UNIT_ID: String = "ca-app-pub-3940256099942544/1033173712"
+const ADMOB_INTERSTITIAL_UNIT_ID: String = "ca-app-pub-3940256099942544/5354046379"
 var _admob_singleton: Object = null
+var _admob_backend: Node = null
 
 # ---------------- AYAR TABLOSU (A/B testinde buradan oynanır) ----------------
 ## Baskı kaynakları
@@ -114,22 +118,36 @@ var _pending_notices: Array = []
 ## Ana menüde gösterilmeyi bekleyen günlük hediye pencereleri (oturum sınırı dolunca ertelenir).
 ## Bildirimler kalıcıdır: uygulama kapansa da bir sonraki açılışta gösterilir.
 var gift_backlog: Array = []
+## Reklam izlendi, Hediye Çarkı'nın sonucu belirlendi ama ödül henüz verilmedi: {"tx": String, "index": int}.
+## Uygulama çark çevrilmeden kapanırsa ödül bir sonraki açılışta verilir.
+var pending_wheel: Dictionary = {}
 const MAX_GIFT_BACKLOG: int = 3
 
 
 func _ready() -> void:
 	_rng.randomize()
 	_load()
+	_grant_pending_wheel()
 	if _jitter <= 0.0:
 		_roll_jitter()
+	_admob_backend = AdMobBackendScript.new()
+	add_child(_admob_backend)
+	_admob_backend.set_personalized_ads(AnalyticsManager.can_request_personalized_ads())
+	if not AnalyticsManager.consent_changed.is_connected(_on_consent_changed):
+		AnalyticsManager.consent_changed.connect(_on_consent_changed)
 	if Engine.has_singleton("PoingGodotAdMob"):
 		_admob_singleton = Engine.get_singleton("PoingGodotAdMob")
 	elif Engine.has_singleton("GodotAdMob"):
 		_admob_singleton = Engine.get_singleton("GodotAdMob")
 
 
+func _on_consent_changed(granted: bool) -> void:
+	if _admob_backend != null:
+		_admob_backend.set_personalized_ads(granted and AnalyticsManager.has_consent_decision)
+
+
 func has_live_admob() -> bool:
-	return _admob_singleton != null
+	return (_admob_backend != null and _admob_backend.is_available()) or _admob_singleton != null
 
 
 # --- ÖDÜLLÜ REKLAM ---
@@ -147,19 +165,30 @@ func show_rewarded(placement: String, on_done: Callable) -> void:
 			on_done.call(false)
 		return
 	_showing = true
+	if _admob_backend != null and _admob_backend.is_available():
+		_admob_backend.set_personalized_ads(AnalyticsManager.can_request_personalized_ads())
+		_admob_backend.show_rewarded(func(completed: bool) -> void:
+			_finish_rewarded(placement, completed, on_done)
+		)
+		return
 	await _play_test_ad("REKLAM (TEST)")
+	_finish_rewarded(placement, true, on_done)
+
+
+func _finish_rewarded(placement: String, completed: bool, on_done: Callable) -> void:
 	_showing = false
-	# Oyuncu zaten reklam izledi; baskı sıfırlanır, hemen ardından geçiş reklamı gelmez.
-	_sync_day()
-	_rewarded_today += 1
-	_count_ad()
-	_pressure = 0.0
-	_play_seconds_since_ad = 0.0
-	_save()
-	rewarded_ad_finished.emit(placement, true)
-	AnalyticsManager.log_event("ad_watched", {"type": "rewarded", "placement": placement})
+	if completed:
+		# Oyuncu zaten reklam izledi; baskı sıfırlanır, hemen ardından geçiş reklamı gelmez.
+		_sync_day()
+		_rewarded_today += 1
+		_count_ad()
+		_pressure = 0.0
+		_play_seconds_since_ad = 0.0
+		_save()
+		AnalyticsManager.log_event("ad_watched", {"type": "rewarded", "placement": placement})
+	rewarded_ad_finished.emit(placement, completed)
 	if on_done.is_valid():
-		on_done.call(true)
+		on_done.call(completed)
 
 
 # --- GÜNLÜK ÖDÜLLÜ HAKLAR ---
@@ -285,18 +314,34 @@ func _run_interstitial(placement: String, then_do: Callable) -> void:
 			_showing = false
 			then_do.call()
 			return
+	if _admob_backend != null and _admob_backend.is_available():
+		_admob_backend.set_personalized_ads(AnalyticsManager.can_request_personalized_ads())
+		_admob_backend.show_rewarded_interstitial(func(completed: bool) -> void:
+			_finish_interstitial(placement, completed, then_do)
+		)
+		return
 	await _play_test_ad("REKLAM (TEST)")
-	_count_ad()
-	AnalyticsManager.log_event("ad_watched", {"type": "gifted_interstitial", "placement": placement})
-	_pressure = 0.0
-	_play_seconds_since_ad = 0.0
-	_watching_for_quick_quit = true
-	_recover_pending = _backoff_level > 0
-	_roll_jitter()
-	_save()
-	AnalyticsManager.log_event("interstitial_shown", {"placement": placement})
-	interstitial_finished.emit(placement)
-	_show_gift_wheel(then_do)
+	_finish_interstitial(placement, true, then_do)
+
+
+func _finish_interstitial(placement: String, completed: bool, then_do: Callable) -> void:
+	if completed:
+		_count_ad()
+		AnalyticsManager.log_event("ad_watched", {"type": "gifted_interstitial", "placement": placement})
+		_pressure = 0.0
+		_play_seconds_since_ad = 0.0
+		_watching_for_quick_quit = true
+		_recover_pending = _backoff_level > 0
+		_roll_jitter()
+		_save()
+		AnalyticsManager.log_event("interstitial_shown", {"placement": placement})
+		interstitial_finished.emit(placement)
+		_show_gift_wheel(then_do)
+	else:
+		_showing = false
+		interstitial_finished.emit(placement)
+		if then_do.is_valid():
+			then_do.call()
 
 
 func _should_show_interstitial() -> bool:
@@ -388,6 +433,8 @@ func _flush_queued_save() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED and _admob_backend != null:
+		_admob_backend.on_app_paused()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
 		if _save_queued:
 			_save_now()
@@ -412,7 +459,8 @@ func _save_now() -> void:
 		"milestones_claimed": _milestones_claimed,
 		"perk_day": _perk_day,
 		"pending_notices": _pending_notices,
-		"gift_backlog": gift_backlog
+		"gift_backlog": gift_backlog,
+		"pending_wheel": pending_wheel
 	})
 	last_save_ok = save_ok
 	if not save_ok:
@@ -446,6 +494,10 @@ func _load() -> void:
 		for n in raw_notes:
 			if typeof(n) == TYPE_STRING:
 				_pending_notices.append(n)
+	pending_wheel = {}
+	var raw_pw: Variant = d.get("pending_wheel", {})
+	if typeof(raw_pw) == TYPE_DICTIONARY and SafeSave.as_str(raw_pw, "tx", "") != "":
+		pending_wheel = {"tx": SafeSave.as_str(raw_pw, "tx", ""), "index": SafeSave.as_int(raw_pw, "index", 0)}
 	gift_backlog = []
 	var raw_gifts: Variant = d.get("gift_backlog", [])
 	if typeof(raw_gifts) == TYPE_ARRAY:
@@ -572,6 +624,32 @@ func pop_notices() -> Array:
 	if not out.is_empty():
 		_save()
 	return out
+
+
+## Hediye Çarkı açılırken sonucu kaydeder (ödül kaybolmasın). İşlem kimliğini döndürür.
+func begin_wheel_reward(index: int) -> String:
+	var tx: String = "wheel:%d:%d" % [int(Time.get_unix_time_from_system()), _rng.randi()]
+	pending_wheel = {"tx": tx, "index": index}
+	_save_now()
+	return tx
+
+
+## Çark ödülü verildi: bekleyen kaydı temizler.
+func finish_wheel_reward() -> void:
+	pending_wheel = {}
+	_save()
+
+
+## Önceki oturumda çevrilmeden kalan çark ödülünü verir ve oyuncuya bildirir.
+func _grant_pending_wheel() -> void:
+	if pending_wheel.is_empty():
+		return
+	var tx: String = str(pending_wheel.get("tx", ""))
+	var seg: Dictionary = GiftWheelScript.segment(int(pending_wheel.get("index", 0)))
+	if GameState.apply_reward_once(tx, GiftWheelScript.reward_of(seg), true):
+		_pending_notices.append("Hediye Çarkı ödülün verildi: " + GiftWheelScript.describe(seg))
+	pending_wheel = {}
+	_save_now()
 
 
 ## Günlük hediye penceresini kalıcı sıraya ekler (en eski fazlalık düşer).

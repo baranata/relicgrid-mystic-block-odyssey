@@ -16,7 +16,7 @@ const FILTER_OVERSIZED_THRESHOLD: float = 0.70
 ## 0..1: 200 hamleden sonra hamle sayısı arttıkça PieceTray ayarlar. Büyük parçaların ağırlığı artar,
 ## "hemen satır temizleyen" kurtarıcı parçanın verilme olasılığı azalır. Güvenlik ağları (%65 kurtarma, %70 filtre) aynen kalır.
 var difficulty: float = 0.0
-## 0..1: usta oyun baskısı (1000 hamleden sonra yavaşça artar, 3000 hamlede tam). A/B'den bağımsız.
+## 0..1: usta oyun baskısı (400 hamleden sonra yavaşça artar, 2000 hamlede tam; PieceTray.LATE_START_MOVES/LATE_SPAN_MOVES). A/B'den bağımsız.
 ## Zayıf oyuncu bu hamle sayısına ulaşmaz. Güvenlik ağları kalkmaz, sadece daha geç devreye girer;
 ## her set yine çözülebilir kalır (is_trio_solvable).
 var late_pressure: float = 0.0
@@ -139,6 +139,8 @@ func generate_trio(board: Array[Array], allow_rescue_boost: bool = true) -> Arra
 	var occupancy: float = _get_occupancy(board)
 	var dynamic_pool: Array[BlockShape] = _build_dynamic_pool(board, occupancy)
 	var rescue_candidates: Array[BlockShape] = []
+	## Grup 12b: tek başına 2+ çizgi temizleyen kurtarıcılar öne çıkar (çoklu temizleme daha sık).
+	var multi_candidates: Array[BlockShape] = []
 	var fittable_candidates: Array[BlockShape] = []
 
 	for shape: BlockShape in dynamic_pool:
@@ -147,6 +149,8 @@ func generate_trio(board: Array[Array], allow_rescue_boost: bool = true) -> Arra
 			fittable_candidates.append(shape)
 			if int(best["lines"]) >= 1:
 				rescue_candidates.append(shape)
+			if int(best["lines"]) >= 2:
+				multi_candidates.append(shape)
 
 	var needs_rescue: bool = occupancy > RESCUE_OCCUPANCY_THRESHOLD + 0.15 * late_pressure and not rescue_candidates.is_empty()
 
@@ -155,10 +159,10 @@ func generate_trio(board: Array[Array], allow_rescue_boost: bool = true) -> Arra
 		var used_rescue: bool = false
 
 		if needs_rescue:
-			candidate.append(_pick_weighted(rescue_candidates))
+			candidate.append(_pick_rescue(rescue_candidates, multi_candidates))
 			used_rescue = true
 		elif allow_rescue_boost and not rescue_candidates.is_empty() and _rng.randf() < 0.65 - 0.55 * difficulty - 0.30 * late_pressure:
-			candidate.append(_pick_weighted(rescue_candidates))
+			candidate.append(_pick_rescue(rescue_candidates, multi_candidates))
 			used_rescue = true
 
 		var guard: int = 0
@@ -213,6 +217,13 @@ func generate_trio(board: Array[Array], allow_rescue_boost: bool = true) -> Arra
 
 	last_trio_used_rescue = best_used_rescue
 	return best_fallback
+
+
+## Kurtarıcı parça: varsa çoğunlukla 2+ çizgi temizleyeninden seçilir.
+func _pick_rescue(rescue: Array[BlockShape], multi: Array[BlockShape]) -> BlockShape:
+	if not multi.is_empty() and _rng.randf() < 0.6:
+		return _pick_weighted(multi)
+	return _pick_weighted(rescue)
 
 
 func _count_fittable_in_trio(board: Array[Array], trio: Array[BlockShape]) -> int:

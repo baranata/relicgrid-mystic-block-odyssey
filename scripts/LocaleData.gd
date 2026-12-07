@@ -4,6 +4,15 @@ extends RefCounted
 ## Desteklenen diller: tr, en, es, pt, de, fr, ru, ja, ko, zh.
 
 const EXACT: Dictionary = {
+	"tr": {
+		"NO ADS": "REKLAMSIZ",
+		"REKLAM  ·  NO ADS": "REKLAMSIZ OYNA",
+		"VIP AÇ": "REKLAMSIZ AÇ",
+		"FEVER": "ATEŞ MODU",
+		"★ FEVER x2! ★": "★ ATEŞ MODU x2! ★",
+		"MIDNIGHT AMOLED": "GECE SİYAHI",
+		"COMBO x2!": "KOMBO x2!"
+	},
 	"en": {
 		"PAZAR": "SHOP", "Pazar": "Shop", "GERİ": "BACK", "NO ADS": "NO ADS",
 		"Banner reklam yok": "No banner ads", "AKTİF": "ACTIVE", "VIP AÇ": "GET VIP",
@@ -63,6 +72,46 @@ const EXACT: Dictionary = {
 		"Hedefe %d puan · %d engel kaldı": "%d pts · %d obstacles left",
 		"HAFTALIK MOZAİK": "WEEKLY MOSAIC",
 		"%d gün seri": "%d day streak",
+		# Grup 12b: Macera hedefleri (puan, satır, mücevher)
+		"Satır %d/%d": "Lines %d/%d",
+		"Mücevher %d/%d": "Gems %d/%d",
+		"%d puan": "%d pts",
+		"%d satır": "%d lines",
+		"%d mücevher": "%d gems",
+		"%d engel": "%d obstacles",
+		"Hedefe kalan: %s": "Left to goal: %s",
+		"ÖĞRETİCİ 3 · MÜCEVHER": "TUTORIAL 3 · GEMS",
+		"ÖĞRETİCİ 4 · SATIR HEDEFİ": "TUTORIAL 4 · LINE GOAL",
+		"ÖĞRETİCİ 5 · ÇİFT HEDEF": "TUTORIAL 5 · TWO GOALS",
+		"Bazı parçalarda parlayan mücevher var. Mücevherli taşın satırını ya da sütununu temizleyince mücevheri toplarsın!": "Some pieces carry a shining gem. Clear the row or column of a gem block to collect it!",
+		"Bu bölümde hedef satır ve sütun temizlemek. Aynı anda iki çizgi temizlersen ikisi de sayılır!": "In this stage the goal is clearing rows and columns. Clear two lines at once and both count!",
+		"Bazı bölümlerde iki hedef olur: hem puanı topla hem mücevherleri al!": "Some stages have two goals: reach the score and collect the gems!",
+		"GÖREV": "QUESTS",
+		"SEZON": "SEASON",
+		"BAŞARIM": "MEDALS",
+		"RÜN ×1.25": "RUNE ×1.25",
+		"SATIN ALIMLARI GERİ YÜKLE": "RESTORE PURCHASES",
+		"GÖKSEL AMETIST": "CELESTIAL AMETHYST",
+		"SENİN LİGİN": "YOUR LEAGUE",
+		"TEMANI SEÇ": "CHOOSE YOUR THEME",
+		"İstediğin zaman Ayarlar'dan değiştirebilirsin": "You can change this anytime in Settings",
+		"AYDINLIK": "LIGHT",
+		"Sıcak hamur pastel tonlar": "Warm pastel clay tones",
+		"KARANLIK": "DARK",
+		"Göz yormayan yumuşak gece modu": "Soft eye-friendly night mode",
+		"Saf siyah OLED ekran & pil dostu": "Pure black OLED & battery friendly",
+		"REKORA ÇOK YAKIN!": "CLOSE TO RECORD!",
+		"★ YENİ REKOR! ★": "★ NEW RECORD! ★",
+		"İNANILMAZ!": "INCREDIBLE!",
+		"MUHTEŞEM!": "AMAZING!",
+		"GÜZEL!": "NICE!",
+		"Mistik Usta": "Mystic Master",
+		"HOŞ GELDİN!": "WELCOME!",
+		"İlk haftan! Asıl lig pazartesi başlıyor.": "Your first week! The real league starts Monday.",
+		"Bu hafta düşmeye karşı korunuyorsun": "You are protected from demotion this week",
+		"Düşme koruman sayesinde ligde kaldın!": "Your demotion shield kept you in the league!",
+		"Terfi bonusu: +%d Sezon XP": "Promotion bonus: +%d Season XP",
+		"Kalıcı unvan açıldı: %s": "Permanent title unlocked: %s"
 	},
 	"es": {
 		"PAZAR": "TIENDA", "Pazar": "Tienda", "GERİ": "ATRÁS", "AKTİF": "ACTIVO", "VIP AÇ": "SER VIP",
@@ -261,6 +310,13 @@ const EXACT: Dictionary = {
 
 ## Dinamik cümleler (ör. "SEZON 2", "KADEME 3 / 50", "39 Altın", "HEPSİNİ AL (3)", "18 gün")
 const PHRASES: Dictionary = {
+	"tr": [
+		["REKLAM  ·  NO ADS", "REKLAMSIZ OYNA"],
+		["NO ADS", "REKLAMSIZ"],
+		["VIP AÇ", "REKLAMSIZ AÇ"],
+		["FEVER ", "ATEŞ "],
+		["COMBO", "KOMBO"]
+	],
 	"en": [
 		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "Rivals are played by the computer. Your rank uses your real score."],
 		["Klan arkadaşların ve rakip klanlar bilgisayar tarafından oynatılır.", "Your clanmates and rival clans are played by the computer."],
@@ -273,7 +329,7 @@ const PHRASES: Dictionary = {
 		["YENİDEN BAŞLA", "RESTART"], ["GÜNLÜK SERİ", "DAY STREAK"],
 		["2X ALTIN", "2X GOLD"], ["ALTIN ALINDI", "GOLD CLAIMED"],
 		["görev tamamlandı", "quests done"], ["Yenilenme:", "Resets in:"],
-		["oyun bitir", "finish games"], ["Günlük oyunu tamamla veya", "Complete Daily Puzzle or"], ["satır temizle", "clear lines"],
+		["oyun bitir", "finish games"], ["Günlük oyunu tamamla veya", "Complete Daily Puzzle or"], ["kez aynı anda 2+ satır temizle", "times clear 2+ lines"], ["satır temizle", "clear lines"],
 		["güçlendirici kullan", "use boosters"], ["Macera bölümü geç veya Sonsuz'da", "Adventure stages or Endless:"], ["kampanya bölümü geç", "clear stages"],
 		["Tek oyunda", "In one game:"], ["puan yap", "score"],
 		["puan kaldı", "pts left"], ["Rekora", "To record:"], ["Rekor", "Best"],
@@ -286,7 +342,6 @@ const PHRASES: Dictionary = {
 		["Tamam", "Done"], ["gün", "d"], [" sa ", "h "], [" dk", "m"], ["hamle", "moves"],
 		["Haftalık:", "Weekly:"], ["Katkın:", "Yours:"], ["Üye", "Members"], ["(Senin)", "(Yours)"],
 		["ÖDÜL ALINDI!", "REWARDS CLAIMED!"], ["için oyun oyna!", "— play to unlock!"],
-		["kez aynı anda 2+ satır temizle", "times clear 2+ lines"],
 		["TAHTA TEMİZ!", "BOARD CLEAR!"], ["REKLAM", "AD"], ["ÖĞRETİCİ", "TUTORIAL"],
 		["Kademe", "Tier"], ["Bölüm", "Stage"], ["BÖLÜM", "STAGE"], ["GENEL", "ALL-TIME"],
 		["HEDİYE ÇARKI", "GIFT WHEEL"], ["ÇEVİR", "SPIN"], ["KAZANDIN!", "YOU WON!"],
@@ -305,7 +360,24 @@ const PHRASES: Dictionary = {
 		["PARÇAYI TAHTAYA SÜRÜKLE", "DRAG PIECE TO BOARD"],
 		["BAŞARIMLAR", "ACHIEVEMENTS"], ["PROFİL & İSTATİSTİK", "PROFILE & STATS"],
 		["TOPLAM OYUN", "GAMES PLAYED"], ["TEMİZLENEN SATIR", "LINES CLEARED"],
-		["EN YÜKSEK KOMBO", "MAX COMBO"], ["TOPLAM SKOR", "TOTAL SCORE"], ["ALINDI", "CLAIMED"]
+		["EN YÜKSEK KOMBO", "MAX COMBO"], ["TOPLAM SKOR", "TOTAL SCORE"], ["ALINDI", "CLAIMED"],
+		["YÜKSELME BÖLGESİ", "PROMOTION ZONE"], ["İLK 5 ÜST LİGE ÇIKAR", "TOP 5 PROMOTE"],
+		["DÜŞME BÖLGESİ", "DEMOTION ZONE"], ["ALT LİGE İNER", "DEMOTE TO LOWER LEAGUE"],
+		["DÜŞME KORUMASI AKTİF", "DEMOTION SHIELD ACTIVE"], ["BU HAFTA DÜŞMEZSİN", "SAFE FROM DEMOTION THIS WEEK"],
+		["DENEME HAFTASI", "TRIAL WEEK"], ["İLK HAFTANDA DÜŞME YOK", "NO DEMOTION ON FIRST WEEK"],
+		["Senin katkın:", "Your contribution:"], ["Haftalık ", "Weekly "], [" üye", " members"],
+		["İZLE (", "WATCH ("], ["RÜN ", "RUNE "],
+		["HARİKA!", "GREAT!"], ["MÜKEMMEL!", "PERFECT!"], ["EFSANE!", "LEGENDARY!"],
+		["DURDURULAMAZ!", "UNSTOPPABLE!"], ["İNANILMAZ!", "INCREDIBLE!"], ["MUHTEŞEM!", "AMAZING!"], ["GÜZEL!", "NICE!"],
+		["Tapınak Golemi", "Temple Golem"], ["Orman Muhafızı", "Forest Warden"],
+		["Kadim Dikilitaş", "Ancient Obelisk"], ["Ay Tapınağı", "Moon Temple"],
+		["Rün Muhafızı", "Rune Warden"], ["Zümrüt Muhafız", "Emerald Guard"],
+		["Obsidyen Nöbetçi", "Obsidian Sentry"], ["Güneş Mührü", "Sun Seal"],
+		["Yakut Sütun", "Ruby Pillar"], ["Kaya Bekçisi", "Stone Keeper"],
+		["Taş Nöbetçi", "Stone Sentry"], ["Mistik Çekiç", "Mystic Hammer"],
+		["Sessiz Heykel", "Silent Statue"], ["Mozaik Ruhu", "Mosaic Spirit"],
+		["Lapis Heykel", "Lapis Statue"], ["Kehribar Anıt", "Amber Monument"],
+		["Mistik Mimar", "Mystic Architect"], ["Mistik Usta", "Mystic Master"]
 	],
 	"es": [
 		["Rakipler bilgisayar tarafından oynatılır. Sıralaman gerçek puanınla hesaplanır.", "Los rivales los controla el ordenador. Tu puesto usa tu puntuación real."],
@@ -552,13 +624,13 @@ const PHRASES: Dictionary = {
 
 
 static func translate_text(txt: String, lang: String) -> String:
-	if lang == "tr" or txt == "":
+	if txt == "":
 		return txt
-	var exact_tbl: Dictionary = EXACT.get(lang, EXACT["en"])
+	var exact_tbl: Dictionary = EXACT.get(lang, {} if lang == "tr" else EXACT["en"])
 	if exact_tbl.has(txt):
 		return str(exact_tbl[txt])
 	var out: String = txt
-	var pairs: Array = PHRASES.get(lang, PHRASES["en"])
+	var pairs: Array = PHRASES.get(lang, [] if lang == "tr" else PHRASES["en"])
 	for pair in pairs:
 		var src: String = str(pair[0])
 		if out.contains(src):

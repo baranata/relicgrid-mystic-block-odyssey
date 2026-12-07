@@ -11,6 +11,9 @@ signal combo_changed(combo_streak: int, remaining_grace: int, max_grace: int)
 signal fever_changed(charge: float, moves_left: int)
 
 const COMBO_GRACE_MAX: int = 6
+## "Tahta temizlendi" ödülü için en az bu kadar taş patlamalı. Engeller kalkınca Sekizgen tahtanın
+## 4 hücrelik kenar satırı tek 1x4 parçayla doldurulup boş tahtada bedava bonus alınabiliyordu.
+const ALL_CLEAR_MIN_CELLS: int = 10
 const COLOR_GOLD_HIGHLIGHT := Color("#F59E0B")
 const COLOR_GOLD_GLOW := Color("#FDE68A")
 const COLOR_PARCHMENT := Color("#F3EFE6")
@@ -22,6 +25,8 @@ var cells: Array = []
 
 var scoring_mode: String = "standard"
 var spawn_dynamic_endless: bool = false
+## Grup 12b: mücevher hedefi olan bölümlerde tepsi parçalarına mücevher konma olasılığı (PieceTray kullanır).
+var gem_rate: float = 0.0
 var _turn_counter: int = 0
 
 # Çizim geometrisi
@@ -183,6 +188,7 @@ func setup_from_level(config: Dictionary) -> void:
 	cols = int(config.get("cols", 8))
 	scoring_mode = str(config.get("scoring_mode", "standard"))
 	spawn_dynamic_endless = bool(config.get("spawn_dynamic", false))
+	gem_rate = clampf(float(config.get("gem_rate", 0.0)), 0.0, 1.0)
 	_turn_counter = 0
 	streak_count = 0
 	moves_since_clear = 0
@@ -299,6 +305,11 @@ func get_board_center_global() -> Vector2:
 func get_board_global_rect() -> Rect2:
 	var xf: Transform2D = get_global_transform()
 	return Rect2(xf * board_origin, board_pixel_size * xf.get_scale())
+
+
+## Gerçek bir tahta temizleme mi: satır patladı, tahta boş kaldı ve yeterince taş temizlendi.
+static func is_real_all_clear(lines: int, cleared_cells: int, occupied_after: int) -> bool:
+	return lines > 0 and occupied_after == 0 and cleared_cells >= ALL_CLEAR_MIN_CELLS
 
 
 func get_occupied_count() -> int:
@@ -489,6 +500,8 @@ func use_hammer_at(r: int, c: int) -> bool:
 	var cell: Dictionary = cells[r][c]
 	var was_obs: bool = (int(cell["obstacle"]) != LevelGenerator.ObstacleType.NONE)
 	var was_special: bool = bool(cell.get("special_rune", false))
+	var had_gem: bool = bool(cell.get("gem", false))
+	var gem_g: Vector2 = get_cell_global_center(r, c)
 	cells[r][c] = _make_empty_cell(true)
 
 	active_booster = ""
@@ -504,6 +517,8 @@ func use_hammer_at(r: int, c: int) -> bool:
 	var summary: Dictionary = {
 		"score_gained": pts,
 		"obstacles_broken": 1 if was_obs else 0,
+		"gems_collected": 1 if had_gem else 0,
+		"gem_globals": [gem_g] if had_gem else [],
 		"coins_gained": 0,
 		"occupied_count": get_occupied_count()
 	}
@@ -521,6 +536,8 @@ func use_bomb_at(center_r: int, center_c: int) -> bool:
 	var obs_broken: int = 0
 	var tiles_cleared: int = 0
 	var specials_cleared: int = 0
+	var gems_got: int = 0
+	var gem_globals: Array = []
 
 	for dr in [-1, 0, 1]:
 		for dc in [-1, 0, 1]:
@@ -534,6 +551,9 @@ func use_bomb_at(center_r: int, center_c: int) -> bool:
 					obs_broken += 1
 				if bool(cells[rr][cc].get("special_rune", false)):
 					specials_cleared += 1
+				if bool(cells[rr][cc].get("gem", false)):
+					gems_got += 1
+					gem_globals.append(get_cell_global_center(rr, cc))
 				tiles_cleared += 1
 				cells[rr][cc] = _make_empty_cell(true)
 				var dist: float = Vector2(float(dc), float(dr)).length()
@@ -555,6 +575,8 @@ func use_bomb_at(center_r: int, center_c: int) -> bool:
 	var summary: Dictionary = {
 		"score_gained": pts,
 		"obstacles_broken": obs_broken,
+		"gems_collected": gems_got,
+		"gem_globals": gem_globals,
 		"coins_gained": 0,
 		"occupied_count": get_occupied_count()
 	}
@@ -614,10 +636,13 @@ func export_occupied_cells() -> Array:
 					"rune_id": int(cell["rune_id"]),
 					"special_rune": bool(cell.get("special_rune", false)),
 					"lightning": bool(cell.get("lightning", false)),
+					"gem": bool(cell.get("gem", false)),
 					"skip_next_tick": bool(cell.get("skip_next_tick", false))
 				})
 	return out
 
+
+const _SS := preload("res://scripts/SafeSave.gd")
 
 func import_occupied_cells(saved_cells: Array) -> void:
 	_static_dirty = true
@@ -630,12 +655,12 @@ func import_occupied_cells(saved_cells: Array) -> void:
 		if typeof(item_var) != TYPE_DICTIONARY:
 			continue
 		var item: Dictionary = item_var
-		var c: int = int(item.get("x", -1))
-		var r: int = int(item.get("y", -1))
+		var c: int = _SS.as_int(item, "x", -1)
+		var r: int = _SS.as_int(item, "y", -1)
 		if not _in_bounds(r, c) or not bool(cells[r][c]["active"]):
 			continue
-		var obs: int = int(item.get("block_type", 0))
-		var bval: int = maxi(1, int(item.get("block_value", 1)))
+		var obs: int = clampi(_SS.as_int(item, "block_type", 0), 0, LevelGenerator.ObstacleType.CURSED_SEAL)
+		var bval: int = clampi(_SS.as_int(item, "block_value", 1), 1, 99)
 		cells[r][c] = {
 			"active": true,
 			"occupied": true,
@@ -645,11 +670,12 @@ func import_occupied_cells(saved_cells: Array) -> void:
 			"ice_layers": bval if obs == LevelGenerator.ObstacleType.FROZEN_RELIC else 0,
 			"curse_timer": bval if obs == LevelGenerator.ObstacleType.CURSED_SEAL else 0,
 			"curse_max": maxi(5, bval),
-			"skip_next_tick": bool(item.get("skip_next_tick", false)),
-			"palette_id": str(item.get("color", "jade")),
-			"rune_id": int(item.get("rune_id", 0)),
-			"special_rune": bool(item.get("special_rune", false)),
-			"lightning": bool(item.get("lightning", false)),
+			"skip_next_tick": _SS.as_bool(item, "skip_next_tick", false),
+			"palette_id": _SS.as_str(item, "color", "jade"),
+			"rune_id": _SS.as_int(item, "rune_id", 0),
+			"special_rune": _SS.as_bool(item, "special_rune", false),
+			"lightning": _SS.as_bool(item, "lightning", false),
+			"gem": _SS.as_bool(item, "gem", false),
 			"pop_t": 1.0,
 			"flash_t": 0.0
 		}
@@ -845,6 +871,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 	var rune_id: int = int(piece_data.get("rune_id", 0))
 	var piece_is_special: bool = bool(piece_data.get("special_rune", false))
 	var specs: Dictionary = piece_data.get("specs", {})
+	var gem_idx: int = int(piece_data.get("gem", -1))
 	var placed_coords: Array[Vector2i] = []
 
 	var idx_in_piece: int = 0
@@ -886,6 +913,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 			"rune_id": rune_id,
 			"special_rune": cell_special,
 			"lightning": is_lightning,
+			"gem": idx_in_piece == gem_idx,
 			"pop_t": 0.0,
 			"flash_t": 0.25
 		}
@@ -903,6 +931,9 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 	var obstacles_broken: int = int(sim_res["obstacles_broken"])
 	var obstacles_damaged: int = int(sim_res["obstacles_damaged"])
 	var special_runes_cleared: int = 0
+	var gems_collected: int = 0
+	var gem_globals: Array = []
+	var cleared_n: int = 0
 	var ice_cracked_any: bool = bool(sim_res["ice_cracked_any"])
 
 	var wave_origin: Vector2 = Vector2(float(anchor.x), float(anchor.y))
@@ -939,11 +970,15 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 			JuicyEffectsManager.flash_line(r_center, Vector2(board_pixel_size.x, cell_size * 0.85), Color("#38BDF8"))
 			JuicyEffectsManager.flash_line(c_center, Vector2(cell_size * 0.85, board_pixel_size.y), Color("#38BDF8"))
 
+		cleared_n = (sim_res["cleared_cells"] as Array).size()
 		for coord_var in sim_res["cleared_cells"]:
 			var coord: Vector2i = coord_var
 			var cell: Dictionary = cells[coord.y][coord.x]
 			var obs: int = int(cell["obstacle"])
 			var wave_delay: float = Vector2(coord).distance_to(wave_origin) * 0.032
+			if bool(cell.get("gem", false)):
+				gems_collected += 1
+				gem_globals.append(get_cell_global_center(coord.y, coord.x))
 			if obs == LevelGenerator.ObstacleType.NONE:
 				var burst_col: Color = COLOR_GOLD_GLOW if bool(cell.get("special_rune", false)) else PieceLibrary.get_palette(str(cell["palette_id"]))["highlight"]
 				if bool(cell.get("special_rune", false)):
@@ -1001,6 +1036,9 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 	# Fever ek temizlemeleri bomba sayacından ÖNCE uygulanır (BoardSim ile aynı sıra: önce tüm temizleme)
 	for ep_var in sim_res["fever_extras"]:
 		var ep: Vector2i = ep_var
+		if bool(cells[ep.y][ep.x].get("gem", false)):
+			gems_collected += 1
+			gem_globals.append(get_cell_global_center(ep.y, ep.x))
 		_spawn_pooled_wave_pop(ep.y, ep.x, Color("#FDE047"), 0.0)
 		cells[ep.y][ep.x] = _make_empty_cell(true)
 
@@ -1025,7 +1063,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		var obs_pts: float = float(obstacles_broken * 150 + (obstacles_damaged - obstacles_broken) * 35)
 		var spec_pts: float = float(special_runes_cleared * 250)
 		if lines_count > 0 and streak_count >= 2:
-			streak_mult = minf(4.0, _endless_streak_mult(streak_count))
+			streak_mult = _endless_streak_mult(streak_count)
 		total_gained = place_pts + int(round((base_clear + obs_pts + spec_pts) * streak_mult))
 	else:
 		if lines_count > 0 and streak_count >= 2:
@@ -1092,8 +1130,11 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		"streak_mult": streak_mult,
 		"obstacles_broken": obstacles_broken,
 		"special_runes_cleared": special_runes_cleared,
+		"gems_collected": gems_collected,
+		"gem_globals": gem_globals,
 		"remaining_obstacles": get_remaining_obstacle_count(),
 		"occupied_count": get_occupied_count(),
+		"all_clear": is_real_all_clear(lines_count, cleared_n, get_occupied_count()),
 		"board_center_global": get_board_center_global(),
 		"curse_spread": curse_spread_count,
 		"fever_active": fever_moves_left > 0,
@@ -1107,10 +1148,12 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 	return summary
 
 
-## Sonsuz modlarda tur kombosu çarpanı (A/B: combo_curve = [artış, tavan]).
+## Sonsuz modlarda tur kombosu çarpanı (A/B: combo_curve = [artış, tavan]; tavan <= 0 ise tavansız).
+## Puan tavansız büyür; altın ve lig puanı ödülleri GameState'te ayrıca tavanlı olduğu için ekonomi bozulmaz.
 func _endless_streak_mult(streak_count: int) -> float:
-	var curve: Array = AnalyticsManager.ab_value("combo_curve", [0.25, 4.0])
-	return minf(float(curve[1]), 1.0 + float(streak_count - 1) * float(curve[0]))
+	var curve: Array = AnalyticsManager.ab_value("combo_curve", [0.25, 0.0])
+	var m: float = 1.0 + float(maxi(0, streak_count - 1)) * float(curve[0])
+	return minf(float(curve[1]), m) if float(curve[1]) > 0.0 else m
 
 
 func _combo_multiplier_for_lines(lines_count: int) -> float:
@@ -1156,7 +1199,7 @@ func get_combo_finisher_shapes(shape_pool: Array[Dictionary]) -> Dictionary:
 					for cc in s_cols:
 						for rr in range(rows):
 							cleared_set[Vector2i(int(cc), rr)] = true
-					if cleared_set.size() >= cur_occ + piece_cells:
+					if cleared_set.size() >= cur_occ + piece_cells and cur_occ + piece_cells >= ALL_CLEAR_MIN_CELLS:
 						wipes_board = true
 				if cnt > best_clr:
 					best_clr = cnt
@@ -1296,7 +1339,7 @@ func _spawn_floating_text(text_val: String, pos: Vector2, col: Color, font_sz: i
 	lbl.add_theme_font_size_override("font_size", font_sz)
 	lbl.add_theme_color_override("font_color", col)
 	lbl.add_theme_color_override("font_outline_color", Color("#06100C"))
-	lbl.add_theme_constant_override("outline_size", 6)
+	lbl.add_theme_constant_override("outline_size", 9)
 	lbl.size = Vector2(260, 44)
 	lbl.position = target_pos
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1372,6 +1415,7 @@ func _compute_static_sig() -> int:
 				v |= (int(cell.get("ice_layers", 0)) & 15) << 9
 				v |= (int(cell.get("rune_id", 0)) & 255) << 13
 				v |= (1 if _is_dynamic_cell(r, c, cell) else 0) << 21
+				v |= (1 if bool(cell.get("gem", false)) else 0) << 22
 				v ^= hash(str(cell.get("palette_id", ""))) & 0x7FFFFF
 			h = (h * 1000003) ^ v
 	return h
@@ -1498,6 +1542,8 @@ func _draw() -> void:
 			if _in_bounds(gr, gc):
 				var grect: Rect2 = get_cell_rect(gr, gc)
 				PieceLibrary.draw_relic_tile(self, grect, g_pal, g_rune, 0.48, 0.85 if will_clear else 0.15, g_spec and g_idx == 0)
+				if g_idx == int(ghost_piece.get("gem", -1)):
+					PieceLibrary.draw_gem(self, grect.get_center(), grect.size.x * 0.30, 0.6)
 			g_idx += 1
 
 	for rr in ghost_clear_rows:
@@ -1549,6 +1595,8 @@ func _draw_occupied_cell(rect: Rect2, cell: Dictionary, glow_amt: float, in_prev
 		LevelGenerator.ObstacleType.NONE:
 			var spec_pulse: float = (0.4 + 0.5 * (0.5 + 0.5 * sin(_pulse_time * 5.0))) if is_spec else glow_amt
 			PieceLibrary.draw_relic_tile(_draw_target, rect, pal_id, rune_id, 1.0, maxf(glow_amt, spec_pulse), is_spec)
+			if bool(cell.get("gem", false)):
+				PieceLibrary.draw_gem(_draw_target, rect.get_center() - Vector2(0, rect.size.y * 0.03), rect.size.x * 0.30, 1.0, glow_amt)
 		LevelGenerator.ObstacleType.CRACKED_STONE:
 			_draw_cracked_stone(rect, int(cell["hp"]), glow_amt)
 		LevelGenerator.ObstacleType.FROZEN_RELIC:

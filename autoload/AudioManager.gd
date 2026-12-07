@@ -4,7 +4,8 @@ extends Node
 ## opsiyonel Inspector AudioStream yuvaları, prosedürel 16-bit mono PCM sentezleyici
 ## ve mobil Input.vibrate_handheld desteği sağlar.
 
-const SETTINGS_PATH: String = "user://settings.cfg"
+const TestMode := preload("res://scripts/TestMode.gd")
+var SETTINGS_PATH: String = TestMode.p("user://settings.cfg")
 const MIX_RATE: int = 22050
 const POOL_CHANNELS: int = 8
 

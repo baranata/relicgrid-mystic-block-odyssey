@@ -1,5 +1,6 @@
 extends Node
 const SafeSave := preload("res://scripts/SafeSave.gd")
+const UmpConsentBackend := preload("res://scripts/platform/UmpConsentBackend.gd")
 ## KVKK & Google Play Uyumlu Oynanış Telemetri ve Analitik Yöneticisi.
 ## Kullanıcı açık rızası (consent_granted) verildiğinde tüm anonim oyun içi verileri
 ## (skor, kombo, satır, süre, mod, güçlendirici, oturum, D1/D7) user://analytics.json
@@ -7,7 +8,8 @@ const SafeSave := preload("res://scripts/SafeSave.gd")
 
 signal consent_changed(granted: bool)
 
-const ANALYTICS_PATH: String = "user://analytics.json"
+const TestMode := preload("res://scripts/TestMode.gd")
+var ANALYTICS_PATH: String = TestMode.p("user://analytics.json")
 const MAX_RECENT_RUNS: int = 50
 # İleride kendi sunucunuza/Supabase'e göndermek isterseniz HTTPS uç noktasını buraya yazabilirsiniz:
 const TELEMETRY_ENDPOINT: String = ""
@@ -15,7 +17,9 @@ const TELEMETRY_ENDPOINT: String = ""
 var has_consent_decision: bool = false
 var consent_granted: bool = false
 var consent_timestamp: String = ""
+var consent_source: String = "" # "kvkk" | "ump"
 var player_uuid: String = ""
+var _ump_backend: RefCounted = null
 
 var first_day: String = ""
 var sessions_count: int = 0
@@ -61,8 +65,10 @@ const AB_TESTS: Dictionary = {
 	"difficulty_ramp": {"A": 0.0, "B": 1.0, "C": 0.5},
 	# Fever dolum hızı (satır başına). Küçük = Fever daha nadir, daha özel.
 	"fever_charge": {"A": 0.20, "B": 0.10, "C": 0.15},
-	# Sonsuz modlarda tur kombosu çarpanı: [artış, tavan]. A = mevcut, B = daha yavaş, tavan 4.
-	"combo_curve": {"A": [0.45, 6.0], "B": [0.25, 4.0]},
+	# Sonsuz modlarda tur kombosu çarpanı: [artış, tavan]. Tavan 0 = tavansız (7 Aralık 2026, proje sahibi:
+	# kombo büyüdükçe puan da büyüsün, Block Blast gibi). Altın ve lig puanı ödülleri ayrıca tavanlı.
+	# A = hızlı artış, B = yavaş artış.
+	"combo_curve": {"A": [0.45, 0.0], "B": [0.25, 0.0]},
 }
 ## Bot ölçümüne göre önerilen gruplar. Sadece atama yoksa kullanılır: deney gerçek oyuncu verisi gelene kadar
 ## rastgele atamayla sürer (herkesi tek gruba zorlamak deneyi bitirirdi).
@@ -115,20 +121,54 @@ func _notification(what: int) -> void:
 			_save()
 
 
-func set_consent(granted: bool) -> void:
+func set_consent(granted: bool, source: String = "kvkk") -> void:
 	has_consent_decision = true
 	consent_granted = granted
+	consent_source = source
 	consent_timestamp = Time.get_datetime_string_from_system()
 	_initialized = true
 	if consent_granted:
 		_record_session_start(GameState.get_today_key())
-		log_event("kvkk_consent_accepted")
+		log_event("kvkk_consent_accepted", {"source": source})
 		_flush_pending_events()
 	else:
 		_pending_events.clear()
 		clear_telemetry_data(false)
 	_save()
 	consent_changed.emit(consent_granted)
+
+
+## Kişiselleştirilmiş reklam yalnızca açık kullanıcı onayı verildikten sonra açılır.
+func can_request_personalized_ads() -> bool:
+	return has_consent_decision and consent_granted
+
+
+## Birleşik UMP + KVKK onay akışı: kullanıcı aynı şeyi iki kez onaylamaz.
+## on_done(granted: bool) tam bir kez çağrılır.
+func request_consent_flow(on_need_kvkk_ui: Callable, on_done: Callable) -> void:
+	if has_consent_decision:
+		if on_done.is_valid():
+			on_done.call(consent_granted)
+		return
+	if _ump_backend == null:
+		_ump_backend = UmpConsentBackend.new()
+	if _ump_backend.is_available():
+		_ump_backend.request_consent(func(handled_by_ump: bool, granted: bool) -> void:
+			if handled_by_ump:
+				set_consent(granted, "ump")
+				if on_done.is_valid():
+					on_done.call(granted)
+			else:
+				if on_need_kvkk_ui.is_valid():
+					on_need_kvkk_ui.call()
+				elif on_done.is_valid():
+					on_done.call(false)
+		)
+	else:
+		if on_need_kvkk_ui.is_valid():
+			on_need_kvkk_ui.call()
+		elif on_done.is_valid():
+			on_done.call(false)
 
 
 func clear_telemetry_data(reset_consent: bool = false) -> void:

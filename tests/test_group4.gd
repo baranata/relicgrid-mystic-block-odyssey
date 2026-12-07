@@ -77,6 +77,10 @@ func _run() -> void:
 	tm.lang = "tr"
 
 	# Macera kaybı penceresi: güçlü başlık + "Hedefe X puan kaldı"
+	# Grup 12b: bölümün hedefi satır/mücevher olabilir; puan hedefini sabitle
+	game_scene.target_score = 1000
+	game_scene.target_lines = 0
+	game_scene.target_gems = 0
 	game_scene.current_score = maxi(0, game_scene.target_score - 340)
 	game_scene._trigger_game_over()
 	var m_labels: Array[Label] = []

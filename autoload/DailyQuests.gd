@@ -9,7 +9,8 @@ const SafeSave := preload("res://scripts/SafeSave.gd")
 signal quests_updated
 signal quest_completed(text: String)
 
-const SAVE_PATH: String = "user://daily_quests.json"
+const TestMode := preload("res://scripts/TestMode.gd")
+var SAVE_PATH: String = TestMode.p("user://daily_quests.json")
 const QUESTS_PER_DAY: int = 3
 
 ## type: ilerleme türü. targets: [kolay, orta, zor]. text: %d hedefle doldurulur.
@@ -276,27 +277,67 @@ func _save() -> void:
 	_flush_queued_save.call_deferred()
 
 
+## Grup 13: ertelenmiş kayıt arka planda yazılır (bkz. GameState, scripts/AsyncSaveWriter.gd).
+const AsyncSaveWriter := preload("res://scripts/AsyncSaveWriter.gd")
+var async_saves: bool = true
+var _writer: RefCounted = null
+
+
+func _save_writer() -> RefCounted:
+	if _writer == null:
+		_writer = AsyncSaveWriter.new()
+		_writer.on_done = _on_async_save_done
+	return _writer
+
+
+func _on_async_save_done(ok: bool) -> void:
+	last_save_ok = ok
+	if not ok:
+		_on_save_failed()
+
+
+func _poll_save_writer() -> void:
+	if not _save_writer().poll() and is_inside_tree() and get_tree().process_frame.is_connected(_poll_save_writer):
+		get_tree().process_frame.disconnect(_poll_save_writer)
+
+
+func _save_payload() -> Dictionary:
+	return {"day_key": day_key, "quests": quests, "bonus_claimed": bonus_claimed}
+
+
 func _flush_queued_save() -> void:
-	if _save_queued:
+	if not _save_queued:
+		return
+	if not async_saves or not is_inside_tree():
 		_save_now()
+		return
+	_save_queued = false
+	_save_writer().write(SAVE_PATH, _save_payload())
+	if not get_tree().process_frame.is_connected(_poll_save_writer):
+		get_tree().process_frame.connect(_poll_save_writer)
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE or what == NOTIFICATION_PREDELETE:
+		if _writer != null:
+			_writer.join()
 		if _save_queued:
 			_save_now()
 
 
 ## Hemen yazar (testler ve kritik anlar için).
 func _save_now() -> void:
+	_save_writer().join()
 	_save_queued = false
-	var save_ok: bool = SafeSave.write_json(SAVE_PATH, {"day_key": day_key, "quests": quests, "bonus_claimed": bonus_claimed})
+	var save_ok: bool = SafeSave.write_json(SAVE_PATH, _save_payload())
 	last_save_ok = save_ok
 	if not save_ok:
 		_on_save_failed()
 
 
 func _load() -> void:
+	if _writer != null:
+		_writer.join()
 	var parsed: Variant = SafeSave.read_json(SAVE_PATH)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return

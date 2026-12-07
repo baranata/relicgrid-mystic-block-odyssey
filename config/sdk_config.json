@@ -1,0 +1,8 @@
+{
+  "_comment": "Gerçek üretim kimliklerini buraya (veya CI secret ile) girin; debug derlemelerde her zaman Google test kimlikleri kullanılır.",
+  "admob_app_id": "",
+  "admob_rewarded_unit_id": "",
+  "admob_rewarded_interstitial_unit_id": "",
+  "ump_enabled": true,
+  "privacy_policy_url": "https://sasegeyo.github.io/relicgrid-mystic-block-odyssey/GIZLILIK_POLITIKASI"
+}

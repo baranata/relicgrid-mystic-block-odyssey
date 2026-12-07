@@ -6,13 +6,18 @@ const SafeSave := preload("res://scripts/SafeSave.gd")
 
 signal pass_updated
 
-const SAVE_PATH: String = "user://battle_pass.json"
+const TestMode := preload("res://scripts/TestMode.gd")
+var SAVE_PATH: String = TestMode.p("user://battle_pass.json")
 const SEASON_LENGTH_DAYS: int = 28
 const SEASON_EPOCH_DAY: int = 20780 # 2026-11-23 -> Sezon 1 başlangıcı
 const TIER_COUNT: int = 50
 # Kademe başına 650 XP: 28 günlük sezon dengeli bir tempoda tamamlanır.
 const XP_PER_TIER: int = 650
 const MILESTONE_EVERY: int = 5
+## Sezonun 10. gününden sonra ilk kez başlayan oyuncuya ilk 7 gün 1,5x oyun XP telafisi.
+const MID_SEASON_CATCHUP_MIN_DAY: int = 10
+const MID_SEASON_CATCHUP_DAYS: int = 7
+const MID_SEASON_CATCHUP_MULT: float = 1.5
 
 ## Kilometre taşı ödülleri (her 5 kademede bir). Tipler: "coins" (amount), "booster" (id, amount), "theme" (id)
 const FREE_MILESTONES: Dictionary = {
@@ -47,25 +52,65 @@ var claimed_free: Array = []
 var claimed_premium: Array = []
 ## Görev gibi dış kaynaklardan gelen XP'nin işlem kimlikleri (aynı XP iki kez verilmesin, kaybolmasın).
 var applied_xp_txs: Array = []
-const MAX_APPLIED_XP_TXS: int = 200
+const MAX_APPLIED_XP_TXS: int = 1000
+var first_seen_epoch_day: int = -1
+var catchup_until_epoch_day: int = -1
+var _test_epoch_day_override: int = -1
 
 
 func _ready() -> void:
 	_load()
+	_ensure_mid_season_catchup()
 	_sync_season()
 
 
 # --- SEZON ---
 
+## Testlerde saatin ileri/geri alınmasını taklit etmek için gün kaydırması (oyunda hep 0).
+var debug_day_offset: int = 0
+
+
+func _current_epoch_day() -> int:
+	if _test_epoch_day_override >= 0:
+		return _test_epoch_day_override
+	return int((int(Time.get_unix_time_from_system()) + debug_day_offset * 86400) / 86400)
+
+
+func get_season_day() -> int:
+	var elapsed: int = maxi(0, _current_epoch_day() - SEASON_EPOCH_DAY)
+	return (elapsed % SEASON_LENGTH_DAYS) + 1
+
+
+func _ensure_mid_season_catchup() -> void:
+	if first_seen_epoch_day >= 0:
+		return
+	var today: int = _current_epoch_day()
+	first_seen_epoch_day = today
+	if get_season_day() > MID_SEASON_CATCHUP_MIN_DAY:
+		catchup_until_epoch_day = today + MID_SEASON_CATCHUP_DAYS
+	else:
+		catchup_until_epoch_day = -1
+	_save()
+
+
+func get_game_xp_multiplier() -> float:
+	var today: int = _current_epoch_day()
+	if catchup_until_epoch_day > 0 and today >= first_seen_epoch_day and today < catchup_until_epoch_day:
+		return MID_SEASON_CATCHUP_MULT
+	return 1.0
+
+
+func _apply_xp_multiplier(base_xp: int) -> int:
+	return int(round(float(base_xp) * get_game_xp_multiplier()))
+
+
 func get_current_season_id() -> int:
-	var unix_now: int = int(Time.get_unix_time_from_system())
-	var day_index: int = int(unix_now / 86400)
+	var day_index: int = _current_epoch_day()
 	return maxi(1, int((day_index - SEASON_EPOCH_DAY) / SEASON_LENGTH_DAYS) + 1)
 
 
 func get_days_left() -> int:
-	var unix_now: int = int(Time.get_unix_time_from_system())
-	var day_index: int = int(unix_now / 86400)
+	var day_index: int = _current_epoch_day()
 	var elapsed: int = maxi(0, day_index - SEASON_EPOCH_DAY)
 	return SEASON_LENGTH_DAYS - (elapsed % SEASON_LENGTH_DAYS)
 
@@ -74,19 +119,75 @@ func _sync_season() -> void:
 	var cur: int = get_current_season_id()
 	# Sadece yeni sezona GEÇERKEN sıfırla. Saat geri alınınca (season_id > cur) parası ödenmiş
 	# premium ve kazanılan XP silinmesin.
-	if season_id >= cur:
+	if season_id == cur:
+		return
+	if season_id > cur:
+		# Saat geri alındı. Daha önce oynanmış bu sezonun kaydı varsa onu geri getir
+		# (ör. saat kazayla ileri gidip geri alındı: ücretli premium ve ilerleme geri gelir).
+		# Kaydı yoksa mevcut sezon olduğu gibi kalır (premium ve XP silinmez).
+		if season_archive.has(str(cur)):
+			_archive_current()
+			_restore_archived(cur)
+			_save()
 		return
 	# Önceki sezondan kazanılıp alınmamış ödüller varsa kaybolmasın, otomatik dağıt
 	# DİKKAT: claim_all() burada çağrılmaz; o da _sync_season() çağırır ve sonsuz döngü olur
 	# (sezon değişince oyun çöküyordu). Sezon numarasına dokunmayan iç fonksiyon kullanılır.
 	if season_id > 0 and xp > 0:
 		_claim_all_no_sync()
-	season_id = cur
-	xp = 0
-	premium = false
-	claimed_free = []
-	claimed_premium = []
+	if season_id > 0:
+		_archive_current()
+	if season_archive.has(str(cur)):
+		_restore_archived(cur)
+	else:
+		season_id = cur
+		xp = 0
+		premium = false
+		claimed_free = []
+		claimed_premium = []
 	_save()
+
+
+## Son oynanan sezonların durumu (en fazla SEASON_ARCHIVE_MAX). Saat ileri-geri oynarsa
+## ücretli premium ve ilerleme kaybolmasın, alınmış ödüller ikinci kez alınamasın diye.
+const SEASON_ARCHIVE_MAX: int = 3
+var season_archive: Dictionary = {}
+
+
+func _archive_current() -> void:
+	if season_id <= 0:
+		return
+	season_archive[str(season_id)] = {
+		"xp": xp, "premium": premium,
+		"claimed_free": claimed_free.duplicate(), "claimed_premium": claimed_premium.duplicate(),
+	}
+	while season_archive.size() > SEASON_ARCHIVE_MAX:
+		var oldest: String = ""
+		for k in season_archive.keys():
+			if oldest == "" or int(k) < int(oldest):
+				oldest = k
+		season_archive.erase(oldest)
+
+
+func _restore_archived(sid: int) -> void:
+	var a: Dictionary = season_archive.get(str(sid), {})
+	season_archive.erase(str(sid))
+	season_id = sid
+	xp = maxi(0, SafeSave.as_int(a, "xp", 0))
+	premium = SafeSave.as_bool(a, "premium", false)
+	claimed_free = _tiers_from(a.get("claimed_free", []))
+	claimed_premium = _tiers_from(a.get("claimed_premium", []))
+
+
+static func _tiers_from(raw: Variant) -> Array:
+	var out: Array = []
+	if typeof(raw) == TYPE_ARRAY:
+		for t in raw:
+			if typeof(t) in [TYPE_INT, TYPE_FLOAT] and not is_nan(float(t)) and not is_inf(float(t)):
+				var ti: int = int(t)
+				if ti >= 1 and ti <= TIER_COUNT and not out.has(ti):
+					out.append(ti)
+	return out
 
 
 # --- İLERLEME ---
@@ -116,8 +217,8 @@ func award_game_xp(total_score: int, won: bool, stars: int = 0, first_daily: boo
 	_sync_season()
 	if total_score <= already_rewarded_score and not won:
 		return 0
-	var total_xp: int = _total_game_xp(total_score, won, stars, first_daily)
-	var prev_xp: int = _total_game_xp(already_rewarded_score, false, 0, false) if already_rewarded_score > 0 else 0
+	var total_xp: int = _apply_xp_multiplier(_total_game_xp(total_score, won, stars, first_daily))
+	var prev_xp: int = _apply_xp_multiplier(_total_game_xp(already_rewarded_score, false, 0, false)) if already_rewarded_score > 0 else 0
 	var gained: int = maxi(0, total_xp - prev_xp)
 	if gained <= 0:
 		return 0
@@ -341,7 +442,10 @@ func _save_now() -> void:
 		"premium": premium,
 		"claimed_free": claimed_free,
 		"claimed_premium": claimed_premium,
-		"applied_xp_txs": applied_xp_txs
+		"applied_xp_txs": applied_xp_txs,
+		"season_archive": season_archive,
+		"first_seen_epoch_day": first_seen_epoch_day,
+		"catchup_until_epoch_day": catchup_until_epoch_day
 	})
 	last_save_ok = save_ok
 	if not save_ok:
@@ -356,6 +460,8 @@ func _load() -> void:
 	season_id = SafeSave.as_int(data, "season_id", -1)
 	xp = maxi(0, SafeSave.as_int(data, "xp", 0))
 	premium = SafeSave.as_bool(data, "premium", false)
+	first_seen_epoch_day = SafeSave.as_int(data, "first_seen_epoch_day", -1)
+	catchup_until_epoch_day = SafeSave.as_int(data, "catchup_until_epoch_day", -1)
 	claimed_free = []
 	var raw_free: Variant = data.get("claimed_free", [])
 	if typeof(raw_free) == TYPE_ARRAY:
@@ -370,14 +476,14 @@ func _load() -> void:
 		for v in raw_tx:
 			if typeof(v) == TYPE_STRING and not applied_xp_txs.has(v):
 				applied_xp_txs.append(v)
-	claimed_premium = []
-	var raw_prem: Variant = data.get("claimed_premium", [])
-	if typeof(raw_prem) == TYPE_ARRAY:
-		for t in raw_prem:
-			if typeof(t) in [TYPE_INT, TYPE_FLOAT] and not is_nan(float(t)) and not is_inf(float(t)):
-				var ti: int = int(t)
-				if ti >= 1 and ti <= TIER_COUNT and not claimed_premium.has(ti):
-					claimed_premium.append(ti)
+	claimed_premium = _tiers_from(data.get("claimed_premium", []))
+	season_archive = {}
+	var raw_arch: Variant = data.get("season_archive", {})
+	if typeof(raw_arch) == TYPE_DICTIONARY:
+		for k in (raw_arch as Dictionary).keys():
+			var v: Variant = raw_arch[k]
+			if typeof(k) == TYPE_STRING and str(k).is_valid_int() and int(k) > 0 and typeof(v) == TYPE_DICTIONARY:
+				season_archive[str(k)] = v
 
 
 ## Kayıt yazılamadıysa (ör. depolama dolu) veri bellekte kalır; 2 sn sonra ve uygulama

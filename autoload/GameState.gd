@@ -6,7 +6,8 @@ const SafeSave := preload("res://scripts/SafeSave.gd")
 
 signal state_updated
 
-const SAVE_PATH: String = "user://relicgrid_save.json"
+const TestMode := preload("res://scripts/TestMode.gd")
+var SAVE_PATH: String = TestMode.p("user://relicgrid_save.json")
 const MAX_CAMPAIGN_STAGE: int = 200
 
 enum PlayMode {
@@ -119,6 +120,9 @@ var last_daily_completed_key: String = "" # "YYYY-MM-DD"
 var mosaic_week_id: String = ""
 var mosaic_week_days: Array[bool] = [false, false, false, false, false, false, false] # Pzt..Paz (0..6)
 
+const LEAGUE_PROMOTION_BP_XP: int = 150
+const MYSTIC_TITLE_ID: String = "Mistik Usta"
+
 # Haftalık, Aylık ve Top Lig verileri
 var weekly_key: String = ""
 var weekly_points: int = 0
@@ -126,6 +130,14 @@ var monthly_key: String = ""
 var monthly_points: int = 0
 var all_time_points: int = 0
 var cohort_tier_index: int = 0 # 0: Bronz .. 4: Mistik
+## Terfi sonrası 1 haftalık düşme koruması (yalnızca bu hafta kimliğinde geçerli, art arda kazanılmaz).
+var cohort_demotion_shield_week: String = ""
+## Cuma–Pazar ilk kez başlayan oyuncunun deneme haftası kimliği (o hafta düşme yok).
+var cohort_trial_week: String = ""
+## Mistik lige ilk kez ulaşınca açılan kalıcı unvan ("Mistik Usta").
+var player_title: String = ""
+## Testler için hafta günü geçersiz kılma (-1 = sistem saati, 0=Pzt .. 6=Paz).
+var _test_weekday_override: int = -1
 ## Biten haftanın özeti (lig sırası, terfi/düşme, ödüller). Ana menü bir kez gösterir, sonra silinir.
 var week_summary: Dictionary = {}
 var player_callsign: String = "Mistik Mimar"
@@ -154,7 +166,7 @@ var stat_total_score: int = 0
 var claimed_achievements: Array = []
 
 ## Tek seferlik ödül işlemlerinin (günlük görev, sezon kartı, reklam yolu) tekrar uygulanmasını engeller.
-const MAX_APPLIED_REWARD_TXS: int = 200
+const MAX_APPLIED_REWARD_TXS: int = 1000
 var applied_reward_txs: Array = []
 
 const ACHIEVEMENTS: Array = [
@@ -279,6 +291,8 @@ func get_current_month_id() -> String:
 
 
 func get_today_weekday_index() -> int:
+	if _test_weekday_override >= 0:
+		return clampi(_test_weekday_override, 0, 6)
 	var d: Dictionary = get_today_dict()
 	var wd: int = int(d.get("weekday", 1))
 	if wd == 0:
@@ -301,17 +315,58 @@ func _sync_calendar_states() -> void:
 	if is_week_after(cur_week, weekly_key):
 		# Hafta kapanışı: rakipler haftanın sonundaki puanlarıyla karşılaştırılır (day_progress=1.0).
 		# Eskiden bugünün (Pazartesi) düşük ilerlemesi kullanılıyordu: tek oyunla lig atlanıyordu.
-		# 0 puanla kapatan oyuncu da sıralamaya girer, yani düşebilir.
-		if weekly_key != "":
+		# 0 puanla kapatan oyuncu da sıralamaya girer, yani düşebilir (koruma veya deneme haftası yoksa).
+		if weekly_key == "":
+			# İlk kez haftaya giren oyuncu: Cuma-Pazar (4..6) ise deneme haftası sayılır.
+			if get_today_weekday_index() >= 4:
+				cohort_trial_week = cur_week
+		else:
+			var closed_week: String = weekly_key
 			var old_tier: int = cohort_tier_index
-			var prev_rank: int = compute_player_rank_in_cohort(weekly_key, cohort_tier_index, weekly_points, 1.0)
+			var prev_rank: int = compute_player_rank_in_cohort(closed_week, cohort_tier_index, weekly_points, 1.0)
+			var was_shielded: bool = (cohort_demotion_shield_week != "" and cohort_demotion_shield_week == closed_week)
+			var was_trial: bool = (cohort_trial_week != "" and cohort_trial_week == closed_week)
+			var shield_saved: bool = false
+			var shield_granted: bool = false
+			var bp_xp_granted: int = 0
+			var title_unlocked: String = ""
 			if prev_rank <= 5 and cohort_tier_index < LEAGUE_TIERS.size() - 1:
 				cohort_tier_index += 1
+				# Düşme koruması: yeni terfi eden oyuncu terfi ettiği ilk hafta düşmez, art arda kazanılamaz.
+				if not was_shielded:
+					cohort_demotion_shield_week = cur_week
+					shield_granted = true
+				else:
+					cohort_demotion_shield_week = ""
+				if BattlePass.add_bonus_xp_once("league:" + closed_week, LEAGUE_PROMOTION_BP_XP):
+					bp_xp_granted = LEAGUE_PROMOTION_BP_XP
+				if cohort_tier_index >= LEAGUE_TIERS.size() - 1 and player_title == "":
+					player_title = MYSTIC_TITLE_ID
+					title_unlocked = MYSTIC_TITLE_ID
 			elif prev_rank >= 13 and cohort_tier_index > 0:
-				cohort_tier_index -= 1
+				if was_shielded:
+					shield_saved = true
+				elif not was_trial:
+					cohort_tier_index -= 1
+				cohort_demotion_shield_week = ""
+			else:
+				cohort_demotion_shield_week = ""
+			if was_trial:
+				cohort_trial_week = ""
 			var reward: int = league_week_reward(prev_rank, old_tier) if weekly_points > 0 else 0
 			coins += reward
-			week_summary = {"rank": prev_rank, "from": old_tier, "to": cohort_tier_index, "coins": reward, "points": weekly_points}
+			week_summary = {
+				"rank": prev_rank,
+				"from": old_tier,
+				"to": cohort_tier_index,
+				"coins": reward,
+				"points": weekly_points,
+				"shield_granted": shield_granted,
+				"shield_saved": shield_saved,
+				"trial_week": was_trial,
+				"bp_xp": bp_xp_granted,
+				"title_unlocked": title_unlocked
+			}
 			AnalyticsManager.log_event("league_week_closed", {"rank": prev_rank, "from": old_tier, "to": cohort_tier_index, "points": weekly_points})
 		weekly_key = cur_week
 		weekly_points = 0
@@ -370,6 +425,41 @@ func league_week_reward(rank: int, tier_idx: int) -> int:
 			base = int(r["coins"])
 			break
 	return int(round(float(base) * (1.0 + 0.25 * float(clampi(tier_idx, 0, LEAGUE_TIERS.size() - 1)))))
+
+
+func has_demotion_shield() -> bool:
+	return cohort_demotion_shield_week != "" and cohort_demotion_shield_week == get_current_week_id()
+
+
+func is_in_trial_week() -> bool:
+	return cohort_trial_week != "" and cohort_trial_week == get_current_week_id()
+
+
+func is_player_in_promotion_zone() -> bool:
+	if weekly_points <= 0 or cohort_tier_index >= LEAGUE_TIERS.size() - 1:
+		return false
+	for e in get_cohort_standings():
+		if bool(e.get("is_player", false)):
+			return int(e.get("rank", 99)) <= 5
+	return false
+
+
+func get_league_badge_info() -> Dictionary:
+	if not week_summary.is_empty():
+		return {"count": 1, "text": ""}
+	if is_player_in_promotion_zone():
+		return {"count": 0, "text": "!"}
+	return {"count": 0, "text": ""}
+
+
+func get_claimable_clan_chest_count() -> int:
+	if not is_in_clan():
+		return 0
+	var count: int = 0
+	for i in range(CLAN_CHEST_GOALS.size()):
+		if can_claim_clan_chest(i):
+			count += 1
+	return count
 
 
 ## Ana menü için: biten haftanın özetini verir ve siler.
@@ -1127,13 +1217,47 @@ func save_game() -> void:
 	_flush_queued_save.call_deferred()
 
 
+## Grup 13: ertelenmiş kayıt arka plan iş parçacığında yazılır (scripts/AsyncSaveWriter.gd); oyun karesi
+## dosya işlemini beklemez. Anlık kayıt (save_game_now), okuma ve uygulama kapanışı önce yazmanın bitmesini bekler.
+const AsyncSaveWriter := preload("res://scripts/AsyncSaveWriter.gd")
+var async_saves: bool = true
+var _writer: RefCounted = null
+
+
+func _save_writer() -> RefCounted:
+	if _writer == null:
+		_writer = AsyncSaveWriter.new()
+		_writer.on_done = _on_async_save_done
+	return _writer
+
+
+func _on_async_save_done(ok: bool) -> void:
+	last_save_ok = ok
+	if not ok:
+		_on_save_failed()
+
+
+func _poll_save_writer() -> void:
+	if not _save_writer().poll() and is_inside_tree() and get_tree().process_frame.is_connected(_poll_save_writer):
+		get_tree().process_frame.disconnect(_poll_save_writer)
+
+
 func _flush_queued_save() -> void:
-	if _save_queued:
+	if not _save_queued:
+		return
+	if not async_saves or not is_inside_tree():
 		save_game_now()
+		return
+	_save_queued = false
+	_save_writer().write(SAVE_PATH, _build_save_payload())
+	if not get_tree().process_frame.is_connected(_poll_save_writer):
+		get_tree().process_frame.connect(_poll_save_writer)
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE or what == NOTIFICATION_PREDELETE:
+		if _writer != null:
+			_writer.join()
 		if _save_queued:
 			save_game_now()
 
@@ -1144,7 +1268,16 @@ func _save_now() -> void:
 
 ## Hemen yazar (testler ve kritik anlar için).
 func save_game_now() -> void:
+	_save_writer().join()  # arka planda süren yazma önce bitsin (eski veri yeniyi ezmesin)
 	_save_queued = false
+	var payload: Dictionary = _build_save_payload()
+	var save_ok: bool = SafeSave.write_json(SAVE_PATH, payload)
+	last_save_ok = save_ok
+	if not save_ok:
+		_on_save_failed()
+
+
+func _build_save_payload() -> Dictionary:
 	var payload: Dictionary = {
 		"version": 2,
 		"unlocked_stage": unlocked_stage,
@@ -1174,6 +1307,9 @@ func save_game_now() -> void:
 		"monthly_points": monthly_points,
 		"all_time_points": all_time_points,
 		"cohort_tier_index": cohort_tier_index,
+		"cohort_demotion_shield_week": cohort_demotion_shield_week,
+		"cohort_trial_week": cohort_trial_week,
+		"player_title": player_title,
 		"week_summary": week_summary,
 		"player_callsign": player_callsign,
 		"clan_id": clan_id,
@@ -1195,13 +1331,12 @@ func save_game_now() -> void:
 		"claimed_achievements": claimed_achievements,
 		"applied_reward_txs": applied_reward_txs
 	}
-	var save_ok: bool = SafeSave.write_json(SAVE_PATH, payload)
-	last_save_ok = save_ok
-	if not save_ok:
-		_on_save_failed()
+	return payload
 
 
 func load_save() -> void:
+	if _writer != null:
+		_writer.join()
 	var parsed: Variant = SafeSave.read_json(SAVE_PATH)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
@@ -1256,6 +1391,9 @@ func load_save() -> void:
 	monthly_points = maxi(0, SafeSave.as_int(data, "monthly_points", 0))
 	all_time_points = maxi(maxi(weekly_points, monthly_points), SafeSave.as_int(data, "all_time_points", 0))
 	cohort_tier_index = clampi(SafeSave.as_int(data, "cohort_tier_index", 0), 0, LEAGUE_TIERS.size() - 1)
+	cohort_demotion_shield_week = SafeSave.as_str(data, "cohort_demotion_shield_week", "")
+	cohort_trial_week = SafeSave.as_str(data, "cohort_trial_week", "")
+	player_title = SafeSave.as_str(data, "player_title", "")
 	var ws: Variant = data.get("week_summary", {})
 	week_summary = ws if ws is Dictionary else {}
 	player_callsign = SafeSave.as_str(data, "player_callsign", "Mistik Mimar")

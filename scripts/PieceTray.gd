@@ -42,6 +42,7 @@ var _interaction_locked: bool = false
 
 var _dragging_slot: int = -1
 var _is_touch_drag: bool = false
+var _drag_touch_index: int = -1
 var _drag_pointer_global: Vector2 = Vector2.ZERO
 var _grab_pointer_start: Vector2 = Vector2.ZERO
 var _drag_scale: float = 1.0
@@ -103,6 +104,7 @@ func setup_tray(board: GridBoard, seed_val: int, max_tier: int, is_special: bool
 	record_zone = false
 	_combo_rescue_piece_given = false
 	_dragging_slot = -1
+	_drag_touch_index = -1
 	_return_anim_slot = -1
 	_interaction_locked = false
 	slots = [{}, {}, {}]
@@ -138,6 +140,7 @@ func set_rotate_targeting(active: bool) -> void:
 	rotate_mode_active = active
 	if active and _dragging_slot >= 0:
 		_dragging_slot = -1
+		_drag_touch_index = -1
 		if grid_board != null:
 			grid_board.clear_ghost_preview()
 	queue_redraw()
@@ -147,6 +150,7 @@ func set_interaction_locked(locked: bool) -> void:
 	_interaction_locked = locked
 	if locked and _dragging_slot >= 0:
 		_dragging_slot = -1
+		_drag_touch_index = -1
 		if grid_board != null:
 			grid_board.clear_ghost_preview()
 		queue_redraw()
@@ -186,17 +190,11 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 		tier_filtered = all_shapes
 
 	var dda_t: float = clampf((float(current_score_hint) - 300.0) / 5700.0, 0.0, 1.0)
-	var ice_chance: float = lerpf(0.12, 0.26, dda_t)
-	var bomb_chance: float = lerpf(0.05, 0.13, dda_t)
-	var bomb_counter: int = int(round(lerpf(9.0, 7.0, dda_t)))
-	var max_bombs: int = 1 if dda_t < 0.55 else 2
 
 	var occupancy: float = 0.0
-	var current_bombs: int = 0
 	var planned: Array = []
 	if grid_board != null:
 		occupancy = grid_board.get_occupancy_ratio()
-		current_bombs = grid_board.get_bomb_count()
 		# Kombo kurtarıcı sınırı sadece usta oyunda (200 hamleden sonra): zayıf oyuncu etkilenmesin.
 		var in_combo_chain: bool = (grid_board.streak_count >= 1 or grid_board.combo_paused) and current_moves_hint >= int(RAMP_START_MOVES)
 		if not in_combo_chain:
@@ -233,35 +231,22 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 		else:
 			chosen_shape = _pick_weighted_shape(tier_filtered, occupancy, dda_t)
 
-		var specs: Dictionary = {}
-		if special_mode:
-			var roll_spec: float = _rng.randf()
-			if current_bombs < max_bombs and roll_spec < bomb_chance:
-				specs = {"type": "bomb", "value": bomb_counter}
-				current_bombs += 1
-			elif roll_spec < bomb_chance + ice_chance:
-				specs = {"type": "ice", "value": 2}
+		# Grup 12b: tepsiden buzlu/bombalı parça gelmez (engeller kaldırıldı).
 		# Sürpriz YILDIRIM Süper Bloğu: Her ~3 tepside bir 1 parçaya düşer (+ çapraz patlatma!)
-		if specs.is_empty() and i == 1 and _rng.randf() < 0.15:
+		var specs: Dictionary = {}
+		if i == 1 and _rng.randf() < 0.15:
 			specs = {"type": "lightning"}
 
 		var make_special: bool = special_mode and specs.is_empty() and (_rng.randf() < 0.28)
 		slots[i] = PieceLibrary.create_piece_instance(chosen_shape, _rng, make_special, specs)
+		# Mücevher hedefli bölümlerde bazı parçalar mücevher taşır (rastgele bir hücresinde).
+		if grid_board != null and grid_board.gem_rate > 0.0 and _rng.randf() < grid_board.gem_rate:
+			slots[i]["gem"] = _rng.randi_range(0, (slots[i]["cells"] as Array).size() - 1)
 		_slot_spawn_scales[i] = 0.90
 
 	if grid_board != null:
 		var snap_final: Dictionary = _board_snapshot()
 		var ev_final: Dictionary = _sim_eval_tray_deep(snap_final, slots)
-		if last_plan_solvable and not bool(ev_final["solvable"]):
-			# Sonradan eklenen buz/bomba özelliği çözülebilirliği bozduysa önce buzu, gerekirse bombayı kaldır
-			for strip_type in ["ice", "bomb"]:
-				for i in range(SLOT_COUNT):
-					var sp: Dictionary = slots[i].get("specs", {})
-					if str(sp.get("type", "")) == strip_type:
-						slots[i]["specs"] = {}
-				ev_final = _sim_eval_tray_deep(snap_final, slots)
-				if bool(ev_final["solvable"]):
-					break
 		last_plan_solvable = bool(ev_final["solvable"])
 		last_plan_moves = ev_final["moves"]
 		last_search = str(ev_final.get("search", "greedy"))
@@ -326,10 +311,13 @@ func export_tray_slots() -> Array:
 			"color": str(s.get("palette_id", "jade")),
 			"rune_id": int(s.get("rune_id", 0)),
 			"special_rune": bool(s.get("special_rune", false)),
-			"specs": s.get("specs", {})
+			"specs": s.get("specs", {}),
+			"gem": int(s.get("gem", -1))
 		})
 	return out
 
+
+const _SS := preload("res://scripts/SafeSave.gd")
 
 func import_tray_slots(saved_slots: Array) -> void:
 	slots = [{}, {}, {}]
@@ -337,29 +325,30 @@ func import_tray_slots(saved_slots: Array) -> void:
 		if typeof(item_var) != TYPE_DICTIONARY:
 			continue
 		var item: Dictionary = item_var
-		var idx: int = int(item.get("slot_index", -1))
+		var idx: int = _SS.as_int(item, "slot_index", -1)
 		if idx < 0 or idx >= SLOT_COUNT:
 			continue
 		var cells_arr: Array[Vector2i] = []
 		var raw_cells: Variant = item.get("cells", [])
 		if typeof(raw_cells) == TYPE_ARRAY:
 			for pair in raw_cells:
-				if typeof(pair) == TYPE_ARRAY and pair.size() >= 2:
-					cells_arr.append(Vector2i(int(pair[0]), int(pair[1])))
+				if typeof(pair) == TYPE_ARRAY and pair.size() >= 2 and typeof(pair[0]) in [TYPE_INT, TYPE_FLOAT] and typeof(pair[1]) in [TYPE_INT, TYPE_FLOAT]:
+					cells_arr.append(Vector2i(clampi(int(pair[0]), 0, 4), clampi(int(pair[1]), 0, 4)))
 		if cells_arr.is_empty():
 			cells_arr.append(Vector2i(0, 0))
 		var norm: Array[Vector2i] = PieceLibrary.normalize_cells(cells_arr)
 		var b: Vector2i = PieceLibrary.compute_bounds(norm)
 		slots[idx] = {
-			"id": str(item.get("shape_id", "mono_1")),
+			"id": _SS.as_str(item, "shape_id", "mono_1"),
 			"tier": 0,
 			"cells": norm,
 			"width": b.x,
 			"height": b.y,
-			"palette_id": str(item.get("color", "jade")),
-			"rune_id": int(item.get("rune_id", 0)),
-			"special_rune": bool(item.get("special_rune", false)),
-			"specs": item.get("specs", {}) if typeof(item.get("specs", {})) == TYPE_DICTIONARY else {}
+			"palette_id": _SS.as_str(item, "color", "jade"),
+			"rune_id": _SS.as_int(item, "rune_id", 0),
+			"special_rune": _SS.as_bool(item, "special_rune", false),
+			"specs": item.get("specs", {}) if typeof(item.get("specs", {})) == TYPE_DICTIONARY else {},
+			"gem": clampi(_SS.as_int(item, "gem", -1), -1, norm.size() - 1)
 		}
 		_slot_spawn_scales[idx] = 1.0
 	queue_redraw()
@@ -444,7 +433,7 @@ func _gui_input(event: InputEvent) -> void:
 			if rotate_mode_active:
 				_try_rotate_at(st.position)
 			else:
-				_try_begin_drag(st.position, get_global_transform() * st.position, true)
+				_try_begin_drag(st.position, get_global_transform() * st.position, true, st.index)
 			accept_event()
 
 
@@ -474,6 +463,33 @@ func _try_rotate_at(local_pos: Vector2) -> void:
 	piece_rotated.emit()
 
 
+func _try_rotate_dragging_piece() -> bool:
+	if _dragging_slot < 0 or _dragging_slot >= SLOT_COUNT:
+		return false
+	var piece: Dictionary = slots[_dragging_slot]
+	if piece.is_empty():
+		return false
+	if GameState.get_booster_count("rotate") <= 0:
+		AudioManager.play_invalid()
+		return false
+	var cells_arr: Array[Vector2i] = []
+	for p in piece["cells"]:
+		cells_arr.append(p as Vector2i)
+	if PieceLibrary.is_rotationally_symmetric(cells_arr):
+		AudioManager.play_invalid()
+		symmetric_rotate_rejected.emit()
+		return false
+	var rot: Array[Vector2i] = PieceLibrary.rotate_cells_90(cells_arr)
+	var b: Vector2i = PieceLibrary.compute_bounds(rot)
+	piece["cells"] = rot
+	piece["width"] = b.x
+	piece["height"] = b.y
+	AudioManager.play_booster()
+	_update_drag(_drag_pointer_global)
+	piece_rotated.emit()
+	return true
+
+
 func _input(event: InputEvent) -> void:
 	if _dragging_slot < 0:
 		return
@@ -483,32 +499,52 @@ func _input(event: InputEvent) -> void:
 	var to_canvas: Transform2D = get_viewport().get_canvas_transform().affine_inverse()
 
 	if event is InputEventMouseMotion:
+		if _is_touch_drag and _drag_touch_index >= 0:
+			return
 		var mm: InputEventMouseMotion = event
 		_update_drag(to_canvas * mm.position)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		var sd: InputEventScreenDrag = event
+		if _is_touch_drag and _drag_touch_index >= 0 and sd.index != _drag_touch_index:
+			# İkinci parmağın sürüklemesi aktif parçayı zıplatmasın
+			get_viewport().set_input_as_handled()
+			return
 		_is_touch_drag = true
+		if _drag_touch_index < 0:
+			_drag_touch_index = sd.index
 		_update_drag(to_canvas * sd.position)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
+		if _is_touch_drag and _drag_touch_index >= 0:
+			return
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			_finish_drag(to_canvas * mb.position)
 			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenTouch:
 		var st: InputEventScreenTouch = event
-		if not st.pressed:
+		if st.pressed:
+			# Multi-touch: sürüklerken ikinci parmakla dokununca parçayı döndür (Döndür güçlendiricisi varsa)
+			if _is_touch_drag and _drag_touch_index >= 0 and st.index != _drag_touch_index:
+				_try_rotate_dragging_piece()
+				get_viewport().set_input_as_handled()
+		else:
+			# Yalnızca sürüklemeyi başlatan parmak kalkınca bırak; ikinci parmak kalkışı sürüklemeyi kesmesin
+			if _drag_touch_index >= 0 and st.index != _drag_touch_index:
+				get_viewport().set_input_as_handled()
+				return
 			_finish_drag(to_canvas * st.position)
 			get_viewport().set_input_as_handled()
 
 
-func _try_begin_drag(local_pos: Vector2, global_pos: Vector2, is_touch: bool) -> void:
+func _try_begin_drag(local_pos: Vector2, global_pos: Vector2, is_touch: bool, touch_index: int = -1) -> void:
 	var idx: int = _find_closest_hit_slot(local_pos)
 	if idx < 0:
 		return
 	_dragging_slot = idx
 	_is_touch_drag = is_touch
+	_drag_touch_index = touch_index if is_touch else -1
 	_return_anim_slot = -1
 	_drag_pointer_global = global_pos
 	_grab_pointer_start = global_pos
@@ -564,6 +600,7 @@ func _finish_drag(global_pointer: Vector2) -> void:
 	var piece: Dictionary = slots[slot_idx]
 	var visual: Vector2 = _get_drag_visual_global()
 	_dragging_slot = -1
+	_drag_touch_index = -1
 
 	var placed_ok: bool = false
 	var summary: Dictionary = {}
@@ -682,6 +719,8 @@ func _draw_piece_centered(
 			draw_rect(r, Color(0, 0, 0, alpha), true)
 		else:
 			PieceLibrary.draw_relic_tile(self, r, pal_id, rune_id, alpha, 0.15, is_spec and idx == 0)
+			if idx == int(piece.get("gem", -1)):
+				PieceLibrary.draw_gem(self, r.get_center(), tile_sz * 0.32, alpha, pulse)
 			if idx == 0 and spec_type != "":
 				var c: Vector2 = r.get_center()
 				if spec_type == "lightning":
@@ -716,7 +755,16 @@ func _draw_piece_centered(
 const PLAN_CANDIDATES: int = 10
 const BIG_SHAPES: Array = ["sq_3x3", "penta_h", "penta_v", "big_l_bl", "big_l_br", "big_l_tl", "big_l_tr", "rect_2x3", "rect_3x2", "plus_5", "big_t", "u_up", "u_down"]
 ## Orijinal Block Blast klasik havuzunda olmayan hantal tuzak şekiller (Normal Sonsuzda hariç tutulur)
-const AWKWARD_ENDLESS_SHAPES: Array = ["plus_5", "u_up", "u_down", "big_t", "steps_5", "diag_3_a", "diag_3_b"]
+const AWKWARD_ENDLESS_SHAPES: Array = ["plus_5", "u_up", "u_down", "big_t"]
+
+
+## Grup 13: _plan_tray boyunca aynı tahtadan başlayan yerleştirmelerin önbelleği (bkz. _sim_eval_tray).
+var _plan_board: Dictionary = {}
+## Testler önbelleği kapatıp aynı sonucu verdiğini doğrular.
+var plan_memo_enabled: bool = true
+## Ölçüm için: kaç kez tek parça taraması yapıldı (tools/perf_refill.gd okur).
+var sim_scan_count: int = 0
+var _prefix_memo: Dictionary = {}
 
 
 func _board_snapshot() -> Dictionary:
@@ -736,6 +784,7 @@ func _sim_apply(b: Dictionary, sh_cells: Array, ax: int, ay: int, specs: Diction
 ## Parça için en iyi yer: sıfır dizi tahsisiyle (önbellekli PackedInt32Array) çalışır.
 ## out_list verilirse tüm geçerli konumlar {x, y, lines, score} olarak eklenir (derin arama için).
 func _sim_best_move(b: Dictionary, sh: Dictionary, out_list: Variant = null) -> Dictionary:
+	sim_scan_count += 1
 	var R: int = b["R"]
 	var C: int = b["C"]
 	var sh_cells: Array = sh["cells"]
@@ -804,31 +853,79 @@ func _sim_best_move(b: Dictionary, sh: Dictionary, out_list: Variant = null) -> 
 
 
 ## Bir 3'lü set: 6 permütasyonla ortak BoardSim üzerinden yerleşebilirliği ve temizleme potansiyelini ölçer.
+## Grup 13 (hız): aynı plan içinde aynı tahtadan başlayan ilk 1-2 yerleştirmenin sonucu (_prefix_memo)
+## saklanır. Adaylar ve permütasyonlar aynı ön ekleri çok tekrar ettiği için boş tahtada tarama sayısı
+## büyük ölçüde düşer. Sonuç birebir aynıdır: aynı durumdan aynı hamle hesaplanır (BoardSim belirlenimci).
 func _sim_eval_tray(b: Dictionary, shapes: Array) -> Dictionary:
 	var orders: Array = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
 	var best: Dictionary = {"solvable": false, "lines": 0, "placed": 0, "moves": []}
+	var use_memo: bool = plan_memo_enabled and is_same(b, _plan_board) and shapes.size() == 3
+	var keys: Array = []
+	if use_memo:
+		for sh in shapes:
+			if (sh as Dictionary).is_empty():
+				use_memo = false
+				break
+			keys.append(_memo_key(sh))
 	for order in orders:
-		var sim: Dictionary = BoardSim.clone_state(b)
+		var sim: Dictionary = {}
 		var placed: int = 0
 		var lines: int = 0
 		var moves: Array = []
-		for idx in order:
-			var sh: Dictionary = shapes[idx]
-			if sh.is_empty():
-				continue
-			var mv: Dictionary = _sim_best_move(sim, sh)
-			if mv.is_empty():
-				break
-			var specs: Dictionary = sh.get("specs", {}) if typeof(sh.get("specs", {})) == TYPE_DICTIONARY else {}
-			lines += _sim_apply(sim, sh["cells"], int(mv["x"]), int(mv["y"]), specs)
-			moves.append({"slot": idx, "x": int(mv["x"]), "y": int(mv["y"])})
-			placed += 1
+		var start_pos: int = 0
+		var broken: bool = false
+		if use_memo:
+			for k in [2, 1]:
+				var pk: String = keys[order[0]] if k == 1 else (keys[order[0]] + "|" + keys[order[1]])
+				if _prefix_memo.has(pk):
+					var m: Dictionary = _prefix_memo[pk]
+					sim = BoardSim.clone_state(m["state"])
+					placed = int(m["placed"])
+					lines = int(m["lines"])
+					for j in range((m["moves"] as Array).size()):
+						var mv0: Dictionary = (m["moves"] as Array)[j]
+						moves.append({"slot": order[j], "x": int(mv0["x"]), "y": int(mv0["y"])})
+					broken = bool(m["broken"])
+					start_pos = k
+					break
+		if sim.is_empty():
+			sim = BoardSim.clone_state(b)
+		if not broken:
+			for pos in range(start_pos, order.size()):
+				var idx: int = order[pos]
+				var sh: Dictionary = shapes[idx]
+				if sh.is_empty():
+					continue
+				var mv: Dictionary = _sim_best_move(sim, sh)
+				if mv.is_empty():
+					broken = true
+				else:
+					var specs: Dictionary = sh.get("specs", {}) if typeof(sh.get("specs", {})) == TYPE_DICTIONARY else {}
+					lines += _sim_apply(sim, sh["cells"], int(mv["x"]), int(mv["y"]), specs)
+					moves.append({"slot": idx, "x": int(mv["x"]), "y": int(mv["y"])})
+					placed += 1
+				if use_memo and pos < 2:
+					var key: String = keys[order[0]] if pos == 0 else (keys[order[0]] + "|" + keys[order[1]])
+					if not _prefix_memo.has(key):
+						var plain: Array = []
+						for mm in moves:
+							plain.append({"x": int(mm["x"]), "y": int(mm["y"])})
+						_prefix_memo[key] = {"state": BoardSim.clone_state(sim), "placed": placed, "lines": lines, "moves": plain, "broken": broken}
+				if broken:
+					break
 		var solvable: bool = placed == 3
 		if (solvable and not bool(best["solvable"])) or (solvable == bool(best["solvable"]) and (placed > int(best["placed"]) or (placed == int(best["placed"]) and lines > int(best["lines"])))):
 			best = {"solvable": solvable, "lines": lines, "placed": placed, "moves": moves}
 		if solvable and lines >= 1:
 			break
 	return best
+
+
+func _memo_key(sh: Dictionary) -> String:
+	var specs: Variant = sh.get("specs", {})
+	if typeof(specs) == TYPE_DICTIONARY and not (specs as Dictionary).is_empty():
+		return str(sh["id"]) + str(specs)
+	return str(sh["id"])
 
 
 ## Hızlı arama (her parça için tek en iyi konum) çözüm bulamazsa sınırlı derin arama:
@@ -956,6 +1053,8 @@ func _weighted_pick(pool: Array, occupancy: float, exclude: Dictionary) -> Dicti
 ## 3 parçalık seti planlar (<4ms bütçesi, Casual erken oyun korumalı ve engel-farkındalıklı).
 func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 	var b: Dictionary = _board_snapshot()
+	_plan_board = b
+	_prefix_memo = {}
 	var occupancy: float = grid_board.get_occupancy_ratio()
 	var is_block_blast: bool = (grid_board.scoring_mode == LevelGenerator.MODE_NORMAL_ENDLESS)
 	var in_combo_chain: bool = (grid_board.streak_count >= 1 or grid_board.combo_paused) and current_moves_hint >= int(RAMP_START_MOVES)
@@ -965,6 +1064,8 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 
 	# Şu an tek başına yerleşebilen ve temizleme yapabilen şekilleri tek geçişte bul
 	var clearers: Array = []
+	## Grup 12b: tek başına 2+ çizgi temizleyebilen parçalar (çoklu temizleme anı daha sık gelsin)
+	var multi_clearers: Array = []
 	var fitting: Array = []
 	var fitting_ids: Dictionary = {}
 	for sh in pool:
@@ -975,6 +1076,8 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 		fitting_ids[str(sh["id"])] = true
 		if int(mv["lines"]) >= 1:
 			clearers.append(sh)
+		if int(mv["lines"]) >= 2:
+			multi_clearers.append(sh)
 	if fitting.is_empty():
 		fitting = pool.duplicate()
 
@@ -990,7 +1093,7 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 		var used: Dictionary = {}
 		var injected_clearer: bool = false
 		if not clearers.is_empty() and allow_combo_clearer and (is_block_blast or t % 2 == 0 or combo_on):
-			var c0: Dictionary = _weighted_pick(clearers, occupancy, used)
+			var c0: Dictionary = _weighted_pick(multi_clearers if (not multi_clearers.is_empty() and t % 3 != 2) else clearers, occupancy, used)
 			chosen.append(c0)
 			used[str(c0["id"])] = true
 			injected_clearer = true
@@ -1093,6 +1196,8 @@ func _plan_tray(pool: Array[Dictionary], guarantee_fit: bool) -> Array:
 			"search": str(best_ev.get("search", "greedy")),
 		})
 
+	_plan_board = {}
+	_prefix_memo = {}
 	last_plan_solvable = bool(best_ev["solvable"])
 	last_plan_moves = best_ev["moves"]
 	return best_set
