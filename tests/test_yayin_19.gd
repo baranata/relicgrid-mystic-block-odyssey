@@ -246,6 +246,7 @@ func _run() -> void:
 	bm._billing = mock_bill
 	bm._connected = true
 	bm._connect_plugin_signals(mock_bill)
+	_assert(str(bm._backend.TOKENS_SAVE_PATH).begins_with("user://_test/"), "Satın alma jetonları testte gerçek kayda değil user://_test/ altına yazılıyor")
 
 	# Mağaza fiyatları
 	mock_bill.sku_details_query_completed.emit([
@@ -259,7 +260,7 @@ func _run() -> void:
 	mock_bill.purchases_updated.emit([
 		{"sku": bm.SKU_COINS_500, "purchase_token": "tok_coins_1", "purchase_state": 1, "is_acknowledged": false}
 	])
-	_assert(gs.coins == coins_start + bm.COINS_SMALL, "Altın paketi doğru miktarda (800) verildi")
+	_assert(gs.coins == coins_start + bm.COINS_SMALL, "Altın paketi doğru miktarda (COINS_SMALL) verildi")
 	_assert(mock_bill.consumed_tokens.has("tok_coins_1"), "Tüketilebilir ürün consumePurchase ile tüketildi")
 
 	# Uygulama yeniden açılış simülasyonu: bellek temizlenir, jeton diskten okunur -> çift kredi YOK

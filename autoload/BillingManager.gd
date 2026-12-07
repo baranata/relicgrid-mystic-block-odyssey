@@ -11,10 +11,10 @@ signal sku_details_loaded(prices: Dictionary)
 const SKU_NO_ADS: String = "relicgrid_no_ads"
 const SKU_PREMIUM_PASS: String = "relicgrid_premium_pass"
 ## Altın paketlerinin içeriği (SKU adları eski kalır). Büyük paket daha avantajlı:
-## günlük ortalama kazanç ~300-400 altın; küçük paket ~2, orta ~6, büyük ~18 günlük kazanç.
-const COINS_SMALL: int = 800
-const COINS_MEDIUM: int = 2500
-const COINS_LARGE: int = 7000
+## günlük ortalama kazanç ~300-400 altın; küçük paket ~3, orta ~11, büyük ~34 günlük kazanç (Grup 15.4 onayı).
+const COINS_SMALL: int = 1200
+const COINS_MEDIUM: int = 4000
+const COINS_LARGE: int = 12000
 const SKU_COINS_500: String = "relicgrid_coins_500"
 const SKU_COINS_1500: String = "relicgrid_coins_1500"
 const SKU_COINS_5000: String = "relicgrid_coins_5000"
