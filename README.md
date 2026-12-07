@@ -2,18 +2,18 @@
 
 **RelicGrid: Mystic Block Odyssey**, Godot 4 (GDScript) ile geliştirilmiş mobil öncelikli taktiksel bir 8×8 / 9×9 blok bulmaca oyunudur.
 
+> **Yapay zekâ ajanları ve yeni geliştiriciler:** önce [`AGENTS.md`](AGENTS.md), sonra [`docs/KARARLAR.md`](docs/KARARLAR.md).
+
 ## Özellikler
-- **Taktiksel Izgara Oynanışı:** Klasik 8×8 ve değişken tapınak mimarileri (`ACTIVE` / `VOID` hücreler), hayalet önizleme, 2 hamlelik Combo Grace ve dalga patlama efektleri.
-- **Dinamik Engel & Özel Bloklar:** Çatlak Taş (1–2 can, doğrudan + bitişik hasar), Buz Mühürlü Blok (`*2 / 1` aşamalı), Geri Sayımlı Bomba / Antik Mühür ve dolu hücre üzerine bile bırakılabilen Joker (`+`).
-- **500 Bölümlük Kampanya:** Deterministik seed tabanlı 500 bölüm ve 10 tapınak biyomu.
-- **Günlük Mozaik Serisi:** Sistem tarihine bağlı günlük bulmacalar ve 7 günlük rün mozaik tablosu.
-- **İkili Sonsuz Mod:** Klasik **Normal Sonsuz** ve dinamik engelli/özel rünlü **Özel Sonsuz** (ayrı puanlama ve ayrı en iyi skor kayıtları).
-- **Haftalık Ligler (Kohort):** Bronz, Gümüş, Altın, Zümrüt ve Mistik lig kademeleri.
-- **Pazar, Güçlendiriciler & Temalar:** Çekiç, Döndür (simetri korumalı), Yenile ve Bomba güçlendiricileri, No Ads seçeneği ve anlık değişen 3 tema (`Zümrüt Tapınak`, `Obsidyen Altın`, `Buzul Rünü`).
-- **Otomatik Kayıt & Sıfır Harici Varlık Bağımlılığı:** `user://saved_run.json` ile kaldığın yerden devam, prosedürel `AudioManager` ses/haptic sentezleyici ve `JuicyEffectsManager` parçacık/sarsıntı efektleri.
+- **Blok bulmaca:** 8×8 ve 9×9 tahtalar, değişken tapınak mimarileri, hayalet önizleme, kombo zinciri, Fever ve tahta temizleme anları.
+- **Dört mod:** Normal Sonsuz, Özel Sonsuz (mücevher ve özel rünler), Günlük Bulmaca, 500 bölümlük Macera (10 biyom, hamle sınırı, patron bölümleri).
+- **Meta:** Sezon Kartı, günlük görevler, günlük giriş ödülü, Hediye Çarkı, VIP Çarkı, Reklam Yolu, haftalık lig, klan, başarımlar.
+- **Mağaza:** VIP, NO ADS, Premium Sezon Kartı, altın paketleri, başlangıç paketi, güçlendiriciler ve temalar.
+- **Diller:** Türkçe ve İngilizce ile birlikte birçok dil (`scripts/LocaleData.gd`).
+- **Kayıt:** her mod ayrı kaydedilir, kaldığın yerden devam edersin.
 
 ## Gereksinimler
-- **Godot Engine 4.3+** *(proje Godot **4.7** `GL Compatibility` profiliyle yapılandırılmıştır)*
+- **Godot Engine 4.7.2** (standart sürüm), `GL Compatibility` profili
 
 ## Kurulum ve Çalıştırma
 1. **Godot 4** Proje Yöneticisi'ni açın ve **Import (İçe Aktar)** seçeneğine tıklayın.
