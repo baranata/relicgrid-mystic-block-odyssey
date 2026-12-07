@@ -99,9 +99,11 @@ func _run() -> void:
 		daily_obs += int(dl["target_obstacles"])
 	_assert(daily_obs == 0, "Günlük bulmacada engel yok (Grup 12b)")
 
-	# 7) Özel Sonsuz seri çarpanı en fazla x4 (A/B grubu A=[0.45, 6.0] olsa bile!)
+	# 7) Özel Sonsuz seri çarpanı tavansız (7 Aralık 2026 kararı): kombo 20'de A grubu 1 + 19*0.45 = x9.55
 	analytics.ab_assignments["combo_curve"] = "A"
-	board.setup_from_level(LevelGen.generate_special_endless_level())
+	# Özel Sonsuz'un tahta şekilleri (12b) köşeleri boşluk yapabilir: kare tahta kurup puanlamayı Özel Sonsuz'a alıyoruz
+	board.setup_from_level(LevelGen.generate_normal_endless_level())
+	board.scoring_mode = LevelGen.MODE_SPECIAL_ENDLESS
 	# Satır 7'yi 7 hücre doldurup tek parça ile temizleyelim, streak_count=20 yapalım
 	for r in range(8):
 		for c in range(8):
@@ -112,7 +114,8 @@ func _run() -> void:
 	board.streak_count = 20
 	var mono: Dictionary = PieceLib.get_shape_by_id("mono_1")
 	var sum: Dictionary = board.place_piece(mono, Vector2i(7, 7))
-	_assert(float(sum.get("streak_mult", 0.0)) <= 4.0, "Özel Sonsuz seri çarpanı en fazla x4 (ölçülen: %.2f)" % float(sum.get("streak_mult", 0.0)))
+	_assert(int(sum.get("lines_cleared", 0)) == 1, "Özel Sonsuz puanlama testi: taş yerleşti ve satır temizlendi")
+	_assert(float(sum.get("streak_mult", 0.0)) > 9.0, "Özel Sonsuz seri çarpanı tavansız (ölçülen: %.2f)" % float(sum.get("streak_mult", 0.0)))
 
 	board.free()
 	tray.free()

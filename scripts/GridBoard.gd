@@ -1063,7 +1063,7 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 		var obs_pts: float = float(obstacles_broken * 150 + (obstacles_damaged - obstacles_broken) * 35)
 		var spec_pts: float = float(special_runes_cleared * 250)
 		if lines_count > 0 and streak_count >= 2:
-			streak_mult = minf(4.0, _endless_streak_mult(streak_count))
+			streak_mult = _endless_streak_mult(streak_count)
 		total_gained = place_pts + int(round((base_clear + obs_pts + spec_pts) * streak_mult))
 	else:
 		if lines_count > 0 and streak_count >= 2:
@@ -1148,10 +1148,12 @@ func place_piece(piece_data: Dictionary, anchor: Vector2i) -> Dictionary:
 	return summary
 
 
-## Sonsuz modlarda tur kombosu çarpanı (A/B: combo_curve = [artış, tavan]).
+## Sonsuz modlarda tur kombosu çarpanı (A/B: combo_curve = [artış, tavan]; tavan <= 0 ise tavansız).
+## Puan tavansız büyür; altın ve lig puanı ödülleri GameState'te ayrıca tavanlı olduğu için ekonomi bozulmaz.
 func _endless_streak_mult(streak_count: int) -> float:
-	var curve: Array = AnalyticsManager.ab_value("combo_curve", [0.25, 4.0])
-	return minf(float(curve[1]), 1.0 + float(streak_count - 1) * float(curve[0]))
+	var curve: Array = AnalyticsManager.ab_value("combo_curve", [0.25, 0.0])
+	var m: float = 1.0 + float(maxi(0, streak_count - 1)) * float(curve[0])
+	return minf(float(curve[1]), m) if float(curve[1]) > 0.0 else m
 
 
 func _combo_multiplier_for_lines(lines_count: int) -> float:

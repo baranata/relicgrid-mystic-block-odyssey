@@ -65,8 +65,10 @@ const AB_TESTS: Dictionary = {
 	"difficulty_ramp": {"A": 0.0, "B": 1.0, "C": 0.5},
 	# Fever dolum hızı (satır başına). Küçük = Fever daha nadir, daha özel.
 	"fever_charge": {"A": 0.20, "B": 0.10, "C": 0.15},
-	# Sonsuz modlarda tur kombosu çarpanı: [artış, tavan]. A = mevcut, B = daha yavaş, tavan 4.
-	"combo_curve": {"A": [0.45, 6.0], "B": [0.25, 4.0]},
+	# Sonsuz modlarda tur kombosu çarpanı: [artış, tavan]. Tavan 0 = tavansız (7 Aralık 2026, proje sahibi:
+	# kombo büyüdükçe puan da büyüsün, Block Blast gibi). Altın ve lig puanı ödülleri ayrıca tavanlı.
+	# A = hızlı artış, B = yavaş artış.
+	"combo_curve": {"A": [0.45, 0.0], "B": [0.25, 0.0]},
 }
 ## Bot ölçümüne göre önerilen gruplar. Sadece atama yoksa kullanılır: deney gerçek oyuncu verisi gelene kadar
 ## rastgele atamayla sürer (herkesi tek gruba zorlamak deneyi bitirirdi).

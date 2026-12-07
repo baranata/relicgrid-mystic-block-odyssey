@@ -56,6 +56,17 @@ Taşlar her temada birbirinden ayırt edilebilir kalmalı (her kaplama otomatik 
 Paket, ikisini ayrı almaktan %20 ucuz olur. Premium sezon kartında her sezon bir kaplama ödül olabilir
 (oyuncuyu sezona bağlar).
 
+## Reklam kilometre taşı hediyeleri
+
+Proje sahibinin fikri (7 Aralık): toplam izlenen reklam sayısı arttıkça özel hediyeler. Bugünkü `AdManager.AD_MILESTONES`
+5–200 reklam arasında altın, kalıcı altın bonusu ve günlük bedava güçlendirici veriyor. Öneri, bu listeye özel görünüşler eklemek:
+
+- 25 reklam: **Dolgun** taş kaplaması
+- 125 reklam: **Gece Çarşısı** teması
+- 250 reklam: yalnızca bu yoldan açılan **Altın varak** kaplaması
+
+Bu ödüller satılık da olabilir. Reklam izleyen oyuncu onları bedavaya, ödeyen oyuncu hemen alır.
+
 ## Uygulama sırası önerisi
 
 1. Altyapı: mağazada "Taş" sekmesi, seçim ve kayıt, önizleme (taşlar tahtada nasıl görünür)
