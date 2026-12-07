@@ -15,6 +15,7 @@ var current_score: int = 0
 var displayed_score: float = 0.0
 var broken_obstacles: int = 0
 var moves_used: int = 0  # Macera/Günlük yıldızları hamle sayısına göre (level_config.star_moves)
+var _extra_moves: int = 0  # Hamle sınırlı bölümde ödüllü reklamla alınan ek hamle
 var target_score: int = 0
 var target_obstacles: int = 0
 ## Grup 12b hedefleri: satır/sütun temizleme ve mücevher toplama (0 = bu bölümde yok)
@@ -666,6 +667,7 @@ func _start_configured_level(clear_save: bool = true) -> void:
 	displayed_score = 0.0
 	broken_obstacles = 0
 	moves_used = 0
+	_extra_moves = 0
 	lines_done = 0
 	gems_collected = 0
 	target_score = int(level_config.get("target_score", 0))
@@ -724,6 +726,7 @@ func save_current_progress() -> void:
 		"best_score": maxi(_run_initial_best, current_score),
 		"broken_obstacles": broken_obstacles,
 		"moves_used": moves_used,
+		"extra_moves": _extra_moves,
 		"lines_done": lines_done,
 		"gems_collected": gems_collected,
 		"arch": int(level_config.get("arch", 0)),
@@ -759,7 +762,7 @@ func save_current_progress() -> void:
 ## int()/bool() çağrısı hata verip devam etmeyi yarıda keser. Sayı/doğru-yanlış olması gereken
 ## alanlardan yanlış tipte olanlar atılır; o alan varsayılan değeriyle yüklenir.
 const RUN_SCALAR_KEYS: Array[String] = [
-	"arch", "board_turn_counter", "broken_obstacles", "gems_collected", "lines_done", "combo_paused", "combo_rescue_piece_given", "combo_rescue_used",
+	"arch", "board_turn_counter", "broken_obstacles", "extra_moves", "gems_collected", "lines_done", "combo_paused", "combo_rescue_piece_given", "combo_rescue_used",
 	"combo_streak", "current_moves_hint", "fever_charge", "fever_moves_left", "free_boosters_given", "mode",
 	"moves_since_clear", "moves_used", "next_booster_score", "paid_coins_this_run", "paid_lp_this_run",
 	"quest_game_counted", "record_zone", "revive_used", "rewarded_score", "round_had_clear", "round_moves",
@@ -816,6 +819,7 @@ func _try_resume_saved_run() -> bool:
 		_score_holder.queue_redraw()
 	broken_obstacles = maxi(0, int(data.get("broken_obstacles", 0)))
 	moves_used = maxi(0, int(data.get("moves_used", 0)))
+	_extra_moves = clampi(int(data.get("extra_moves", 0)), 0, LevelGenerator.REVIVE_EXTRA_MOVES)
 	lines_done = maxi(0, int(data.get("lines_done", 0)))
 	gems_collected = maxi(0, int(data.get("gems_collected", 0)))
 	_next_booster_score = maxi(FREE_BOOSTER_FIRST, int(data.get("next_booster_score", FREE_BOOSTER_FIRST)))
@@ -1560,7 +1564,21 @@ func _check_victory_or_moves() -> void:
 		if goals_met():
 			_trigger_stage_clear()
 			return
+		if moves_ran_out():
+			_trigger_game_over()
+			return
 	piece_tray.check_moves_still_possible()
+
+
+## Hamle sınırı (Macera 30+): 0 = sınır yok.
+func move_limit() -> int:
+	var lim: int = int(level_config.get("move_limit", 0))
+	return 0 if lim <= 0 else lim + _extra_moves
+
+
+func moves_ran_out() -> bool:
+	var lim: int = move_limit()
+	return lim > 0 and moves_used >= lim
 
 
 func _on_no_moves_remaining() -> void:
@@ -1647,6 +1665,8 @@ func _refresh_hud(_last_combo: float = 1.0, _last_streak_mult: float = 1.0) -> v
 			_best_val_lbl.text = str(maxi(_run_initial_best, current_score))
 			_title_lbl.text = ThemeManager.localize(str(level_config.get("title", "MACERA")))
 			var parts: Array = _goal_parts()
+			if move_limit() > 0:
+				parts.append(ThemeManager.localize("Kalan hamle %d") % maxi(0, move_limit() - moves_used))
 			var hint: String = _star_moves_hint()
 			if hint != "":
 				parts.append(hint)
@@ -1854,7 +1874,8 @@ func _trigger_game_over() -> void:
 	var lines_left: int = maxi(0, target_lines - lines_done)
 	var gems_left: int = maxi(0, target_gems - gems_collected)
 	var close_to_goal: bool = is_goal_mode and _goal_ratio() >= 0.70
-	var lose_title: String = "YENİ REKOR!" if new_record else (("ÇOK YAKLAŞTIN!" if close_to_goal else "BÖLÜM BİTMEDİ") if is_goal_mode else "HAMLE YOK")
+	var out_of_moves: bool = is_goal_mode and moves_ran_out()
+	var lose_title: String = "YENİ REKOR!" if new_record else (("HAMLELER BİTTİ" if out_of_moves else ("ÇOK YAKLAŞTIN!" if close_to_goal else "BÖLÜM BİTMEDİ")) if is_goal_mode else "HAMLE YOK")
 	var title_col: Variant = "gold_light" if (new_record or close_to_goal) else (Color("#C2410C") if ThemeManager.is_light_theme() else Color("#FCA5A5"))
 
 	_modal_box.add_child(ThemeManager.make_title(lose_title, 42, title_col))
@@ -1880,7 +1901,7 @@ func _trigger_game_over() -> void:
 	# NO ADS/VIP ile ücretsiz alınamaz.
 	if not _revive_used:
 		_offer_shown = true
-		var revive_btn := ThemeManager.make_button("REKLAM İZLE & DEVAM ET", 28, "amber_solid", 18, "video")
+		var revive_btn := ThemeManager.make_button(ThemeManager.localize("REKLAM İZLE & +%d HAMLE") % LevelGenerator.REVIVE_EXTRA_MOVES if out_of_moves else "REKLAM İZLE & DEVAM ET", 28, "amber_solid", 18, "video")
 		revive_btn.custom_minimum_size = Vector2(0, 100)
 		revive_btn.pressed.connect(func() -> void:
 			revive_btn.disabled = true
@@ -1928,6 +1949,9 @@ func revive_game() -> void:
 	AnalyticsManager.log_event("revive_used")
 	session_ended = false
 	_hide_modal()
+	# Hamle sınırı dolduysa ek hamle verilir (tahta da açılır).
+	if moves_ran_out():
+		_extra_moves += LevelGenerator.REVIVE_EXTRA_MOVES
 	grid_board.clear_center_area(1)
 	piece_tray.set_interaction_locked(false)
 	piece_tray.refill_tray(true)

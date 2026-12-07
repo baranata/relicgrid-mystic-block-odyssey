@@ -99,6 +99,19 @@ func _ready() -> void:
 	_spin_btn.pressed.connect(_on_button)
 	vb.add_child(_spin_btn)
 
+	# Oranlar: küçük düğme, basınca olasılık listesi açılır/kapanır.
+	var odds_lbl := ThemeManager.make_label("\n".join(odds_lines(vip_mode)), 20, "text_dim", true)
+	odds_lbl.visible = false
+	var odds_btn := ThemeManager.make_button("ORANLAR", 18, "stone", 10)
+	odds_btn.custom_minimum_size = Vector2(220, 52)
+	odds_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	odds_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		odds_lbl.visible = not odds_lbl.visible
+	)
+	vb.add_child(odds_btn)
+	vb.add_child(odds_lbl)
+
 
 func _on_button() -> void:
 	if not _spun:
@@ -165,6 +178,31 @@ func _grant(seg: Dictionary) -> void:
 static func segment(index: int, vip: bool = false) -> Dictionary:
 	var segs: Array = VIP_SEGMENTS if vip else SEGMENTS
 	return segs[clampi(index, 0, segs.size() - 1)]
+
+
+## Oranlar (Google Play: ücretli rastgele ödüllerde olasılıklar gösterilmeli).
+## Her dilimin payı = ağırlık / toplam ağırlık, yüzde olarak (tam sayıya yuvarlanmış).
+static func odds_percent(vip: bool = false) -> Array:
+	var segs: Array = VIP_SEGMENTS if vip else SEGMENTS
+	var total: int = 0
+	for s in segs:
+		total += int(s["weight"])
+	var out: Array = []
+	for s in segs:
+		out.append(100.0 * float(s["weight"]) / float(total))
+	return out
+
+
+## Ekranda gösterilen satırlar: "+25 Altın  ·  %30" (dile göre çevrilmiş, yüzde biçimi dile göre).
+static func odds_lines(vip: bool = false) -> Array:
+	var segs: Array = VIP_SEGMENTS if vip else SEGMENTS
+	var pct: Array = odds_percent(vip)
+	var tr: bool = ThemeManager.lang == "tr"
+	var out: Array = []
+	for i in range(segs.size()):
+		var p: String = ("%%%d" if tr else "%d%%") % int(round(float(pct[i])))
+		out.append(ThemeManager.localize(describe(segs[i])) + "  ·  " + p)
+	return out
 
 
 static func reward_of(seg: Dictionary) -> Dictionary:

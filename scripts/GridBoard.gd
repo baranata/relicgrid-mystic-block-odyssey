@@ -11,9 +11,9 @@ signal combo_changed(combo_streak: int, remaining_grace: int, max_grace: int)
 signal fever_changed(charge: float, moves_left: int)
 
 const COMBO_GRACE_MAX: int = 6
-## "Tahta temizlendi" ödülü için en az bu kadar taş patlamalı. Engeller kalkınca Sekizgen tahtanın
+## "Tahta temizlendi" ödülü için en az bu kadar taş patlamalı (6. tur: 10 -> 8, tahta temizleme anları daha sık). Sekizgen tahtanın
 ## 4 hücrelik kenar satırı tek 1x4 parçayla doldurulup boş tahtada bedava bonus alınabiliyordu.
-const ALL_CLEAR_MIN_CELLS: int = 10
+const ALL_CLEAR_MIN_CELLS: int = 8
 const COLOR_GOLD_HIGHLIGHT := Color("#F59E0B")
 const COLOR_GOLD_GLOW := Color("#FDE68A")
 const COLOR_PARCHMENT := Color("#F3EFE6")

@@ -12,6 +12,11 @@ signal piece_rotated
 signal symmetric_rotate_rejected
 
 const SLOT_COUNT: int = 3
+## Tahta temizleme anı (Block Blast'ın en büyük ödül anı): tahta azken bazen tahtayı tamamen
+## temizleyebilecek bir parça verilir. Parça tahtayı boşaltacağı için set her zaman çözülebilir kalır.
+const ALL_CLEAR_OFFER_OCCUPANCY: float = 0.25
+const ALL_CLEAR_OFFER_CHANCE: float = 0.6
+const AC_MAX_SECOND: int = 12
 ## Block Blast gibi: parça parmakla birebir (1:1) hareket eder, parmağın biraz üstünde durur.
 const DRAG_SENSITIVITY: float = 1.0
 ## Parçanın alt kenarı ile parmak arasındaki boşluk (hücre cinsinden).
@@ -176,7 +181,140 @@ func use_refresh_booster() -> void:
 ## DDA (300 -> 6000) + Adil Parça Üreteci
 ## guarantee_fit: true ise (ör. Revive sonrası) tahta ne kadar dolu olursa olsun
 ## en az bir parçanın sığması garanti edilir.
+## Tahta azken (doluluk < %25), %60 ihtimalle tahtayı tamamen temizleyen 1 ya da 2 parça aranır;
+## bulunursa tepsideki slotlara konur. Bu parçalar sırayla konunca tahta boşalır, kalan parça boş
+## tahtaya her zaman sığar: set çözülebilir kalır.
+func _maybe_offer_all_clear(planned: Array, pool: Array[Dictionary], occupancy: float) -> void:
+	if grid_board == null or planned.size() < SLOT_COUNT or occupancy <= 0.0 or occupancy >= ALL_CLEAR_OFFER_OCCUPANCY:
+		return
+	if _rng.randf() >= ALL_CLEAR_OFFER_CHANCE:
+		return
+	var t0: int = Time.get_ticks_usec()
+	var found: Array = find_all_clear_pieces(pool)
+	last_all_clear_search_usec = Time.get_ticks_usec() - t0
+	if found.is_empty():
+		return
+	var free_slots: Array = range(SLOT_COUNT)
+	for sh in found:
+		var k: int = _rng.randi_range(0, free_slots.size() - 1)
+		planned[int(free_slots[k])] = sh
+		free_slots.remove_at(k)
+	last_all_clear_offer = true
+
+
+## Tahtayı tamamen temizleyen en kısa parça dizisi (1 ya da 2 parça; yoksa boş).
+## Hızlı olsun diye her satır bir bit maskesi (sütun c = bit c). Satır/sütun, aktif hücrelerinin hepsi doluysa temizlenir.
+func find_all_clear_pieces(pool: Array[Dictionary]) -> Array:
+	var rows: int = grid_board.rows
+	var cols: int = grid_board.cols
+	var occ_rows := PackedInt64Array()
+	var act_rows := PackedInt64Array()
+	occ_rows.resize(rows)
+	act_rows.resize(rows)
+	var occ: int = 0
+	var act_cols: int = 0
+	for r in range(rows):
+		for c in range(cols):
+			var cell: Dictionary = grid_board.cells[r][c]
+			if bool(cell["active"]):
+				act_rows[r] |= 1 << c
+				if bool(cell["occupied"]):
+					occ_rows[r] |= 1 << c
+					occ += 1
+		act_cols |= act_rows[r]
+	if occ == 0:
+		return []
+	var min_cells: int = GridBoard.ALL_CLEAR_MIN_CELLS
+	# Parçaların satır maskeleri (bir kez)
+	var shapes: Array = []
+	var seen_ids: Dictionary = {}
+	for sh in pool:
+		var sid: String = str(sh["id"])
+		if seen_ids.has(sid):
+			continue
+		seen_ids[sid] = true
+		var h: int = int(sh["height"])
+		var rm := PackedInt64Array()
+		rm.resize(h)
+		for v in sh["cells"]:
+			var p: Vector2i = v
+			rm[p.y] |= 1 << p.x
+		shapes.append([sh, rm, int(sh["width"]), (sh["cells"] as Array).size()])
+	var second: Array = []  # [shape, satırlar, toplam hücre]
+	var seen: Dictionary = {}
+	for e in shapes:
+		var rm1: PackedInt64Array = e[1]
+		for r in range(rows - rm1.size() + 1):
+			for c in range(cols - int(e[2]) + 1):
+				var res: Array = _ac_place(occ_rows, act_rows, act_cols, rm1, c, r)
+				if res.is_empty():
+					continue
+				var left: int = int(res[1])
+				if int(res[2]) > 0 and left == 0 and occ + int(e[3]) >= min_cells:
+					return [e[0]]
+				# İkinci parça için aday: kalan dolu hücre az (temizleme olmasa da: ilk parça boşlukları doldurur).
+				if left <= 8:
+					var key: PackedInt64Array = res[0]
+					if not seen.has(key):
+						seen[key] = true
+						second.append([e[0], key, occ + int(e[3]), left])
+	# Süre sınırı: en az hücre bırakan ilk 12 aday denenir.
+	second.sort_custom(func(a: Array, b: Array) -> bool: return int(a[3]) < int(b[3]))
+	if second.size() > AC_MAX_SECOND:
+		second.resize(AC_MAX_SECOND)
+	for cand in second:
+		var g2: PackedInt64Array = cand[1]
+		for e2 in shapes:
+			if int(cand[2]) + int(e2[3]) < min_cells:
+				continue
+			var rm2: PackedInt64Array = e2[1]
+			for r in range(rows - rm2.size() + 1):
+				for c in range(cols - int(e2[2]) + 1):
+					var res2: Array = _ac_place(g2, act_rows, act_cols, rm2, c, r)
+					if not res2.is_empty() and int(res2[1]) == 0 and int(res2[2]) > 0:
+						return [cand[0], e2[0]]
+	return []
+
+
+## Parçayı (c, r) noktasına koyar, dolan satır/sütunları siler.
+## [yeni satırlar, kalan dolu hücre, temizlenen çizgi] ya da sığmazsa [].
+static func _ac_place(occ_rows: PackedInt64Array, act_rows: PackedInt64Array, act_cols: int, rm: PackedInt64Array, c: int, r: int) -> Array:
+	for i in range(rm.size()):
+		var m: int = rm[i] << c
+		if (occ_rows[r + i] & m) != 0 or (act_rows[r + i] & m) != m:
+			return []
+	var out: PackedInt64Array = occ_rows.duplicate()
+	for i in range(rm.size()):
+		out[r + i] |= rm[i] << c
+	var col_full: int = act_cols
+	var lines: int = 0
+	for y in range(out.size()):
+		col_full &= out[y] | ~act_rows[y]
+	for y in range(out.size()):
+		if act_rows[y] != 0 and out[y] == act_rows[y]:
+			lines += 1
+			out[y] = 0
+	var cf: int = col_full
+	while cf != 0:
+		cf &= cf - 1
+		lines += 1
+	var left: int = 0
+	for y in range(out.size()):
+		var x: int = out[y] & ~col_full
+		out[y] = x
+		while x != 0:
+			x &= x - 1
+			left += 1
+	return [out, left, lines]
+
+
+var last_all_clear_offer: bool = false
+var last_all_clear_search_usec: int = 0
+
+
 func refill_tray(guarantee_fit: bool = false) -> void:
+	last_all_clear_offer = false
+	last_all_clear_search_usec = 0
 	var all_shapes: Array[Dictionary] = PieceLibrary.get_all_shapes()
 	var is_block_blast: bool = (grid_board != null and grid_board.scoring_mode == LevelGenerator.MODE_NORMAL_ENDLESS)
 	var tier_filtered: Array[Dictionary] = []
@@ -223,6 +361,7 @@ func refill_tray(guarantee_fit: bool = false) -> void:
 					planned.append(sh_dict)
 		else:
 			planned = _plan_tray(tier_filtered, guarantee_fit or not record_zone)
+		_maybe_offer_all_clear(planned, tier_filtered, occupancy)
 
 	for i in range(SLOT_COUNT):
 		var chosen_shape: Dictionary

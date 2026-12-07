@@ -53,9 +53,9 @@ Altı bağımsız değerlendirici, `ca2b8f2` commit'indeki kodu ayrı kopyalarda
 
 ### Notu en çok yükseltecek olanlar
 
-1. **Çark oranları (kural riski, 🔴).** VIP Çarkı parayla alınan bir rastgele ödül. Google Play, oranların gösterilmesini istiyor. Öneri: iki çarka da "Oranlar" düğmesi ve VIP kartında bir satır. Ödül ve fiyat değişmez, yalnızca bilgi eklenir.
-2. **Macera kaybedilebilir olsun.** Bugün 364 bot oyununun hiçbiri kaybetmedi. Öneri: 30. bölümden sonra hamle sınırı (yıldız hedefinin 1,3 katı). Her 10. bölüm, tahtası kısmen dolu başlayan "patron bölümü" olsun.
-3. **Tahta temizleme anları.** 17.000 hamlede neredeyse hiç olmadı. Block Blast'ın en büyük ödül anı bu. Öneri: tahta azken, bazen tahtayı tamamen temizleyecek bir taş verilsin.
+1. ✅ **Yapıldı.** İki çarkta "ORANLAR" düğmesi, VIP kartında "VIP Çarkı oranları". **Çark oranları (kural riski, 🔴).** VIP Çarkı parayla alınan bir rastgele ödül. Google Play, oranların gösterilmesini istiyor. Öneri: iki çarka da "Oranlar" düğmesi ve VIP kartında bir satır. Ödül ve fiyat değişmez, yalnızca bilgi eklenir.
+2. ✅ **Yapıldı.** 30. bölümden sonra hamle sınırı: botun bitirdiği hamle ortancasının 1,4 katı (30. bölüm) ile 1,15 katı (200. bölüm) arası. Sınır dolunca reklamla bir kez +5 hamle. Her 10. bölüm patron bölümü. Ölçüm (30 oyun, iyi oynayan bot): erken bölümlerde ~%5–10, son bölümlerde ~%20–25 kayıp. **Macera kaybedilebilir olsun.** Bugün 364 bot oyununun hiçbiri kaybetmedi. Öneri: 30. bölümden sonra hamle sınırı (yıldız hedefinin 1,3 katı). Her 10. bölüm, tahtası kısmen dolu başlayan "patron bölümü" olsun.
+3. ✅ **Yapıldı.** Tahta %25'ten azken, %60 ihtimalle tahtayı 1–2 parçada tamamen temizleyen parçalar aranır ve verilir. Temizleme ödülünün alt sınırı 10 taştan 8 taşa indi. Bu tür tahta nadir oluşuyor: ölçümde yaklaşık 13 oyunda bir teklif. **Tahta temizleme anları.** 17.000 hamlede neredeyse hiç olmadı. Block Blast'ın en büyük ödül anı bu. Öneri: tahta azken, bazen tahtayı tamamen temizleyecek bir taş verilsin.
 4. **Çift satır temizleme daha sık gelsin** ve kombo çarpanında biraz daha büyük hissettirsin.
 5. **Özel Sonsuz zorlaşmıyor.** Usta oyuncu hiç kaybetmiyor. Öneri: hamle arttıkça zorlaşma burada da olsun.
 6. **Bir A/B grubunda zorlaşma tamamen kapalı** (`difficulty_ramp` A = 0). Öneri: 0,25.

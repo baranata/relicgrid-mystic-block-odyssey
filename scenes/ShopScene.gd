@@ -551,6 +551,19 @@ func _make_vip_card() -> PanelContainer:
 			)
 		)
 		vb.add_child(buy)
+	# VIP Çarkı parayla alınan bir ürünün parçası: oranlar satın almadan önce görülebilir.
+	var odds_btn := ThemeManager.make_button("VIP Çarkı oranları", 16, "stone", 10)
+	odds_btn.custom_minimum_size = Vector2(0, 48)
+	odds_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		var m: Control = load("res://scripts/NoticeModal.gd").new()
+		m.title_text = "VIP ÇARKI ORANLARI"
+		m.body_lines = load("res://scripts/GiftWheel.gd").odds_lines(true)
+		m.primary_text = "TAMAM"
+		m.icon_name = "gift"
+		add_child(m)
+	)
+	vb.add_child(odds_btn)
 	card.add_child(vb)
 	return card
 

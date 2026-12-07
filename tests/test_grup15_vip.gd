@@ -115,6 +115,15 @@ func _run() -> void:
 	bp.xp = bp.TIER_COUNT * bp.XP_PER_TIER
 	_assert(bp.award_game_xp(50000, true, 3) == 0, "kart bitince oyun sonunda boşa XP gösterilmez")
 
+	# Çark oranları (Google Play: ücretli rastgele ödülde olasılık gösterimi)
+	var GW = load("res://scripts/GiftWheel.gd")
+	for vip in [false, true]:
+		var sum: float = 0.0
+		for p in GW.odds_percent(vip):
+			sum += float(p)
+		_assert(absf(sum - 100.0) < 0.01, "çark oranları toplamı %%100 (vip=%s)" % vip)
+		_assert(GW.odds_lines(vip).size() == (GW.VIP_SEGMENTS if vip else GW.SEGMENTS).size(), "her dilimin oran satırı var (vip=%s)" % vip)
+
 	if _failures.is_empty():
 		print("=== ALL GROUP 15 VIP TESTS PASSED ===")
 		quit(0)
