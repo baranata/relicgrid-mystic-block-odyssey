@@ -9,7 +9,8 @@ const SafeSave := preload("res://scripts/SafeSave.gd")
 signal quests_updated
 signal quest_completed(text: String)
 
-const SAVE_PATH: String = "user://daily_quests.json"
+const TestMode := preload("res://scripts/TestMode.gd")
+var SAVE_PATH: String = TestMode.p("user://daily_quests.json")
 const QUESTS_PER_DAY: int = 3
 
 ## type: ilerleme türü. targets: [kolay, orta, zor]. text: %d hedefle doldurulur.

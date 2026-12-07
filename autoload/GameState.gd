@@ -6,7 +6,8 @@ const SafeSave := preload("res://scripts/SafeSave.gd")
 
 signal state_updated
 
-const SAVE_PATH: String = "user://relicgrid_save.json"
+const TestMode := preload("res://scripts/TestMode.gd")
+var SAVE_PATH: String = TestMode.p("user://relicgrid_save.json")
 const MAX_CAMPAIGN_STAGE: int = 200
 
 enum PlayMode {
@@ -154,7 +155,7 @@ var stat_total_score: int = 0
 var claimed_achievements: Array = []
 
 ## Tek seferlik ödül işlemlerinin (günlük görev, sezon kartı, reklam yolu) tekrar uygulanmasını engeller.
-const MAX_APPLIED_REWARD_TXS: int = 200
+const MAX_APPLIED_REWARD_TXS: int = 1000
 var applied_reward_txs: Array = []
 
 const ACHIEVEMENTS: Array = [

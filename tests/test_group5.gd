@@ -232,7 +232,7 @@ func _run() -> void:
 	# =========================================================================
 	# 5) SafeSave: bozuk asıl dosya sağlam .bak'ın üzerine yazılmıyor
 	# =========================================================================
-	var test_path: String = "user://test_group5_safesave.json"
+	var test_path: String = preload("res://scripts/TestMode.gd").p("user://test_group5_safesave.json")
 	SafeSaveCls.remove(test_path)
 	var abs_tp: String = ProjectSettings.globalize_path(test_path)
 	if FileAccess.file_exists(test_path + ".corrupt"):

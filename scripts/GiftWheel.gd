@@ -23,10 +23,15 @@ var _result_lbl: Label
 var _rng := RandomNumberGenerator.new()
 var _spun: bool = false
 var _won_index: int = -1
+var _tx: String = ""
 
 
 func _ready() -> void:
 	_rng.randomize()
+	# Sonuç çark açılır açılmaz belirlenip kaydedilir: uygulama çevrilmeden kapanırsa
+	# ödül bir sonraki açılışta verilir (AdManager.pending_wheel).
+	_won_index = _pick_weighted_index()
+	_tx = AdManager.begin_wheel_reward(_won_index)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var bg := ColorRect.new()
@@ -103,7 +108,6 @@ func _pick_weighted_index() -> int:
 func _spin() -> void:
 	_spun = true
 	_spin_btn.disabled = true
-	_won_index = _pick_weighted_index()
 	AudioManager.play_pickup()
 
 	# Dilim i, açısı [i*step, (i+1)*step] aralığında, 0 açı = yukarı (ok) yönü.
@@ -123,23 +127,27 @@ func _finish_spin() -> void:
 	AudioManager.play_new_best()
 	JuicyEffectsManager.burst_at(get_global_transform() * (size * 0.5), Color("#FDE68A"), 24)
 	_title_lbl.text = ThemeManager.localize("KAZANDIN!")
-	_result_lbl.text = ThemeManager.localize(_describe(seg))
+	_result_lbl.text = ThemeManager.localize(describe(seg))
 	_spin_btn.text = ThemeManager.localize("AL")
 	_spin_btn.disabled = false
 
 
 func _grant(seg: Dictionary) -> void:
-	match str(seg["type"]):
-		"coins":
-			GameState.add_coins(int(seg["amount"]), true)
-		"booster":
-			var bid: String = str(seg["id"])
-			GameState.boosters[bid] = GameState.get_booster_count(bid) + int(seg["amount"])
-			GameState.save_game()
-			GameState.state_updated.emit()
+	GameState.apply_reward_once(_tx, reward_of(seg), true)
+	AdManager.finish_wheel_reward()
 
 
-func _describe(seg: Dictionary) -> String:
+static func segment(index: int) -> Dictionary:
+	return SEGMENTS[clampi(index, 0, SEGMENTS.size() - 1)]
+
+
+static func reward_of(seg: Dictionary) -> Dictionary:
+	if str(seg["type"]) == "coins":
+		return {"coins": int(seg["amount"])}
+	return {"booster": str(seg["id"]), "booster_amount": int(seg["amount"])}
+
+
+static func describe(seg: Dictionary) -> String:
 	if str(seg["type"]) == "coins":
 		return "+%d Altın" % int(seg["amount"])
 	var names: Dictionary = {"hammer": "Çekiç", "rotate": "Döndür", "refresh": "Yenile", "bomb": "Bomba"}

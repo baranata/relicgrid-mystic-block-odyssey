@@ -7,7 +7,8 @@ const SafeSave := preload("res://scripts/SafeSave.gd")
 
 signal consent_changed(granted: bool)
 
-const ANALYTICS_PATH: String = "user://analytics.json"
+const TestMode := preload("res://scripts/TestMode.gd")
+var ANALYTICS_PATH: String = TestMode.p("user://analytics.json")
 const MAX_RECENT_RUNS: int = 50
 # İleride kendi sunucunuza/Supabase'e göndermek isterseniz HTTPS uç noktasını buraya yazabilirsiniz:
 const TELEMETRY_ENDPOINT: String = ""
