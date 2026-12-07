@@ -128,6 +128,11 @@ Ses kararı verildiğinde. Epidemic Sound kullanılmayacak.
 - İmzalı AAB, güncel hedef Android API, release dışa aktarma ayarları (derlenmiş script ile daha hızlı açılış).
 - Mağaza sayfası: ekran görüntüleri, kısa ve uzun açıklama, ikon, tanıtım görseli, içerik derecelendirmesi.
 
+### Grup 22: Temalar ve taş kaplamaları
+Karar (7 Aralık 2026): varsayılan taş görünüşü C · Kesme taş. B · Dolgun ve A · Klasik rün mağazada satılan
+taş kaplaması olacak. Yeni temalar ve kaplamalar eklenecek. Fikir listesi ve sıra: `docs/TEMA_FIKIRLERI.md`.
+Fiyatlar Grup 15 (ekonomi) kararıyla birlikte kesinleşir.
+
 ### ✅ Kontrol noktası: Tur 6 + gerçek telefon
 - `docs/CIHAZ_TESTI.md` listesi en az 2 telefonda (biri orta seviye) çalıştırılacak.
 - Hedef: genel ≥ 8 ve telefonda p95 ≤ 20 ms.

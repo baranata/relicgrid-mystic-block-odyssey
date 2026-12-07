@@ -55,7 +55,9 @@ Yıldızlar: ilk bölümlerde cömert (bot çoğunlukla 3 yıldız), son bölüm
 Ölçüm komutları: `tools/bot_sim.gd` (bölüm: `mode=campaign stage=N bot=greedy games=20`,
 günlük: `mode=daily realseed=1`). Araçlar `user://_tools/` klasörüne yazar, gerçek kayda dokunmaz.
 
-## 4. Taş görünüşü: seçim bekliyor
+## 4. Taş görünüşü: **C seçildi** (7 Aralık 2026)
+
+B ve A mağazada taş kaplaması olarak satılacak: `docs/TEMA_FIKIRLERI.md`.
 
 ![Taş görünüşü karşılaştırma](screenshots/12b/tas_gorunusu_karsilastirma.png)
 
